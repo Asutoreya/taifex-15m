@@ -85,13 +85,18 @@ def det(name, s, K):
         for i in range(K - 8, K):
             a = [ma(5, i), ma(20, i), ma(60, i)]
             sp.append((max(a) - min(a)) / b[i]["c"] * 100)
-        return {"5/20/60MA糾結（差距<0.5%）": max(sp) < 0.5, "長紅突破糾結區": red and c > s.maxh(K - 12, K - 1), "量≥2倍": v >= 2 * s.avgv(K - 12, K - 1)}
+        # 指數 4 萬點時 0.5% 約 200 點太寬，改用 0.3%；只算剛突破的那一根
+        first_bar = b[K]["t"][-5:] in ("08:45", "15:00")  # 開盤第一根歸「跳空」型態
+        return {"5/20/60MA糾結（差距<0.5%）": max(sp) < 0.25, "長紅突破糾結區": red and not first_bar and c > s.maxh(K - 12, K - 1) and b[K - 1]["c"] <= s.maxh(K - 13, K - 2),
+                "量≥2倍": v >= 2 * s.avgv(K - 12, K - 1)}
     if name == "high_break":
         return {"收盤突破近20根最高點": c > s.maxh(K - 20, K - 1), "量≥1.5倍且創近期新高": v >= 1.5 * av20 and v >= max(x["v"] for x in b[K - 10:K]),
                 "240MA翻揚": ma(240, K) > ma(240, K - 5)}
     if name == "capitulation":
         downs = sum(1 for i in range(K - 6, K - 1) if b[i]["c"] < b[i - 1]["c"])
-        return {"連跌後5MA走平": downs >= 3 and abs(ma(5, K) - ma(5, K - 2)) < 0.0008 * c, "收盤站回5MA": c > ma(5, K),
+        drop = (s.maxh(K - 12, K - 6) - s.minl(K - 6, K - 1)) / c
+        return {"連跌後5MA走平": downs >= 3 and drop >= 0.008 and s.minl(K - 6, K - 1) <= s.minl(K - 40, K - 7) and abs(ma(5, K) - ma(5, K - 2)) < 0.0008 * c,
+                "收盤站回5MA": c > ma(5, K) and b[K - 1]["c"] <= ma(5, K - 1),
                 "跌到地量": b[K - 1]["v"] <= min(x["v"] for x in b[K - 6:K - 1]) * 1.2}
     if name == "ma240_retest":
         m = ma(240, K)
@@ -101,8 +106,9 @@ def det(name, s, K):
                 "回測量縮": s.avgv(K - 6, K - 1) < s.avgv(K - 20, K - 7)}
     if name == "break_pullback":
         lvl = s.maxh(K - 40, K - 15)
-        broke = s.maxh(K - 14, K - 4) > lvl
-        bv = max(x["v"] for x in b[K - 14:K - 3])
+        bk = [i for i in range(K - 14, K - 3) if b[i]["c"] > lvl and b[i - 1]["c"] <= lvl and b[i]["v"] >= 1.5 * s.avgv(i - 20, i - 1)]
+        broke = bool(bk) and c > lvl
+        bv = b[bk[0]]["v"] if bk else 1e18
         return {"已突破前高": broke, "回踩不破前高": s.minl(K - 4, K) >= lvl - 0.0005 * c and s.minl(K - 4, K) <= lvl + 0.003 * c,
                 "回踩量<突破量一半": s.avgv(K - 3, K) < 0.5 * bv}
     if name == "engulf":
