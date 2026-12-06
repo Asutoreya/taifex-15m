@@ -1,0 +1,39 @@
+name: 更新台指期K線
+
+on:
+  schedule:
+    # GitHub 用 UTC。夜盤資料約台北 05:15 公布、日盤約 16:40 公布，各排兩次以防延遲
+    - cron: "30 21 * * 0-5"   # 台北 05:30（週二～週六；週一早上是週日 UTC）
+    - cron: "55 21 * * 0-5"   # 台北 05:55
+    - cron: "50 8 * * 1-5"    # 台北 16:50
+    - cron: "15 9 * * 1-5"    # 台北 17:15
+  workflow_dispatch:
+  push:
+    paths: ["fetch.py", "analyze.py", ".github/workflows/update.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 下載期交所資料並合成K線
+        run: python fetch.py
+      - name: 有變動就存回 repo
+        run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "沒有新資料"; exit 0; fi
+          git commit -m "data: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
+          git push
