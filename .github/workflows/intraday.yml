@@ -1,0 +1,40 @@
+name: 盤中即時K線
+
+on:
+  schedule:
+    # GitHub 用 UTC，排程常延遲 5–30 分鐘，忙的時候也可能跳過幾次
+    - cron: "*/15 0-5 * * 1-5"   # 台北 08:00–13:45 日盤
+    - cron: "0 6 * * 1-5"        # 台北 14:00 日盤收盤後補最後一根
+    - cron: "*/15 7-20 * * 1-5"  # 台北 15:00–04:45 夜盤
+    - cron: "0,15 21 * * 1-5"    # 台北 05:00、05:15 夜盤收盤
+  workflow_dispatch:
+  push:
+    paths: ["intraday.py", ".github/workflows/intraday.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: intraday
+  cancel-in-progress: true
+
+jobs:
+  intraday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 抓期交所盤中 1 分K、補上今天的 15 分K
+        run: python intraday.py
+      - name: 有變動就存回 repo
+        run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/intraday.json
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
+          for i in 1 2 3; do git pull --rebase -q && git push && exit 0; sleep 5; done
+          exit 1

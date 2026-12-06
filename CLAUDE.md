@@ -5,5 +5,6 @@
 - `fetch.py`：下載、選近月、合成K線、算均線。夜盤屬於下一個交易日，程式會換回實際日曆時間。
 - `analyze.py`：型態偵測。型態名稱必須和交易日誌（claude.ai artifact「均線型態交易日誌」）裡的名稱一字不差。
 - GitHub Actions（`.github/workflows/update.yml`）負責排程；Claude 的雲端環境連不到期交所，只能讀這個 repo 的產出。
+- `intraday.py`：盤中用期交所行情資訊網 getChartData1M（1 分K）補當天未收盤的 15 分K，輸出 data/intraday.json（`.github/workflows/intraday.yml`，交易時段每 15 分鐘）。測試：`python tests/test_intraday.py`。
 - 資料讀取網址：https://raw.githubusercontent.com/Asutoreya/taifex-15m/main/data/latest.json
 - 改程式後在本機用假資料測試再推；推上去會自動跑一次 Actions。
