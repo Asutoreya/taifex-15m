@@ -1,0 +1,284 @@
+{
+ "at": "2026-12-07 10:27:08Z",
+ "tests": [
+  {
+   "name": "yahoo_query1_MNQ%3DF",
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/MNQ%3DF?interval=15m&range=5d&includePrePost=true",
+   "status": 200,
+   "len": 20729,
+   "head": "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"symbol\":\"MNQ=F\",\"exchangeName\":\"CME\",\"fullExchangeName\":\"CME\",\"instrumentType\":\"FUTURE\",\"firstTradeDate\":1556856000,\"regularMarketTime\":1796638627,\"hasPrePostMarketData\":false,\"gmtoffset\":-18000,\"timezone\":\"EST\",\"exchangeTimezoneName\":\"America/New_York\",\"regularMarketPrice\":26860.0,\"regularMarketChangePercent\":-0.289,\"fulldayPrice\":26860.0,\"fulldayChange\":-77.75,\"fulldayChangePercent\":-0.289,\"fiftyTwoWeekHigh\":31616.5,\"fiftyTwoWeekLow\":22960.5,\"regularMarketDayHigh\":27120.0,\"regularMarketDayLow\":26622.0,\"regularMarketVolume\":1153524,\"shortName\":\"Micro E-mini Nasdaq-100 Index F\",\"chartPreviousClose\":27415.0,\"previousClose\":26937.75,\"scale\":3,\"priceHint\":2,\"currentTradingPeriod\":{\"pre\":{\"timezone\":\"EST\",\"end\":1796619600,\"start\":1796619600,\"gmtoffset\":-18000},\"regular\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000},\"post\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796705940,\"gmtoffset\":-18000}},\"tradingPeriods\":[[{\"timezone\":\"EST\",\"end\":1796273940,\"start\":1796187600,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796360340,\"start\":1796274000,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796446740,\"start\":1796360400,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796619540,\"start\":1796533200,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000}]],\"dataGranularity\":\"15m\",\"range\":\"5d\",\"validRanges\":[\"1d\",\"5d\",\"1mo\",\"3mo\",\"6mo\",\"1y\",\"2y\",\"5y\",\"10y\",\"ytd\",\"max\"]},\"times",
+   "yahoo": {
+    "bars": 407,
+    "first": [
+     1796187600
+    ],
+    "last": [
+     1796637600,
+     1796638500,
+     1796638627
+    ],
+    "lastClose": [
+     26845.25,
+     26862.0,
+     26860.0
+    ],
+    "meta": {
+     "symbol": "MNQ=F",
+     "exchangeName": "CME",
+     "regularMarketPrice": 26860.0,
+     "regularMarketTime": 1796638627,
+     "dataGranularity": "15m",
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "end": 1796619600,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796705940,
+       "gmtoffset": -18000
+      }
+     }
+    }
+   },
+   "ms": 160
+  },
+  {
+   "name": "yahoo_query1_NQ%3DF",
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/NQ%3DF?interval=15m&range=5d&includePrePost=true",
+   "status": 200,
+   "len": 20462,
+   "head": "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"symbol\":\"NQ=F\",\"exchangeName\":\"CME\",\"fullExchangeName\":\"CME\",\"instrumentType\":\"FUTURE\",\"firstTradeDate\":969249600,\"regularMarketTime\":1796638627,\"hasPrePostMarketData\":false,\"gmtoffset\":-18000,\"timezone\":\"EST\",\"exchangeTimezoneName\":\"America/New_York\",\"regularMarketPrice\":26860.25,\"regularMarketChangePercent\":-0.288,\"fulldayPrice\":26860.25,\"fulldayChange\":-77.5,\"fulldayChangePercent\":-0.288,\"fiftyTwoWeekHigh\":31616.5,\"fiftyTwoWeekLow\":22961.5,\"regularMarketDayHigh\":27119.5,\"regularMarketDayLow\":26621.5,\"regularMarketVolume\":135850,\"shortName\":\"Nasdaq 100 Dec 26\",\"chartPreviousClose\":27415.0,\"previousClose\":26937.75,\"scale\":3,\"priceHint\":2,\"currentTradingPeriod\":{\"pre\":{\"timezone\":\"EST\",\"end\":1796619600,\"start\":1796619600,\"gmtoffset\":-18000},\"regular\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000},\"post\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796705940,\"gmtoffset\":-18000}},\"tradingPeriods\":[[{\"timezone\":\"EST\",\"end\":1796273940,\"start\":1796187600,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796360340,\"start\":1796274000,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796446740,\"start\":1796360400,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796619540,\"start\":1796533200,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000}]],\"dataGranularity\":\"15m\",\"range\":\"5d\",\"validRanges\":[\"1d\",\"5d\",\"1mo\",\"3mo\",\"6mo\",\"1y\",\"2y\",\"5y\",\"10y\",\"ytd\",\"max\"]},\"timestamp\":[179618760",
+   "yahoo": {
+    "bars": 407,
+    "first": [
+     1796187600
+    ],
+    "last": [
+     1796637600,
+     1796638500,
+     1796638627
+    ],
+    "lastClose": [
+     26844.0,
+     26862.5,
+     26860.25
+    ],
+    "meta": {
+     "symbol": "NQ=F",
+     "exchangeName": "CME",
+     "regularMarketPrice": 26860.25,
+     "regularMarketTime": 1796638627,
+     "dataGranularity": "15m",
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "end": 1796619600,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796705940,
+       "gmtoffset": -18000
+      }
+     }
+    }
+   },
+   "ms": 113
+  },
+  {
+   "name": "yahoo_query2_MNQ%3DF",
+   "url": "https://query2.finance.yahoo.com/v8/finance/chart/MNQ%3DF?interval=15m&range=5d&includePrePost=true",
+   "status": 200,
+   "len": 20729,
+   "head": "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"symbol\":\"MNQ=F\",\"exchangeName\":\"CME\",\"fullExchangeName\":\"CME\",\"instrumentType\":\"FUTURE\",\"firstTradeDate\":1556856000,\"regularMarketTime\":1796638627,\"hasPrePostMarketData\":false,\"gmtoffset\":-18000,\"timezone\":\"EST\",\"exchangeTimezoneName\":\"America/New_York\",\"regularMarketPrice\":26860.0,\"regularMarketChangePercent\":-0.289,\"fulldayPrice\":26860.0,\"fulldayChange\":-77.75,\"fulldayChangePercent\":-0.289,\"fiftyTwoWeekHigh\":31616.5,\"fiftyTwoWeekLow\":22960.5,\"regularMarketDayHigh\":27120.0,\"regularMarketDayLow\":26622.0,\"regularMarketVolume\":1153524,\"shortName\":\"Micro E-mini Nasdaq-100 Index F\",\"chartPreviousClose\":27415.0,\"previousClose\":26937.75,\"scale\":3,\"priceHint\":2,\"currentTradingPeriod\":{\"pre\":{\"timezone\":\"EST\",\"start\":1796619600,\"end\":1796619600,\"gmtoffset\":-18000},\"regular\":{\"timezone\":\"EST\",\"start\":1796619600,\"end\":1796705940,\"gmtoffset\":-18000},\"post\":{\"timezone\":\"EST\",\"start\":1796705940,\"end\":1796705940,\"gmtoffset\":-18000}},\"tradingPeriods\":[[{\"timezone\":\"EST\",\"start\":1796187600,\"end\":1796273940,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"start\":1796274000,\"end\":1796360340,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"start\":1796360400,\"end\":1796446740,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"start\":1796533200,\"end\":1796619540,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"start\":1796619600,\"end\":1796705940,\"gmtoffset\":-18000}]],\"dataGranularity\":\"15m\",\"range\":\"5d\",\"validRanges\":[\"1d\",\"5d\",\"1mo\",\"3mo\",\"6mo\",\"1y\",\"2y\",\"5y\",\"10y\",\"ytd\",\"max\"]},\"times",
+   "yahoo": {
+    "bars": 407,
+    "first": [
+     1796187600
+    ],
+    "last": [
+     1796637600,
+     1796638500,
+     1796638627
+    ],
+    "lastClose": [
+     26845.25,
+     26862.0,
+     26860.0
+    ],
+    "meta": {
+     "symbol": "MNQ=F",
+     "exchangeName": "CME",
+     "regularMarketPrice": 26860.0,
+     "regularMarketTime": 1796638627,
+     "dataGranularity": "15m",
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "start": 1796619600,
+       "end": 1796619600,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "start": 1796619600,
+       "end": 1796705940,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "start": 1796705940,
+       "end": 1796705940,
+       "gmtoffset": -18000
+      }
+     }
+    }
+   },
+   "ms": 169
+  },
+  {
+   "name": "yahoo_query2_NQ%3DF",
+   "url": "https://query2.finance.yahoo.com/v8/finance/chart/NQ%3DF?interval=15m&range=5d&includePrePost=true",
+   "status": 200,
+   "len": 20462,
+   "head": "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"symbol\":\"NQ=F\",\"exchangeName\":\"CME\",\"fullExchangeName\":\"CME\",\"instrumentType\":\"FUTURE\",\"firstTradeDate\":969249600,\"regularMarketTime\":1796638627,\"hasPrePostMarketData\":false,\"gmtoffset\":-18000,\"timezone\":\"EST\",\"exchangeTimezoneName\":\"America/New_York\",\"regularMarketPrice\":26860.25,\"regularMarketChangePercent\":-0.288,\"fulldayPrice\":26860.25,\"fulldayChange\":-77.5,\"fulldayChangePercent\":-0.288,\"fiftyTwoWeekHigh\":31616.5,\"fiftyTwoWeekLow\":22961.5,\"regularMarketDayHigh\":27119.5,\"regularMarketDayLow\":26621.5,\"regularMarketVolume\":135850,\"shortName\":\"Nasdaq 100 Dec 26\",\"chartPreviousClose\":27415.0,\"previousClose\":26937.75,\"scale\":3,\"priceHint\":2,\"currentTradingPeriod\":{\"pre\":{\"timezone\":\"EST\",\"end\":1796619600,\"start\":1796619600,\"gmtoffset\":-18000},\"regular\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000},\"post\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796705940,\"gmtoffset\":-18000}},\"tradingPeriods\":[[{\"timezone\":\"EST\",\"end\":1796273940,\"start\":1796187600,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796360340,\"start\":1796274000,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796446740,\"start\":1796360400,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796619540,\"start\":1796533200,\"gmtoffset\":-18000}],[{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000}]],\"dataGranularity\":\"15m\",\"range\":\"5d\",\"validRanges\":[\"1d\",\"5d\",\"1mo\",\"3mo\",\"6mo\",\"1y\",\"2y\",\"5y\",\"10y\",\"ytd\",\"max\"]},\"timestamp\":[179618760",
+   "yahoo": {
+    "bars": 407,
+    "first": [
+     1796187600
+    ],
+    "last": [
+     1796637600,
+     1796638500,
+     1796638627
+    ],
+    "lastClose": [
+     26844.0,
+     26862.5,
+     26860.25
+    ],
+    "meta": {
+     "symbol": "NQ=F",
+     "exchangeName": "CME",
+     "regularMarketPrice": 26860.25,
+     "regularMarketTime": 1796638627,
+     "dataGranularity": "15m",
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "end": 1796619600,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796705940,
+       "gmtoffset": -18000
+      }
+     }
+    }
+   },
+   "ms": 116
+  },
+  {
+   "name": "yahoo_60d_15m",
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/NQ%3DF?interval=15m&range=60d",
+   "status": 200,
+   "len": 270970,
+   "head": "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"symbol\":\"NQ=F\",\"exchangeName\":\"CME\",\"fullExchangeName\":\"CME\",\"instrumentType\":\"FUTURE\",\"firstTradeDate\":969249600,\"regularMarketTime\":1796638627,\"hasPrePostMarketData\":false,\"gmtoffset\":-18000,\"timezone\":\"EST\",\"exchangeTimezoneName\":\"America/New_York\",\"regularMarketPrice\":26860.25,\"regularMarketChangePercent\":-0.288,\"fulldayPrice\":26860.25,\"fulldayChange\":-77.5,\"fulldayChangePercent\":-0.288,\"fiftyTwoWeekHigh\":31616.5,\"fiftyTwoWeekLow\":22961.5,\"regularMarketDayHigh\":27119.5,\"regularMarketDayLow\":26621.5,\"regularMarketVolume\":135850,\"shortName\":\"Nasdaq 100 Dec 26\",\"chartPreviousClose\":30566.25,\"previousClose\":26937.75,\"scale\":3,\"priceHint\":2,\"currentTradingPeriod\":{\"pre\":{\"timezone\":\"EST\",\"end\":1796619600,\"start\":1796619600,\"gmtoffset\":-18000},\"regular\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796619600,\"gmtoffset\":-18000},\"post\":{\"timezone\":\"EST\",\"end\":1796705940,\"start\":1796705940,\"gmtoffset\":-18000}},\"tradingPeriods\":[[{\"timezone\":\"EDT\",\"end\":1790654340,\"start\":1790568000,\"gmtoffset\":-14400}],[{\"timezone\":\"EDT\",\"end\":1790740740,\"start\":1790654400,\"gmtoffset\":-14400}],[{\"timezone\":\"EDT\",\"end\":1790827140,\"start\":1790740800,\"gmtoffset\":-14400}],[{\"timezone\":\"EDT\",\"end\":1790913540,\"start\":1790827200,\"gmtoffset\":-14400}],[{\"timezone\":\"EDT\",\"end\":1790999940,\"start\":1790913600,\"gmtoffset\":-14400}],[{\"timezone\":\"EDT\",\"end\":1791172740,\"start\":1791086400,\"gmtoffset\":-14400}],[{\"timezone\":\"EDT\",\"end\":1791259140,\"start\":1791172800,\"gmtof",
+   "yahoo": {
+    "bars": 5610,
+    "first": [
+     1790568000
+    ],
+    "last": [
+     1796637600,
+     1796638500,
+     1796638627
+    ],
+    "lastClose": [
+     26844.0,
+     26862.5,
+     26860.25
+    ],
+    "meta": {
+     "symbol": "NQ=F",
+     "exchangeName": "CME",
+     "regularMarketPrice": 26860.25,
+     "regularMarketTime": 1796638627,
+     "dataGranularity": "15m",
+     "currentTradingPeriod": {
+      "pre": {
+       "timezone": "EST",
+       "end": 1796619600,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "regular": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796619600,
+       "gmtoffset": -18000
+      },
+      "post": {
+       "timezone": "EST",
+       "end": 1796705940,
+       "start": 1796705940,
+       "gmtoffset": -18000
+      }
+     }
+    }
+   },
+   "ms": 182
+  },
+  {
+   "name": "stooq_nq_5m",
+   "url": "https://stooq.com/q/d/l/?s=nq.f&i=5",
+   "status": 200,
+   "len": 796,
+   "head": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex,nofollow\"></head><body><noscript>This site requires JavaScript to verify your browser. Please enable JavaScript and reload.</noscript><script nonce=\"JlJr_astuX0KfC6Uj7g7iw\">\n(async()=>{const c=\"AAAAAGsWif3cG_7XZXHgtsVvAwlWhv0Jhoo8LooJ3Jz5o94_Jorw3mcTDEM\",d=4,t=\"0\".repeat(d),e=new TextEncoder;let n=0;while(1){const h=await crypto.subtle.digest(\"SHA-256\",e.encode(c+n)),x=Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,\"0\")).join(\"\");if(x.startsWith(t))break;n++}const r=await fetch(\"/__verify\",{method:\"POST\",headers:{\"Content-Type\":\"application/x-www-form-urlencoded\"},body:\"c=\"+encodeURIComponent(c)+\"&n=\"+n,credentials:\"same-origin\"});if(r.ok)location.reload()})();\n</script></body></html>\n",
+   "ms": 467
+  },
+  {
+   "name": "stooq_nq_d",
+   "url": "https://stooq.com/q/d/l/?s=nq.f&i=d",
+   "status": 200,
+   "len": 796,
+   "head": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex,nofollow\"></head><body><noscript>This site requires JavaScript to verify your browser. Please enable JavaScript and reload.</noscript><script nonce=\"Zk12VA_1aXFCTPXusiHRcA\">\n(async()=>{const c=\"AAAAAGsWif6jdB-nhLUjV7U3Npe-x5Ibhoo8LhG2OMiKOjQkVKe0waTQU9g\",d=4,t=\"0\".repeat(d),e=new TextEncoder;let n=0;while(1){const h=await crypto.subtle.digest(\"SHA-256\",e.encode(c+n)),x=Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,\"0\")).join(\"\");if(x.startsWith(t))break;n++}const r=await fetch(\"/__verify\",{method:\"POST\",headers:{\"Content-Type\":\"application/x-www-form-urlencoded\"},body:\"c=\"+encodeURIComponent(c)+\"&n=\"+n,credentials:\"same-origin\"});if(r.ok)location.reload()})();\n</script></body></html>\n",
+   "ms": 308
+  },
+  {
+   "name": "cnbc_quote",
+   "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=%40NQ.1&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json",
+   "status": 200,
+   "len": 73,
+   "head": "{\"FormattedQuoteResult\":{\"FormattedQuote\":[{\"symbol\":\"@NQ.1\",\"code\":1}]}}",
+   "ms": 266
+  }
+ ]
+}
