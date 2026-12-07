@@ -9,7 +9,7 @@ on:
     - cron: "0,15 21 * * 1-5"    # 台北 05:00、05:15 夜盤收盤
   workflow_dispatch:
   push:
-    paths: ["intraday.py", ".github/workflows/intraday.yml", "kick/**"]   # 推 kick/ 底下的檔案＝立刻跑一次（交易日誌的「更新技術面」用）
+    paths: ["intraday.py", "nq.py", ".github/workflows/intraday.yml", "kick/**"]   # 推 kick/ 底下的檔案＝立刻跑一次（交易日誌的「更新技術面」用）
 
 permissions:
   contents: write
@@ -29,11 +29,14 @@ jobs:
           python-version: "3.12"
       - name: 抓期交所盤中 1 分K、補上今天的 15 分K
         run: python intraday.py
+      - name: 小那（MNQ）15 分K
+        run: python nq.py
+        continue-on-error: true
       - name: 有變動就存回 repo
         run: |
           git config user.name "taifex-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/intraday.json
+          git add data/intraday.json data/nq.json
           if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
           git commit -m "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
           for i in 1 2 3; do git pull --rebase -q && git push && exit 0; sleep 5; done
