@@ -9,7 +9,7 @@ on:
     - cron: "0,15 21 * * 1-5"    # 台北 05:00、05:15 夜盤收盤
   workflow_dispatch:
   push:
-    paths: ["intraday.py", ".github/workflows/intraday.yml"]
+    paths: ["intraday.py", ".github/workflows/intraday.yml", "kick/**"]   # 推 kick/ 底下的檔案＝立刻跑一次（交易日誌的「更新技術面」用）
 
 permissions:
   contents: write
