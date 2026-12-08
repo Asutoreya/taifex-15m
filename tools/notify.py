@@ -5,15 +5,14 @@
   1. 台指15分K 有「成立」且 barsAgo==0 的型態（最後一根已走完的K；barsAgo≥1 代表已錯過進場點，不通知）
   2. 型態評分 ≥ MIN_SCORE（預設 7，分數取自 tools/patterns.txt）
   3. 方向順 1 小時60MA：做多要 trend1h.dir=="up"、做空要 "down"（盤整、不明＝不通知）
-  4. 參考停損距現價 ≤ 150 點（超過＝頁面也會硬擋，每筆風險 1500 下 0 口）
-  5. 不在開盤前兩根（08:45–09:15、15:00–15:30）與美股開盤 30 分鐘（頁面 hardBlocks 同一套）
-  6. 資料不能太舊（最後一根K開始時間距現在 ≤ 40 分鐘），且訊號K收盤後超過 9 分鐘不再通知（不追）
-  7. 冷卻：同一根訊號K只通知一次；全部通知間隔 ≥ 15 分鐘；同方向間隔 ≥ 30 分鐘；每個交易日最多 8 則
+  4. 不在開盤前兩根（08:45–09:15、15:00–15:30）與美股開盤 30 分鐘（頁面 hardBlocks 同一套）
+  5. 資料不能太舊（最後一根K開始時間距現在 ≤ 40 分鐘），且訊號K收盤後超過 9 分鐘不再通知（不追）
+  6. 冷卻：同一根訊號K只通知一次；全部通知間隔 ≥ 15 分鐘；同方向間隔 ≥ 30 分鐘；每個交易日最多 8 則
 
 輔助資訊（有就附上，沒有也不吃掉訊號）：
   - data/setups.json 的 macro.setups（when=="now"）價位區、型態名稱有對到就附在通知裡
   - 小那同名型態是否成立、夜盤小那方向是否逆向
-  - 參考停損（訊號K極值 ± BUF）、依每筆風險 1500 算最多口數
+  - 參考停損（訊號K極值 ± BUF）、停損距離與每口虧損金額
 
 環境變數：NTFY_TOPIC（沒設＝只印出不發）、NOTIFY_LIVE=1（沒設＝試跑，只寫紀錄不發）、NTFY_TOKEN（選用）、
           NTFY_SERVER（預設 https://ntfy.sh）、NOTIFY_CLICK（點通知開啟的網址）、NOTIFY_MIN_SCORE、NOTIFY_STATE_EXTRA（repo 外的狀態備份路徑）。
@@ -26,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TPE = timezone(timedelta(hours=8))
 MIN_SCORE = int(os.environ.get("NOTIFY_MIN_SCORE", "7"))
-RISK_TRADE, TWD_PER_PT, MAX_STOP_PTS = 1500, 10, 150
+TWD_PER_PT = 10
 GLOBAL_CD, SIDE_CD, DAY_CAP, MAX_LAG_MIN, MAX_AGE_MIN = 15, 30, 8, 40, 9
 LOG_KEEP = 300
 
@@ -124,11 +123,6 @@ def ref_stop(snap, c, by_t):
     return (k["l"] - buf) if c["side"] == "long" else (k["h"] + buf)
 
 
-def stop_dist(snap, c, by_t):
-    st = ref_stop(snap, c, by_t)
-    return None if st is None else abs(snap["last"]["c"] - st)
-
-
 def evaluate(snap, nq, setups, now, scores, state=None, min_score=MIN_SCORE):
     """回傳 dict：{"fire": 通知內容或 None, "why": 沒通知的原因, "candidates": [...]}。state 只讀，不修改。"""
     state = state or {}
@@ -163,8 +157,6 @@ def evaluate(snap, nq, setups, now, scores, state=None, min_score=MIN_SCORE):
             reasons.append(f"{c['name']} 逆 1 小時方向或盤整（{dir1h}）")
         elif (now - t2dt(c["time"])).total_seconds() / 60 - 15 > MAX_AGE_MIN:
             reasons.append(f"{c['name']} 訊號K已收超過 {MAX_AGE_MIN} 分鐘，不追")
-        elif stop_dist(snap, c, by_t) is not None and stop_dist(snap, c, by_t) > MAX_STOP_PTS:
-            reasons.append(f"{c['name']} 參考停損過寬（{stop_dist(snap, c, by_t):.0f} 點 > {MAX_STOP_PTS}）")
         else:
             ok.append(c)
     if not ok:
@@ -240,11 +232,7 @@ def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
     if k:
         stop = (k["l"] - buf) if side == "long" else (k["h"] + buf)
         dist = abs(close - stop)
-        if dist > MAX_STOP_PTS:
-            lines.append(f"參考停損 {stop:g}（距 {dist:.0f} 點，超過 {MAX_STOP_PTS} 點，不建議）")
-        else:
-            size = int(RISK_TRADE // (dist * TWD_PER_PT)) if dist > 0 else 0
-            lines.append(f"參考停損 {stop:g}（訊號K{'低' if side == 'long' else '高'}{'−' if side == 'long' else '＋'}BUF {buf}，距 {dist:.0f} 點，每筆風險 {RISK_TRADE} 最多 {size} 口）")
+        lines.append(f"參考停損 {stop:g}（訊號K{'低' if side == 'long' else '高'}{'−' if side == 'long' else '＋'}BUF {buf}，距 {dist:.0f} 點，每口約 {dist * TWD_PER_PT:,.0f} 元）")
         lines.append("實際停損以頁面型態定義為準")
     # macro.setups 對照（有對到才附，沒對到也不吃訊號）
     sdir = "long" if side == "long" else "short"

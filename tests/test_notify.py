@@ -24,7 +24,7 @@ assert S["trend1h"]["dir"] == "up"
 r = notify.evaluate(S, None, None, at(T), SC)
 f = r["fire"]
 assert f and f["side"] == "long" and f["patterns"] == ["多頭排列拉回不破"] and f["scores"] == [8], r
-assert "最多" in f["message"] and "劇本：未同步" in f["message"] and f["title"].startswith("🔴 台指做多")
+assert "每口約" in f["message"] and "劇本：未同步" in f["message"] and f["title"].startswith("🔴 台指做多")
 print(f["title"]); print(f["message"])
 
 # 逆向：把方向改成 down／range 都不通知
@@ -37,9 +37,9 @@ assert notify.evaluate(S, None, None, at(T), SC, min_score=9)["fire"] is None
 assert notify.evaluate(S, None, None, at(T, 30), SC)["fire"] is None
 # 資料太舊
 assert "太舊" in notify.evaluate(S, None, None, at(T, 120), SC)["why"]
-# 參考停損過寬：把現價拉遠
+# 停損距離再寬也照常通知（12/8 使用者要求拿掉每筆上限）
 s = copy.deepcopy(S); s["last"]["c"] += 300
-assert "過寬" in notify.evaluate(s, None, None, at(T), SC)["why"]
+assert notify.evaluate(s, None, None, at(T), SC)["fire"] is not None
 # 冷卻：同一根、15 分鐘內、同方向 30 分鐘、日上限
 st = notify.apply_state({}, f, at(T), False)
 assert "已通知過" in notify.evaluate(S, None, None, at(T, 19), SC, st)["why"]
