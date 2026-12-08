@@ -57,6 +57,38 @@ def atr14(bars, partial):
     return round(sum(trs) / 14)
 
 
+def regime(bars, partial):
+    """15分K盤勢狀態（回放研究 tools/signal_study.py 的同一套指標，只用已走完的K）：
+    er16＝近16根淨移動÷每根移動總和（效率，越低越盤）；box20＝近20根高低差÷ATR14；x20＝近20根收盤穿越15分20MA次數；
+    pos＝最後收盤在近20根箱子的位置（0＝箱底、1＝箱頂）。
+    狀態：大段＝er16>0.4 或 box20>6（已走一大段，追價差）；盤整＝er16<0.25；其餘＝趨勢。"""
+    b = bars[:-1] if partial else bars
+    if len(b) < 21:
+        return None
+    i = len(b) - 1
+    trs = [max(b[k]["h"] - b[k]["l"], abs(b[k]["h"] - b[k - 1]["c"]), abs(b[k]["l"] - b[k - 1]["c"])) for k in range(i - 13, i + 1)]
+    atr = sum(trs) / 14
+    moves = sum(abs(b[k]["c"] - b[k - 1]["c"]) for k in range(i - 15, i + 1))
+    er = abs(b[i]["c"] - b[i - 16]["c"]) / moves if moves else 0
+    w = b[i - 19:i + 1]
+    hi, lo = max(x["h"] for x in w), min(x["l"] for x in w)
+    box = (hi - lo) / atr if atr else None
+    x20 = 0
+    for k in range(i - 19, i + 1):
+        m0, m1 = b[k - 1].get("ma20"), b[k].get("ma20")
+        if m0 is not None and m1 is not None and (b[k - 1]["c"] - m0) * (b[k]["c"] - m1) < 0:
+            x20 += 1
+    pos = (b[i]["c"] - lo) / (hi - lo) if hi > lo else 0.5
+    if er > 0.4 or (box is not None and box > 6):
+        state, text = "大段", "近4小時已走一大段：不追，等拉回到15分20MA附近或箱子另一側再找型態"
+    elif er < 0.25:
+        state, text = "盤整", "15分K盤整：只在箱子邊緣、順1小時方向做（空在箱頂、多在箱底）；箱子中間和追到箱邊都不做"
+    else:
+        state, text = "趨勢", "15分K有走勢：照型態做，順1小時方向"
+    return {"state": state, "text": text, "er16": round(er, 2), "box20": round(box, 1) if box is not None else None,
+            "x20": x20, "hi20": num(hi), "lo20": num(lo), "pos": round(pos, 2), "bar": b[i]["t"]}
+
+
 def mas_list(snap):
     out = []
     for p in MAS:
@@ -181,6 +213,7 @@ def build(l, i, n, pos, now, nbars=24):
             "trend1h": t1.get("text"),
             "mas": [{k: m[k] for k in ("name", "value", "above")} for m in mas_list(snap)],
             **pattern_list(snap),
+            "regime": regime(snap.get("bars15", []), partial),
         }
         if which == "intraday":
             tech["fetchedAt"] = intra.get("asOf")

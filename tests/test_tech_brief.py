@@ -85,3 +85,13 @@ def run():
 
 if __name__ == "__main__":
     run()
+
+# 盤勢狀態：來回震盪＝盤整；單邊走＝大段
+def _bars(cs):
+    return [{"t": f"b{k}", "o": c, "h": c + 5, "l": c - 5, "c": c, "ma20": 100} for k, c in enumerate(cs)]
+_r = tb.regime(_bars([100 + (10 if k % 2 else -10) for k in range(30)]), False)
+assert _r["state"] == "盤整" and _r["x20"] >= 3, _r
+_r = tb.regime(_bars([100 + 10 * k for k in range(30)]), False)
+assert _r["state"] == "大段", _r
+assert tb.regime(_bars([100] * 10), False) is None
+print("OK regime")
