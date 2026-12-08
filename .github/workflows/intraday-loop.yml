@@ -1,0 +1,51 @@
+name: 盤中連續更新（每3分鐘）
+
+# 交易時段一個 job 跑到收盤（每段最多約 5 小時 50 分），每 3 分鐘抓一次台指盤中K與小那。
+# 交易日誌按「更新技術面」時，直接讀 repo 最新資料即可，不用再推 kick。
+# 原本的 intraday.yml（每 15 分鐘＋kick）保留當備援。
+on:
+  schedule:
+    - cron: "40 0 * * 1-5"    # 台北 08:40 日盤
+    - cron: "55 6 * * 1-5"    # 台北 14:55 夜盤前段
+    - cron: "45 12 * * 1-5"   # 台北 20:45 夜盤中段
+    - cron: "35 18 * * 1-5"   # 台北 02:35 夜盤尾段（週二到週六清晨）
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/intraday-loop.yml"]   # 改這個檔＝立刻開始一輪
+
+permissions:
+  contents: write
+
+concurrency:
+  group: intraday-loop
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 每 3 分鐘抓一次，收盤或約 5 小時 50 分後結束
+        run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          start=$(date +%s)
+          while [ $(( $(date +%s) - start )) -lt 21000 ]; do
+            g=$(python tools/loop_gate.py)
+            if [ "$g" = stop ]; then echo "收工"; break; fi
+            if [ "$g" = run ]; then
+              git fetch -q --depth=1 origin main && git reset -q --hard origin/main
+              python intraday.py || true
+              python nq.py || true
+              git add data/intraday.json data/nq.json
+              if ! git diff --cached --quiet; then
+                git commit -qm "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
+                git push -q origin HEAD:main || echo "推送失敗，下一輪重抓"
+              fi
+            fi
+            sleep 180
+          done
