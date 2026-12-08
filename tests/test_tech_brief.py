@@ -95,3 +95,12 @@ _r = tb.regime(_bars([100 + 10 * k for k in range(30)]), False)
 assert _r["state"] == "大段", _r
 assert tb.regime(_bars([100] * 10), False) is None
 print("OK regime")
+
+# 停利關鍵價：取離進場 ≥1R 的最近一個，沒有就 2R
+_lv = {"long": [{"name": "近20根高", "value": 105}, {"name": "15分60MA", "value": 130}], "short": []}
+assert tb.pick_target(_lv, "long", 100, 90)["price"] == 130          # 105 只有 0.5R，跳過
+assert tb.pick_target(_lv, "short", 100, 110)["price"] == 80         # 沒有 → 2R
+_b = [{"t": f"b{k}", "o": 100, "h": 100 + k, "l": 100 - k, "c": 100, "ma60": 150} for k in range(30)]
+_t = tb.tp_levels(_b, False)
+assert _t["long"][0]["name"] == "近20根高" and _t["long"][-1]["value"] == 150 and _t["short"][0]["name"] == "近20根低", _t
+print("OK tp")

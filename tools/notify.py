@@ -235,8 +235,13 @@ def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
         lines.append(f"參考停損 {stop:g}（訊號K{'低' if side == 'long' else '高'}{'−' if side == 'long' else '＋'}BUF {buf}，距 {dist:.0f} 點，每口約 {dist * TWD_PER_PT:,.0f} 元）")
         if dist > 0:
             sg = 1 if side == "long" else -1
-            r1, r2 = close + sg * dist, close + sg * 2 * dist
-            lines.append(f"停利：1R {r1:g}（停損移到成本）｜2R {r2:g}（先出一半，剩下收盤{'跌破' if side == 'long' else '站上'}15分20MA再出）")
+            r1 = close + sg * dist
+            try:
+                import tech_brief as tb
+                tg = tb.pick_target(tb.tp_levels([x for x in snap.get("bars15", []) if not x.get("partial")], False), side, close, stop)
+            except Exception:
+                tg = {"price": close + sg * 2 * dist, "name": "2R", "R": 2.0}
+            lines.append(f"停利 {tg['price']:g}（{tg['name']}，{tg['R']}R）｜1R {r1:g} 停損移到成本")
             try:  # 盤整時附箱子另一側當參考
                 import tech_brief as tb
                 rg = tb.regime([x for x in snap.get("bars15", []) if not x.get("partial")], False)

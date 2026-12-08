@@ -89,6 +89,50 @@ def regime(bars, partial):
             "x20": x20, "hi20": num(hi), "lo20": num(lo), "pos": round(pos, 2), "bar": b[i]["t"]}
 
 
+TP_MIN_R = 1.0   # 停利關鍵價位至少離進場幾 R（回放：台指 ≥1R 的最近關鍵價 +0.20R，固定 2R +0.10R）
+
+
+def tp_levels(bars, partial):
+    """停利候選關鍵價位：近20／40／80根前高前低（不含最後一根已走完的K）與 15分60／120／200／240MA。
+    回傳 {"long": [{name, value}]（現價之上，近到遠）, "short": [...]（現價之下，近到遠）, "close": 現價}"""
+    b = bars[:-1] if partial else bars
+    if len(b) < 21:
+        return None
+    last, prev = b[-1], b[:-1]
+    close = last["c"]
+    cands = []
+    for n in (20, 40, 80):
+        w = prev[-n:]
+        if len(w) >= n // 2:
+            cands.append((f"近{n}根高", max(x["h"] for x in w)))
+            cands.append((f"近{n}根低", min(x["l"] for x in w)))
+    for m in ("ma60", "ma120", "ma200", "ma240"):
+        if last.get(m) is not None:
+            cands.append((f"15分{m[2:]}MA", round(last[m])))
+    out = {"close": num(close), "long": [], "short": []}
+    seen = set()
+    for name, v in sorted(cands, key=lambda c: abs(c[1] - close)):
+        side = "long" if v > close else "short" if v < close else None
+        if not side or (side, v) in seen:
+            continue
+        seen.add((side, v))
+        out[side].append({"name": name, "value": num(v)})
+    return out
+
+
+def pick_target(levels, side, ent, stop, min_r=TP_MIN_R):
+    """離進場至少 min_r 個 R、方向正確的最近關鍵價；沒有就用 2R。回傳 {price, name, R}"""
+    risk = abs(ent - stop)
+    if risk <= 0:
+        return None
+    sg = 1 if side == "long" else -1
+    for lv in (levels or {}).get(side, []):
+        r = (lv["value"] - ent) * sg / risk
+        if r >= min_r:
+            return {"price": lv["value"], "name": lv["name"], "R": round(r, 1)}
+    return {"price": num(round(ent + sg * 2 * risk)), "name": "2R（前方沒有夠遠的關鍵價）", "R": 2.0}
+
+
 def mas_list(snap):
     out = []
     for p in MAS:
@@ -214,6 +258,7 @@ def build(l, i, n, pos, now, nbars=24):
             "mas": [{k: m[k] for k in ("name", "value", "above")} for m in mas_list(snap)],
             **pattern_list(snap),
             "regime": regime(snap.get("bars15", []), partial),
+            "tpLevels": tp_levels(snap.get("bars15", []), partial),
         }
         if which == "intraday":
             tech["fetchedAt"] = intra.get("asOf")
