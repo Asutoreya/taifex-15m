@@ -14,6 +14,8 @@ import analyze
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "data", "nq.json")
+ARCH = os.path.join(ROOT, "data", "nq_bars")   # 長期保存：每月一個 CSV，只存已走完的K（Yahoo 15分K 最多只給 60 天）
+ARCH_COLS = ["time", "open", "high", "low", "close", "volume", "symbol", "session"]
 TPE = ZoneInfo("Asia/Taipei")
 NY = ZoneInfo("America/New_York")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
@@ -119,6 +121,7 @@ def build(res, now):
         snap["trend1h"] = analyze.trend_1h(d60)
     if snap.get("bars15"):
         snap["bars15"][-1]["partial"] = partial
+    snap["_done15"] = bars[:-1] if partial else bars
     meta = res.get("meta", {})
     data_time = meta.get("regularMarketTime")
     dt_data = datetime.fromtimestamp(data_time, TPE) if data_time else None
@@ -134,6 +137,55 @@ def build(res, now):
         "sessions": "美股盤中＝美東 09:30–16:00（冬令台北 22:30–05:00）；其他為盤外",
     }
     return relabel(snap)
+
+
+def archive(done15, arch=ARCH):
+    """已走完的K併進 data/nq_bars/YYYY-MM.csv。同一時間已存在：同代號就用新值覆蓋（Yahoo 偶爾修正），
+    不同代號（備援 NQ=F）不覆蓋原本的 MNQ=F。回傳新增筆數。"""
+    import csv
+    os.makedirs(arch, exist_ok=True)
+    by_month = {}
+    for b in done15:
+        by_month.setdefault(b["t"][:7], []).append(b)
+    added = 0
+    for ym, rows in by_month.items():
+        path = os.path.join(arch, f"{ym}.csv")
+        cur = {}
+        if os.path.exists(path):
+            with open(path, newline="") as f:
+                for r in csv.DictReader(f):
+                    cur[r["time"]] = r
+        for b in rows:
+            old = cur.get(b["t"])
+            if old and old["symbol"] != b["m"] and old["symbol"] == SYMS[0]:
+                continue
+            if not old:
+                added += 1
+            cur[b["t"]] = {"time": b["t"], "open": b["o"], "high": b["h"], "low": b["l"], "close": b["c"],
+                           "volume": b["v"], "symbol": b["m"], "session": b["s"]}
+        tmp = path + ".tmp"
+        with open(tmp, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=ARCH_COLS)
+            w.writeheader()
+            for k in sorted(cur):
+                w.writerow({c: cur[k].get(c, "") for c in ARCH_COLS})
+        os.replace(tmp, path)
+    return added
+
+
+def load_archive(arch=ARCH):
+    """讀回全部保存的小那15分K（給統計用），格式同 bars15：[{t,o,h,l,c,v,m,s}]"""
+    import csv
+    out = []
+    if not os.path.isdir(arch):
+        return out
+    for fn in sorted(os.listdir(arch)):
+        if fn.endswith(".csv"):
+            with open(os.path.join(arch, fn), newline="") as f:
+                for r in csv.DictReader(f):
+                    out.append({"t": r["time"], "o": float(r["open"]), "h": float(r["high"]), "l": float(r["low"]),
+                                "c": float(r["close"]), "v": int(float(r["volume"] or 0)), "m": r["symbol"], "s": r["session"]})
+    return out
 
 
 def main():
@@ -158,6 +210,11 @@ def main():
         return
     if errs:
         snap["nq"]["fallback"] = errs
+    done15 = snap.pop("_done15", [])
+    try:
+        print("保存小那K線：新增", archive(done15), "根")
+    except Exception as e:  # noqa  保存失敗不影響即時資料
+        print("保存小那K線失敗", repr(e))
     json.dump(snap, open(OUT, "w"), ensure_ascii=False, indent=1)
     print("寫入", OUT, snap["nq"], "last", snap.get("last"), snap.get("trend1h"))
 

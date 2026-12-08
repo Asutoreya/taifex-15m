@@ -36,7 +36,7 @@ jobs:
         run: |
           git config user.name "taifex-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/intraday.json data/nq.json
+          git add data/intraday.json data/nq.json data/nq_bars
           if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
           git commit -m "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
           for i in 1 2 3; do git pull --rebase -q && git push && exit 0; sleep 5; done

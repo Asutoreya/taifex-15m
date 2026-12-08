@@ -1,0 +1,27 @@
+name: 小那1小時K歷史（一次性）
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/nq_history.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  hist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/nq_history.py
+      - run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for i in 1 2 3; do
+            git add data/nq_1h_hist.csv && git commit -qm "nq 1h history" || exit 0
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep 10
+          done

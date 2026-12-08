@@ -49,7 +49,7 @@ jobs:
               python intraday.py || true
               python nq.py || true
               python tools/notify.py || echo "notify 失敗（不影響資料更新）"
-              git add data/intraday.json data/nq.json
+              git add data/intraday.json data/nq.json data/nq_bars
               git add -f data/notify_state.json data/notify_log.jsonl 2>/dev/null || true
               if ! git diff --cached --quiet; then
                 git commit -qm "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
