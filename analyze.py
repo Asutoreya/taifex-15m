@@ -167,18 +167,24 @@ def r1(x):
 
 
 def trend_1h(b60):
-    if len(b60) < 61:
+    """方向判斷（統一標準）：1小時K收盤 vs 1小時60MA，加 60MA 斜率（和 3 根前比）。
+    多方＝收盤在 1小時60MA 之上且 60MA 上揚；空方＝收盤在 1小時60MA 之下且 60MA 下行；其餘＝盤整。"""
+    if len(b60) < 64:
         return {"dir": "unknown", "text": "1小時K資料不足"}
     k = b60[-1]
-    c, m20, m60 = k["c"], k.get("ma20"), k.get("ma60")
-    m20p = b60[-4].get("ma20")
-    if m20 is None or m60 is None or m20p is None:
+    c, m60 = k["c"], k.get("ma60")
+    m60p = b60[-4].get("ma60")
+    if m60 is None or m60p is None:
         return {"dir": "unknown", "text": "1小時K資料不足"}
-    if c > m20 > m60 and m20 > m20p:
-        return {"dir": "up", "text": "多頭：收盤在20MA與60MA之上，20MA上揚"}
-    if c < m20 < m60 and m20 < m20p:
-        return {"dir": "down", "text": "空頭：收盤在20MA與60MA之下，20MA下彎"}
-    return {"dir": "range", "text": "盤整：均線糾結或方向不一致"}
+    slope = r1(m60 - m60p)
+    base = {"ma60_1h": r1(m60), "ma60_1h_slope3": slope, "close_1h": c}
+    if c > m60 and m60 > m60p:
+        return {"dir": "up", "text": f"多方：1小時K收盤 {c:g} 在 1小時60MA（{m60:.0f}）之上，60MA 上揚", **base}
+    if c < m60 and m60 < m60p:
+        return {"dir": "down", "text": f"空方：1小時K收盤 {c:g} 在 1小時60MA（{m60:.0f}）之下，60MA 下行", **base}
+    side = "之上" if c > m60 else "之下"
+    tilt = "上揚" if m60 > m60p else ("下行" if m60 < m60p else "走平")
+    return {"dir": "range", "text": f"盤整：收盤在 1小時60MA（{m60:.0f}）{side}，但 60MA {tilt}，方向不一致", **base}
 
 
 def snapshot(b15, b60):
