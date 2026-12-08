@@ -1,0 +1,342 @@
+"""
+進場訊號推播（ntfy）。由 intraday-loop 每 3 分鐘在抓完資料後呼叫，純程式、不花 token。
+
+條件（全部成立才通知，第一版）：
+  1. 台指15分K 有「成立」且 barsAgo==0 的型態（最後一根已走完的K；barsAgo≥1 代表已錯過進場點，不通知）
+  2. 型態評分 ≥ MIN_SCORE（預設 7，分數取自 tools/patterns.txt）
+  3. 方向順 1 小時60MA：做多要 trend1h.dir=="up"、做空要 "down"（盤整、不明＝不通知）
+  4. 參考停損距現價 ≤ 150 點（超過＝頁面也會硬擋，每筆風險 1500 下 0 口）
+  5. 不在開盤前兩根（08:45–09:15、15:00–15:30）與美股開盤 30 分鐘（頁面 hardBlocks 同一套）
+  6. 資料不能太舊（最後一根K開始時間距現在 ≤ 40 分鐘），且訊號K收盤後超過 9 分鐘不再通知（不追）
+  7. 冷卻：同一根訊號K只通知一次；全部通知間隔 ≥ 15 分鐘；同方向間隔 ≥ 30 分鐘；每個交易日最多 8 則
+
+輔助資訊（有就附上，沒有也不吃掉訊號）：
+  - data/setups.json 的 macro.setups（when=="now"）價位區、型態名稱有對到就附在通知裡
+  - 小那同名型態是否成立、夜盤小那方向是否逆向
+  - 參考停損（訊號K極值 ± BUF）、依每筆風險 1500 算最多口數
+
+環境變數：NTFY_TOPIC（沒設＝只印出不發）、NOTIFY_LIVE=1（沒設＝試跑，只寫紀錄不發）、NTFY_TOKEN（選用）、
+          NTFY_SERVER（預設 https://ntfy.sh）、NOTIFY_CLICK（點通知開啟的網址）、NOTIFY_MIN_SCORE、NOTIFY_STATE_EXTRA（repo 外的狀態備份路徑）。
+輸出：data/notify_state.json（冷卻狀態）、data/notify_log.jsonl（每次「會通知」的紀錄，保留最近 300 筆）。
+"""
+import json, os, re, sys, urllib.request
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TPE = timezone(timedelta(hours=8))
+MIN_SCORE = int(os.environ.get("NOTIFY_MIN_SCORE", "7"))
+RISK_TRADE, TWD_PER_PT, MAX_STOP_PTS = 1500, 10, 150
+GLOBAL_CD, SIDE_CD, DAY_CAP, MAX_LAG_MIN, MAX_AGE_MIN = 15, 30, 8, 40, 9
+LOG_KEEP = 300
+
+
+# ---------- 讀檔 ----------
+def read_json(p, default=None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def load_scores(path=None):
+    """從 patterns.txt 取型態評分：{(side, name): score}"""
+    path = path or os.path.join(ROOT, "tools", "patterns.txt")
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for ln in f:
+            m = re.match(r"^(做多|做空)｜(.+?)（(\d+)分）", ln)
+            if m:
+                out[("long" if m.group(1) == "做多" else "short", m.group(2))] = int(m.group(3))
+    return out
+
+
+# ---------- 時間 ----------
+def t2dt(t):
+    return datetime.strptime(t, "%Y-%m-%d %H:%M")
+
+
+def trading_day_key(now):
+    """夜盤屬下一個交易日：15:00 之後算隔天（週五夜盤算下週一）"""
+    d = now.date()
+    if now.hour * 60 + now.minute >= 14 * 60 + 59:
+        d += timedelta(days=1)
+        if d.weekday() == 5:
+            d += timedelta(days=2)
+    return d.isoformat()
+
+
+def us_open_min(now):
+    """美股開盤（美東 09:30）換成台北時間的分鐘數（自動處理夏令），回傳 (起, 迄)，迄＝起＋30"""
+    try:
+        from zoneinfo import ZoneInfo
+        ny = datetime(now.year, now.month, now.day, 9, 30, tzinfo=ZoneInfo("America/New_York"))
+        t = ny.astimezone(TPE)
+        s = t.hour * 60 + t.minute
+    except Exception:
+        s = 22 * 60 + 30
+    return s, s + 30
+
+
+def blocked_window(now):
+    """開盤前兩根與美股開盤 30 分鐘。回傳原因或 None。以「現在」判斷（進場動作發生的時間）。"""
+    m = now.hour * 60 + now.minute
+    if 8 * 60 + 45 <= m < 9 * 60 + 15:
+        return "日盤開盤前兩根"
+    if 15 * 60 <= m < 15 * 60 + 30:
+        return "夜盤開盤前兩根"
+    s, e = us_open_min(now)
+    if s <= m < e:
+        return "美股開盤 30 分鐘"
+    # 美股開盤落在隔日清晨的情況不會發生（夏令 21:30、冬令 22:30），不處理跨日
+    return None
+
+
+# ---------- 資料選擇 ----------
+def pick(l, i):
+    if l and i:
+        return i if i["last"]["time"] > l["last"]["time"] else l
+    return i or l
+
+
+def atr14(snap):
+    bars = snap.get("bars15") or []
+    if bars and bars[-1].get("partial"):
+        bars = bars[:-1]
+    if len(bars) < 15:
+        return None
+    trs = []
+    for k in range(len(bars) - 14, len(bars)):
+        h, l, pc = bars[k]["h"], bars[k]["l"], bars[k - 1]["c"]
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+    return round(sum(trs) / 14)
+
+
+# ---------- 判斷 ----------
+def ref_stop(snap, c, by_t):
+    """參考停損：訊號K極值 ± BUF（BUF＝max(10, 0.3×ATR)）。找不到訊號K回傳 None。"""
+    k = by_t.get(c["time"])
+    if not k:
+        return None
+    atr = atr14(snap)
+    buf = max(10, round(0.3 * atr)) if atr else 10
+    return (k["l"] - buf) if c["side"] == "long" else (k["h"] + buf)
+
+
+def stop_dist(snap, c, by_t):
+    st = ref_stop(snap, c, by_t)
+    return None if st is None else abs(snap["last"]["c"] - st)
+
+
+def evaluate(snap, nq, setups, now, scores, state=None, min_score=MIN_SCORE):
+    """回傳 dict：{"fire": 通知內容或 None, "why": 沒通知的原因, "candidates": [...]}。state 只讀，不修改。"""
+    state = state or {}
+    res = {"fire": None, "why": None, "candidates": []}
+    if not snap or not snap.get("last"):
+        res["why"] = "沒資料"
+        return res
+    last = snap["last"]
+    lag = (now - t2dt(last["time"])).total_seconds() / 60
+    if lag > MAX_LAG_MIN:
+        res["why"] = f"資料太舊（{lag:.0f} 分鐘）"
+        return res
+    dir1h = (snap.get("trend1h") or {}).get("dir")
+    by_t = {x["t"]: x for x in snap.get("bars15", [])}
+    cands = []
+    for side in ("long", "short"):
+        for p in snap.get(side) or []:
+            if p.get("status") != "成立" or p.get("barsAgo") != 0:
+                continue
+            sc = scores.get((side, p["name"]))
+            cands.append({"side": side, "name": p["name"], "score": sc, "time": p["time"]})
+    res["candidates"] = cands
+    if not cands:
+        res["why"] = "沒有 barsAgo=0 的成立型態"
+        return res
+    ok = []
+    reasons = []
+    for c in cands:
+        if c["score"] is None or c["score"] < min_score:
+            reasons.append(f"{c['name']} 評分 {c['score']} < {min_score}")
+        elif dir1h != ("up" if c["side"] == "long" else "down"):
+            reasons.append(f"{c['name']} 逆 1 小時方向或盤整（{dir1h}）")
+        elif (now - t2dt(c["time"])).total_seconds() / 60 - 15 > MAX_AGE_MIN:
+            reasons.append(f"{c['name']} 訊號K已收超過 {MAX_AGE_MIN} 分鐘，不追")
+        elif stop_dist(snap, c, by_t) is not None and stop_dist(snap, c, by_t) > MAX_STOP_PTS:
+            reasons.append(f"{c['name']} 參考停損過寬（{stop_dist(snap, c, by_t):.0f} 點 > {MAX_STOP_PTS}）")
+        else:
+            ok.append(c)
+    if not ok:
+        res["why"] = "；".join(reasons)
+        return res
+    bw = blocked_window(now)
+    if bw:
+        res["why"] = f"禁止時段：{bw}"
+        return res
+    # 冷卻
+    day = trading_day_key(now)
+    sent = [x for x in state.get("sent", []) if x.get("day") == day]
+    key = lambda c: f"{c['side']}|{c['time']}"
+    keys = {x["key"] for x in state.get("sent", [])}
+    ok = [c for c in ok if key(c) not in keys]
+    if not ok:
+        res["why"] = "同一根訊號K已通知過"
+        return res
+    if len(sent) >= DAY_CAP:
+        res["why"] = f"今日已達 {DAY_CAP} 則上限"
+        return res
+    for x in reversed(state.get("sent", [])):
+        age = (now - t2dt(x["at"])).total_seconds() / 60
+        if 0 <= age < GLOBAL_CD:
+            res["why"] = f"冷卻中（距上一則 {age:.0f} 分鐘）"
+            return res
+    side = max(ok, key=lambda c: c["score"])["side"]
+    for x in reversed(state.get("sent", [])):
+        age = (now - t2dt(x["at"])).total_seconds() / 60
+        if x["side"] == side and 0 <= age < SIDE_CD:
+            res["why"] = f"同方向冷卻中（距上一則 {age:.0f} 分鐘）"
+            return res
+    ok = sorted([c for c in ok if c["side"] == side], key=lambda c: -c["score"])
+    res["fire"] = build_message(snap, nq, setups, ok, side, by_t, dir1h, now)
+    return res
+
+
+def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
+    last = snap["last"]
+    close = last["c"]
+    atr = atr14(snap)
+    buf = max(10, round(0.3 * atr)) if atr else 10
+    k = by_t.get(ok[0]["time"]) or {}
+    lines = []
+    names = "、".join(f"{c['name']}（{c['score']}分）" for c in ok)
+    lines.append(f"型態：{names}")
+    lines.append(f"訊號K {ok[0]['time'][5:]}，現價 {close:g}，1小時方向：{'多' if dir1h == 'up' else '空'}")
+    stop = None
+    if k:
+        stop = (k["l"] - buf) if side == "long" else (k["h"] + buf)
+        dist = abs(close - stop)
+        if dist > MAX_STOP_PTS:
+            lines.append(f"參考停損 {stop:g}（距 {dist:.0f} 點，超過 {MAX_STOP_PTS} 點，不建議）")
+        else:
+            size = int(RISK_TRADE // (dist * TWD_PER_PT)) if dist > 0 else 0
+            lines.append(f"參考停損 {stop:g}（訊號K{'低' if side == 'long' else '高'}{'−' if side == 'long' else '＋'}BUF {buf}，距 {dist:.0f} 點，每筆風險 {RISK_TRADE} 最多 {size} 口）")
+        lines.append("實際停損以頁面型態定義為準")
+    # macro.setups 對照（有對到才附，沒對到也不吃訊號）
+    sdir = "long" if side == "long" else "short"
+    hit = []
+    for s in (setups or {}).get("setups", []) or []:
+        if s.get("when") != "now":
+            continue
+        d = s.get("dir")
+        if not ((d in ("做多", "long") and sdir == "long") or (d in ("做空", "short") and sdir == "short")):
+            continue
+        pats = s.get("patterns") or []
+        match = [c["name"] for c in ok if c["name"] in pats]
+        hit.append((s, match))
+    if setups:
+        if hit:
+            for s, match in hit:
+                tag = "型態有對到" if match else "方向同、型態未列"
+                lines.append(f"劇本（{setups.get('asOf', '?')}）{tag}：{s.get('zone', '')}｜確認 {s.get('confirm', '-')}｜作廢 {s.get('cancel', '-')}")
+        else:
+            lines.append(f"劇本（{setups.get('asOf', '?')}）：沒有同方向的 now 劇本，請自行判斷")
+    else:
+        lines.append("劇本：未同步（data/setups.json 不存在）")
+    # 小那
+    if nq and nq.get("last"):
+        npat = [p["name"] for p in (nq.get(side) or []) if p.get("status") == "成立" and p.get("barsAgo", 9) <= 1]
+        same = [c["name"] for c in ok if c["name"] in npat]
+        nd = (nq.get("trend1h") or {}).get("dir")
+        bits = []
+        if same:
+            bits.append("小那也成立：" + "、".join(same))
+        if last.get("session") == "夜盤" and nd in ("up", "down"):
+            if (side == "long") != (nd == "up"):
+                bits.append(f"⚠ 小那 1 小時方向是{'多' if nd == 'up' else '空'}，和這次訊號相反")
+            else:
+                bits.append(f"小那 1 小時方向同向（{'多' if nd == 'up' else '空'}）")
+        if bits:
+            lines.append("｜".join(bits))
+    emoji = "🔴" if side == "long" else "🟢"   # 台股紅漲綠跌
+    title = f"{emoji} 台指{'做多' if side == 'long' else '做空'} 訊號 {close:g}"
+    return {"title": title, "message": "\n".join(lines), "side": side, "key": f"{side}|{ok[0]['time']}",
+            "signalTime": ok[0]["time"], "patterns": [c["name"] for c in ok], "scores": [c["score"] for c in ok],
+            "stop": stop, "price": close, "priority": 4 if max(c["score"] for c in ok) >= 9 else 3}
+
+
+# ---------- 狀態、發送 ----------
+def apply_state(state, fire, now, live):
+    day = trading_day_key(now)
+    sent = [x for x in state.get("sent", []) if x.get("day") == day or (now - t2dt(x["at"])).total_seconds() < 6 * 3600]
+    sent.append({"key": fire["key"], "side": fire["side"], "at": now.strftime("%Y-%m-%d %H:%M"), "day": day, "live": live})
+    return {"sent": sent[-40:]}
+
+
+def send_ntfy(fire):
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        return False, "沒設 NTFY_TOPIC"
+    server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    body = {"topic": topic, "title": fire["title"], "message": fire["message"], "priority": fire["priority"],
+            "tags": ["chart_with_upwards_trend" if fire["side"] == "long" else "chart_with_downwards_trend"]}
+    if os.environ.get("NOTIFY_CLICK"):
+        body["click"] = os.environ["NOTIFY_CLICK"]
+    hdr = {"Content-Type": "application/json"}
+    if os.environ.get("NTFY_TOKEN"):
+        hdr["Authorization"] = "Bearer " + os.environ["NTFY_TOKEN"]
+    req = urllib.request.Request(server, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers=hdr, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return 200 <= r.status < 300, f"HTTP {r.status}"
+    except Exception as e:  # noqa
+        return False, f"{type(e).__name__}: {e}"
+
+
+def append_log(path, row):
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            rows = [ln for ln in f.read().splitlines() if ln.strip()]
+    except FileNotFoundError:
+        pass
+    rows.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(rows[-LOG_KEEP:]) + "\n")
+
+
+def main():
+    d = os.path.join(ROOT, "data")
+    now = datetime.now(TPE).replace(tzinfo=None)
+    if len(sys.argv) > 1:
+        now = datetime.fromisoformat(sys.argv[1])
+    l, i, n = (read_json(os.path.join(d, x)) for x in ("latest.json", "intraday.json", "nq.json"))
+    setups = read_json(os.path.join(d, "setups.json"))
+    state = read_json(os.path.join(d, "notify_state.json"), {})
+    extra = os.environ.get("NOTIFY_STATE_EXTRA")   # repo 外的備份（push 失敗被 reset 時，避免重複通知）
+    if extra:
+        seen = {x["key"] for x in state.get("sent", [])}
+        state = {"sent": state.get("sent", []) + [x for x in (read_json(extra, {}) or {}).get("sent", []) if x["key"] not in seen]}
+    res = evaluate(pick(l, i), n if n and not n.get("error") else None, setups, now, load_scores(), state)
+    fire = res["fire"]
+    if not fire:
+        print("不通知：", res["why"])
+        return
+    live = os.environ.get("NOTIFY_LIVE") == "1"
+    status = "試跑（不發送）"
+    if live:
+        ok, msg = send_ntfy(fire)
+        status = f"已發送 {msg}" if ok else f"發送失敗 {msg}"
+        if not ok:
+            print(status)
+            return  # 沒送成功就不記冷卻，下一輪（3 分鐘後）重試
+    print(fire["title"], "\n" + fire["message"], "\n→", status)
+    append_log(os.path.join(d, "notify_log.jsonl"), {"at": now.strftime("%Y-%m-%d %H:%M"), "live": live, "status": status, **fire})
+    new_state = apply_state(state, fire, now, live)
+    for path in (os.path.join(d, "notify_state.json"), extra):
+        if path:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(new_state, f, ensure_ascii=False)
+
+
+if __name__ == "__main__":
+    main()

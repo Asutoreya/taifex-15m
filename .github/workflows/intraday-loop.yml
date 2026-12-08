@@ -30,6 +30,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: 每 3 分鐘抓一次，收盤或約 5 小時 50 分後結束
+        env:
+          # 進場訊號推播（tools/notify.py）。NOTIFY_LIVE 沒設成 1＝只試跑寫紀錄、不發送
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NOTIFY_LIVE: ${{ vars.NOTIFY_LIVE }}
+          NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
+          NOTIFY_STATE_EXTRA: ${{ runner.temp }}/notify_state.json
         run: |
           git config user.name "taifex-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -41,7 +47,9 @@ jobs:
               git fetch -q --depth=1 origin main && git reset -q --hard origin/main
               python intraday.py || true
               python nq.py || true
+              python tools/notify.py || echo "notify 失敗（不影響資料更新）"
               git add data/intraday.json data/nq.json
+              git add -f data/notify_state.json data/notify_log.jsonl 2>/dev/null || true
               if ! git diff --cached --quiet; then
                 git commit -qm "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
                 git push -q origin HEAD:main || echo "推送失敗，下一輪重抓"
