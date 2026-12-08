@@ -14,7 +14,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 發測試通知
+      - name: 檢查 NOTIFY_LIVE 變數（不是 1 就失敗）
+        env:
+          NOTIFY_LIVE: ${{ vars.NOTIFY_LIVE }}
+          HAS_TOPIC: ${{ secrets.NTFY_TOPIC != '' }}
+        run: |
+          echo "NOTIFY_LIVE=[$NOTIFY_LIVE]  NTFY_TOPIC 有設=$HAS_TOPIC"
+          [ "$NOTIFY_LIVE" = "1" ] || { echo "NOTIFY_LIVE 不是 1（沒設，或放在 Secrets 而不是 Variables，或有多餘字元）"; exit 1; }
+      - name: 發測試通知（只有手動執行才發，避免推 commit 時洗版）
+        if: github.event_name == 'workflow_dispatch'
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
