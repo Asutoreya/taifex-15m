@@ -1,0 +1,30 @@
+name: 推播測試
+
+# 推這個檔或手動執行，就用 NTFY_TOPIC 發一則測試通知（不經過任何訊號判斷）
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/notify-test.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 發測試通知
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
+        run: |
+          python - <<'PY'
+          import sys, os
+          sys.path.insert(0, "tools")
+          import notify
+          if not os.environ.get("NTFY_TOPIC"):
+              print("沒讀到 NTFY_TOPIC：Secret 沒設或名稱不對"); sys.exit(1)
+          ok, msg = notify.send_ntfy({"title": "✅ 推播測試", "message": "這是測試通知。收到代表 NTFY_TOPIC 設定正確。", "priority": 3, "side": "long"})
+          print(ok, msg); sys.exit(0 if ok else 1)
+          PY
