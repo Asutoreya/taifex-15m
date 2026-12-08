@@ -20,6 +20,7 @@
 輸出：data/notify_state.json（冷卻狀態）、data/notify_log.jsonl（每次「會通知」的紀錄，保留最近 300 筆）。
 """
 import json, os, re, sys, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -201,6 +202,28 @@ def evaluate(snap, nq, setups, now, scores, state=None, min_score=MIN_SCORE):
     return res
 
 
+def context_flags(snap, sig_time):
+    """回放研究（tools/signal_study.py，2026-12-08）在台指、小那、前後半都一致的兩件事，只加警示不擋訊號：
+    1. 近4小時已走一大段（近20根箱寬 > 6×ATR 或 近16根效率比 > 0.4）→ 先到1R的比例明顯較低（追價）
+    2. 台指夜盤前段（15:00 到美股開盤前）→ 平均R為負；美股開盤後較好"""
+    out = {"warn": [], "data": {}}
+    try:
+        import signal_study as ss
+        b = [x for x in snap.get("bars15", []) if not x.get("partial")]
+        i = next(k for k in range(len(b) - 1, -1, -1) if b[k]["t"] == sig_time)
+        atr = ss.atr14(b, i)
+        er, box, x20 = ss.regime(b, i, atr)
+        sl = ss.slot("tx", sig_time)
+        out["data"] = {"er16": er, "box20": box, "x20": x20, "slot": sl}
+        if (box is not None and box > 6) or er > 0.4:
+            out["warn"].append(f"⚠ 近4小時已走一大段（箱寬 {box} ATR、效率 {er}）：回放中這種位置追進，先到1R的比例較低")
+        if sl == "夜盤前段":
+            out["warn"].append("⚠ 夜盤前段（美股開盤前）：回放中這個時段平均是虧的")
+    except Exception as e:  # noqa  研究指標失敗不影響通知
+        out["data"] = {"error": repr(e)[:120]}
+    return out
+
+
 def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
     last = snap["last"]
     close = last["c"]
@@ -211,6 +234,8 @@ def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
     names = "、".join(f"{c['name']}（{c['score']}分）" for c in ok)
     lines.append(f"型態：{names}")
     lines.append(f"訊號K {ok[0]['time'][5:]}，現價 {close:g}，1小時方向：{'多' if dir1h == 'up' else '空'}")
+    ctx = context_flags(snap, ok[0]["time"])
+    lines += ctx["warn"]
     stop = None
     if k:
         stop = (k["l"] - buf) if side == "long" else (k["h"] + buf)
@@ -259,7 +284,7 @@ def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
             lines.append("｜".join(bits))
     emoji = "🔴" if side == "long" else "🟢"   # 台股紅漲綠跌
     title = f"{emoji} 台指{'做多' if side == 'long' else '做空'} 訊號 {close:g}"
-    return {"title": title, "message": "\n".join(lines), "side": side, "key": f"{side}|{ok[0]['time']}",
+    return {"title": title, "message": "\n".join(lines), "side": side, "ctx": ctx["data"], "key": f"{side}|{ok[0]['time']}",
             "signalTime": ok[0]["time"], "patterns": [c["name"] for c in ok], "scores": [c["score"] for c in ok],
             "stop": stop, "price": close, "priority": 4 if max(c["score"] for c in ok) >= 9 else 3}
 
