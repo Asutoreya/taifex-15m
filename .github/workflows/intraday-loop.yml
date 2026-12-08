@@ -3,6 +3,7 @@ name: 盤中連續更新（每3分鐘）
 # 交易時段一個 job 跑到收盤（每段最多約 5 小時 50 分），每 3 分鐘抓一次台指盤中K與小那。
 # 交易日誌按「更新技術面」時，直接讀 repo 最新資料即可，不用再推 kick。
 # 原本的 intraday.yml（每 15 分鐘＋kick）保留當備援。
+# 推播設定（secrets.NTFY_TOPIC、vars.NOTIFY_LIVE）在 job 開始時讀取，改設定後要重啟這一輪才會生效。
 on:
   schedule:
     - cron: "40 0 * * 1-5"    # 台北 08:40 日盤
