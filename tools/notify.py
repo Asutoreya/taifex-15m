@@ -233,6 +233,19 @@ def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
         stop = (k["l"] - buf) if side == "long" else (k["h"] + buf)
         dist = abs(close - stop)
         lines.append(f"參考停損 {stop:g}（訊號K{'低' if side == 'long' else '高'}{'−' if side == 'long' else '＋'}BUF {buf}，距 {dist:.0f} 點，每口約 {dist * TWD_PER_PT:,.0f} 元）")
+        if dist > 0:
+            sg = 1 if side == "long" else -1
+            r1, r2 = close + sg * dist, close + sg * 2 * dist
+            lines.append(f"停利：1R {r1:g}（停損移到成本）｜2R {r2:g}（先出一半，剩下收盤{'跌破' if side == 'long' else '站上'}15分20MA再出）")
+            try:  # 盤整時附箱子另一側當參考
+                import tech_brief as tb
+                rg = tb.regime([x for x in snap.get("bars15", []) if not x.get("partial")], False)
+                if rg and rg["state"] == "盤整":
+                    edge = rg["hi20"] if side == "long" else rg["lo20"]
+                    if (edge - close) * sg > 0:
+                        lines.append(f"盤整中：箱子另一側 {edge:g}（{abs(edge - close) / dist:.1f}R），到不了 2R 時可先在這裡減碼")
+            except Exception:
+                pass
         lines.append("實際停損以頁面型態定義為準")
     # macro.setups 對照（有對到才附，沒對到也不吃訊號）
     sdir = "long" if side == "long" else "short"

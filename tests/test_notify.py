@@ -24,7 +24,7 @@ assert S["trend1h"]["dir"] == "up"
 r = notify.evaluate(S, None, None, at(T), SC)
 f = r["fire"]
 assert f and f["side"] == "long" and f["patterns"] == ["多頭排列拉回不破"] and f["scores"] == [8], r
-assert "每口約" in f["message"] and "劇本：未同步" in f["message"] and f["title"].startswith("🔴 台指做多")
+assert "每口約" in f["message"] and "停利：1R" in f["message"] and "2R" in f["message"] and "劇本：未同步" in f["message"] and f["title"].startswith("🔴 台指做多")
 print(f["title"]); print(f["message"])
 
 # 逆向：把方向改成 down／range 都不通知
