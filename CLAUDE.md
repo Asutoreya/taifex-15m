@@ -9,3 +9,4 @@
 - `nq.py`：小那（MNQ=F，Yahoo Finance，約延遲 10 分鐘）15 分K，均線與型態判斷和台指相同，輸出 data/nq.json；和 intraday.py 同一個 workflow。測試：`python tests/test_nq.py`。
 - 資料讀取網址：https://raw.githubusercontent.com/Asutoreya/taifex-15m/main/data/latest.json
 - 改程式後在本機用假資料測試再推；推上去會自動跑一次 Actions。
+- `tools/bars_delta.py`：交易日誌互動K線圖用。輸出頁面已存最後一根（`--since15/--since60`）之後的 15分K／1小時K，每根一個字串 `YYYYMMDDHHMM,o,h,l,c,v[,1]`（`,1`＝沒走完）；不給 since 就輸出最後 360／300 根。技術面任務把輸出原樣寫進 meta/tech 的 `tech.newBars`，頁面自己併進 meta/bars15、meta/bars60。測試：`python tests/test_bars_delta.py`。
