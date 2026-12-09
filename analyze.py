@@ -64,23 +64,27 @@ def det(name, s, K):
     if name == "four":
         mas = [ma(p, K) for p in (60, 120, 200, 240)]
         return {"一根K收盤站上60/120/200/240MA": c > max(mas) and o < max(mas) and b[K - 1]["c"] < max(mas),
-                "長紅K": red and (c - o) >= 0.6 * (h - l) and (h - l) > 0, "量≥1.5倍均量": v >= 1.5 * av20}
+                "長紅K": red and (c - o) >= 0.6 * (h - l) and (h - l) > 0, "量≥1.5倍均量": v >= 1.5 * av20,
+                "量為近10根最大": v >= max(x["v"] for x in b[K - 9:K + 1])}
     if name == "align_pull":
         return {"5>20>60>120>200>240MA": all(ma(MAS[i], K) > ma(MAS[i + 1], K) for i in range(5)),
                 "拉回不破20MA": s.minl(K - 6, K - 1) >= ma(20, K) - 0.0008 * pc and s.minl(K - 6, K - 1) <= ma(20, K) + 0.003 * pc,
-                "拉回量縮": s.avgv(K - 6, K - 1) < 0.85 * s.avgv(K - 30, K - 7), "收紅站上5MA": red and c > ma(5, K)}
+                "拉回量縮到均量8成以下": s.avgv(K - 6, K - 1) < 0.8 * s.avgv(K - 26, K - 7), "收紅站上5MA": red and c > ma(5, K),
+                "進場K量回到均量以上": v >= s.avgv(K - 26, K - 7)}
     if name == "gold":
         cross = any(ma(5, i - 1) is not None and ma(5, i - 1) <= ma(20, i - 1) and ma(5, i) > ma(20, i) for i in (K - 1, K))
-        return {"5MA上穿20MA": cross, "兩線都在60MA之上": ma(5, K) > ma(60, K) and ma(20, K) > ma(60, K), "量增3成以上": v >= 1.3 * av20}
+        return {"5MA上穿20MA": cross, "兩線都在60MA之上": ma(5, K) > ma(60, K) and ma(20, K) > ma(60, K), "收紅K": red, "量比前3根增3成以上": v >= 1.3 * s.avgv(K - 3, K - 1)}
     if name == "mid_gold":
         cross = any(ma(60, i - 1) <= ma(120, i - 1) and ma(60, i) > ma(120, i) for i in range(K - 3, K + 1))
-        return {"60MA上穿120MA": cross, "股價站上兩線": c > max(ma(60, K), ma(120, K)), "量緩步增加": s.avgv(K - 5, K) > s.avgv(K - 25, K - 6)}
+        return {"60MA上穿120MA": cross, "股價站上兩線": c > max(ma(60, K), ma(120, K)), "量緩步增加": s.avgv(K - 5, K) > s.avgv(K - 25, K - 6),
+                "中長紅K": red and (c - o) >= 0.5 * (h - l)}
     if name == "fake_break":
         body = abs(c - o)
-        return {"盤中跌破20MA、收盤站回": l < ma(20, K) and c > ma(20, K), "長下影線≥實體2倍": (min(o, c) - l) >= 2 * max(body, 1),
-                "跌破時放量": v >= 1.5 * av20}
+        return {"盤中跌破20MA或60MA、收盤站回": (l < ma(20, K) and c > ma(20, K)) or (l < ma(60, K) and c > ma(60, K)),
+                "長下影線≥實體2倍、收紅": (min(o, c) - l) >= 2 * max(body, 1) and red, "跌破時放量": v >= 1.5 * av20}
     if name == "gap":
-        return {"跳空開在200MA之上": l > b[K - 1]["h"] and o > ma(200, K), "缺口不回補": l > b[K - 1]["h"], "開盤量≥2倍": v >= 2 * av20}
+        return {"開盤第一根跳空": b[K]["t"][-5:] in ("08:45", "15:00") and l > b[K - 1]["h"], "整根在200MA之上": l > ma(200, K),
+                "開盤量≥2倍": v >= 2 * av20}
     if name == "squeeze":
         sp = []
         for i in range(K - 8, K):
@@ -88,7 +92,7 @@ def det(name, s, K):
             sp.append((max(a) - min(a)) / abs(b[i]["c"]) * 100)
         # 指數 4 萬點時 0.5% 約 200 點太寬，改用 0.3%；只算剛突破的那一根
         first_bar = b[K]["t"][-5:] in ("08:45", "15:00")  # 開盤第一根歸「跳空」型態
-        return {"5/20/60MA糾結（差距<0.5%）": max(sp) < 0.25, "長紅突破糾結區": red and not first_bar and c > s.maxh(K - 12, K - 1) and b[K - 1]["c"] <= s.maxh(K - 13, K - 2),
+        return {"5/20/60MA糾結（差距<0.5%）": max(sp) < 0.25, "長紅突破糾結區": red and (c - o) >= 0.6 * (h - l) and not first_bar and c > s.maxh(K - 12, K - 1) and b[K - 1]["c"] <= s.maxh(K - 13, K - 2),
                 "量≥2倍": v >= 2 * s.avgv(K - 12, K - 1)}
     if name == "high_break":
         return {"收盤突破近20根最高點": c > s.maxh(K - 20, K - 1), "量≥1.5倍且創近期新高": v >= 1.5 * av20 and v >= max(x["v"] for x in b[K - 10:K]),
@@ -97,21 +101,24 @@ def det(name, s, K):
         downs = sum(1 for i in range(K - 6, K - 1) if b[i]["c"] < b[i - 1]["c"])
         drop = (s.maxh(K - 12, K - 6) - s.minl(K - 6, K - 1)) / pc
         return {"連跌後5MA走平": downs >= 3 and drop >= 0.008 and s.minl(K - 6, K - 1) <= s.minl(K - 40, K - 7) and abs(ma(5, K) - ma(5, K - 2)) < 0.0008 * pc,
-                "收盤站回5MA": c > ma(5, K) and b[K - 1]["c"] <= ma(5, K - 1),
-                "跌到地量": b[K - 1]["v"] <= min(x["v"] for x in b[K - 6:K - 1]) * 1.2}
+                "收紅站回5MA": red and c > ma(5, K) and b[K - 1]["c"] <= ma(5, K - 1),
+                "地量後量回溫": b[K - 1]["v"] <= min(x["v"] for x in b[K - 6:K - 1]) * 1.2 and v > b[K - 1]["v"]}
     if name == "ma240_retest":
         m = ma(240, K)
-        crossed = any(b[i - 1]["c"] < ma(240, i - 1) and b[i]["c"] > ma(240, i) for i in range(K - 22, K - 3))
+        crossed = any(b[i - 1]["c"] < ma(240, i - 1) and b[i]["c"] > ma(240, i) and b[i]["v"] >= 1.5 * s.avgv(i - 20, i - 1) for i in range(K - 22, K - 3))
         lo = s.minl(K - 8, K - 1)
         return {"已帶量站上240MA": crossed, "回測時收盤守住240MA": lo <= m + 0.0015 * pc and min(x["c"] for x in b[K - 8:K + 1]) > m,
-                "回測量縮": s.avgv(K - 6, K - 1) < s.avgv(K - 20, K - 7)}
+                "回測量縮到均量7成以下": s.avgv(K - 6, K - 1) < 0.7 * s.avgv(K - 26, K - 7),
+                "轉強紅K收過前一根高點、量≥1.3倍": red and c > b[K - 1]["h"] and v >= 1.3 * av20}
     if name == "break_pullback":
         lvl = s.maxh(K - 40, K - 15)
         bk = [i for i in range(K - 14, K - 3) if b[i]["c"] > lvl and b[i - 1]["c"] <= lvl and b[i]["v"] >= 1.5 * s.avgv(i - 20, i - 1)]
         broke = bool(bk) and c > lvl
         bv = b[bk[0]]["v"] if bk else 1e18
         return {"已突破前高": broke, "回踩不破前高": s.minl(K - 4, K) >= lvl - 0.0005 * pc and s.minl(K - 4, K) <= lvl + 0.003 * pc,
-                "回踩量<突破量一半": s.avgv(K - 3, K) < 0.5 * bv}
+                "回踩量<突破量一半": s.avgv(K - 4, K - 1) < 0.5 * bv,
+                "在20/60MA之上、20MA上揚": c > ma(20, K) and c > ma(60, K) and ma(20, K) > ma(20, K - 5),
+                "再上攻紅K量回升": red and v > s.avgv(K - 3, K - 1)}
     if name == "engulf":
         p = b[K - 1]
         return {"紅K實體包住前一根黑K": p["c"] < p["o"] and o <= p["c"] and c >= p["o"] and red, "收盤站上20MA": c > ma(20, K) and p["c"] < ma(20, K - 1),
@@ -136,6 +143,15 @@ def det(name, s, K):
     return None
 
 
+def done_at(name, s, K):
+    """K 這根型態是否完全成立（例外當不成立）"""
+    try:
+        r = det(name, s, K)
+    except (TypeError, ValueError, IndexError):
+        return False
+    return bool(r) and all(r.values())
+
+
 def scan(bars, names_idx):
     s = S(bars)
     out = []
@@ -154,6 +170,8 @@ def scan(bars, names_idx):
                 continue
             miss = [k for k, ok in r.items() if not ok]
             if not miss:
+                if done_at(key, s, K - 1):
+                    continue  # 前一根也成立＝型態延續中，不是新的進場點
                 best = {"name": name, "status": "成立", "barsAgo": age, "time": bars[K]["t"], "missing": []}
                 break
             if age == 0 and len(miss) == 1 and len(r) >= 3:

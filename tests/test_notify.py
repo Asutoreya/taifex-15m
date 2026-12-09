@@ -17,13 +17,14 @@ def snap_at(t):
 def at(t, plus=17):
     return datetime.strptime(t, "%Y-%m-%d %H:%M") + timedelta(minutes=plus)
 
-# 真實訊號：12/02 03:00 多頭排列拉回不破（順 1 小時多方、評分 8、停損 63 點）
-T = "2026-12-02 03:00"
+# 真實訊號：12/02 21:15 前高帶量突破（順 1 小時多方、評分 8）。
+# 原本用 12/02 03:00 多頭排列拉回不破，12/9 條件照定義補齊後（量縮到 8 成、進場K量回到均量、連續成立只算第一根）已不成立
+T = "2026-12-02 21:15"
 S = snap_at(T)
 assert S["trend1h"]["dir"] == "up"
 r = notify.evaluate(S, None, None, at(T), SC)
 f = r["fire"]
-assert f and f["side"] == "long" and f["patterns"] == ["多頭排列拉回不破"] and f["scores"] == [8], r
+assert f and f["side"] == "long" and f["patterns"] == ["前高帶量突破"] and f["scores"] == [8], r
 assert "每口約" in f["message"] and "停利 " in f["message"] and "1R" in f["message"] and "劇本：未同步" in f["message"] and f["title"].startswith("🔴 台指做多")
 print(f["title"]); print(f["message"])
 
@@ -45,27 +46,27 @@ st = notify.apply_state({}, f, at(T), False)
 assert "已通知過" in notify.evaluate(S, None, None, at(T, 19), SC, st)["why"]
 other = copy.deepcopy(S)
 for p in other["long"]:
-    p["time"] = "2026-12-02 03:15"   # 換一根新訊號K
-other["bars15"].append(dict(other["bars15"][-1], t="2026-12-02 03:15"))
-assert "冷卻" in notify.evaluate(other, None, None, at("2026-12-02 03:15"), SC, st)["why"]
-later = copy.deepcopy(other); later["last"]["time"] = "2026-12-02 03:45"
+    p["time"] = "2026-12-02 21:30"   # 換一根新訊號K
+other["bars15"].append(dict(other["bars15"][-1], t="2026-12-02 21:30"))
+assert "冷卻" in notify.evaluate(other, None, None, at("2026-12-02 21:30"), SC, st)["why"]
+later = copy.deepcopy(other); later["last"]["time"] = "2026-12-02 22:00"
 for p in later["long"]:
-    p["time"] = "2026-12-02 03:45"
-later["bars15"].append(dict(later["bars15"][-1], t="2026-12-02 03:45"))
-assert notify.evaluate(later, None, None, at("2026-12-02 03:45"), SC, st)["fire"], "30 分鐘後應可再通知"
+    p["time"] = "2026-12-02 22:00"
+later["bars15"].append(dict(later["bars15"][-1], t="2026-12-02 22:00"))
+assert notify.evaluate(later, None, None, at("2026-12-02 22:00"), SC, st)["fire"], "30 分鐘後應可再通知"
 cap = {"sent": [{"key": f"long|x{i}", "side": "long", "at": "2026-12-01 20:00", "day": notify.trading_day_key(at(T)), "live": False} for i in range(8)]}
 assert "上限" in notify.evaluate(S, None, None, at(T), SC, cap)["why"]
 # 禁止時段
 assert notify.blocked_window(datetime(2026, 12, 8, 9, 0)) and notify.blocked_window(datetime(2026, 12, 8, 15, 10))
 assert notify.blocked_window(datetime(2026, 12, 8, 22, 40)) and not notify.blocked_window(datetime(2026, 7, 8, 22, 40)) and notify.blocked_window(datetime(2026, 7, 8, 21, 40))
 assert not notify.blocked_window(datetime(2026, 12, 8, 10, 0))
-s2 = copy.deepcopy(S); s2["last"]["time"] = "2026-12-02 15:00"
-for p in s2["long"]: p["time"] = "2026-12-02 15:00"
-s2["bars15"].append(dict(s2["bars15"][-1], t="2026-12-02 15:00"))
+s2 = copy.deepcopy(S); s2["last"]["time"] = "2026-12-03 15:00"
+for p in s2["long"]: p["time"] = "2026-12-03 15:00"
+s2["bars15"].append(dict(s2["bars15"][-1], t="2026-12-03 15:00"))
 assert "禁止時段" in notify.evaluate(s2, None, None, datetime(2026, 12, 2, 15, 17), SC)["why"]
 # 劇本對照：有對到、方向同型態未列、沒有同方向、不是 now 的不算；沒對到也不吃訊號
 sets = {"asOf": "12/2 02:00", "setups": [
-    {"dir": "做多", "when": "now", "zone": "39100~39200", "patterns": ["多頭排列拉回不破"], "confirm": "收紅", "cancel": "破39000"}]}
+    {"dir": "做多", "when": "now", "zone": "39100~39200", "patterns": ["前高帶量突破"], "confirm": "收紅", "cancel": "破39000"}]}
 m = notify.evaluate(S, None, sets, at(T), SC)["fire"]["message"]
 assert "型態有對到" in m and "39100~39200" in m
 sets["setups"][0]["patterns"] = ["黃金交叉"]
