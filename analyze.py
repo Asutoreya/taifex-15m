@@ -57,6 +57,7 @@ def det(name, s, K):
     b, ma = s.b, s.ma
     o, h, l, c, v = (b[K][k] for k in "ohlcv")
     red = c > o
+    pc = abs(c)  # 價格尺度：做空版價格上下翻轉成負數，容許誤差要用絕對值
     av20 = s.avgv(K - 20, K - 1)
     if any(ma(p, K) is None for p in MAS):
         return None
@@ -66,7 +67,7 @@ def det(name, s, K):
                 "長紅K": red and (c - o) >= 0.6 * (h - l) and (h - l) > 0, "量≥1.5倍均量": v >= 1.5 * av20}
     if name == "align_pull":
         return {"5>20>60>120>200>240MA": all(ma(MAS[i], K) > ma(MAS[i + 1], K) for i in range(5)),
-                "拉回不破20MA": s.minl(K - 6, K - 1) >= ma(20, K) - 0.0008 * c and s.minl(K - 6, K - 1) <= ma(20, K) + 0.003 * c,
+                "拉回不破20MA": s.minl(K - 6, K - 1) >= ma(20, K) - 0.0008 * pc and s.minl(K - 6, K - 1) <= ma(20, K) + 0.003 * pc,
                 "拉回量縮": s.avgv(K - 6, K - 1) < 0.85 * s.avgv(K - 30, K - 7), "收紅站上5MA": red and c > ma(5, K)}
     if name == "gold":
         cross = any(ma(5, i - 1) is not None and ma(5, i - 1) <= ma(20, i - 1) and ma(5, i) > ma(20, i) for i in (K - 1, K))
@@ -84,7 +85,7 @@ def det(name, s, K):
         sp = []
         for i in range(K - 8, K):
             a = [ma(5, i), ma(20, i), ma(60, i)]
-            sp.append((max(a) - min(a)) / b[i]["c"] * 100)
+            sp.append((max(a) - min(a)) / abs(b[i]["c"]) * 100)
         # 指數 4 萬點時 0.5% 約 200 點太寬，改用 0.3%；只算剛突破的那一根
         first_bar = b[K]["t"][-5:] in ("08:45", "15:00")  # 開盤第一根歸「跳空」型態
         return {"5/20/60MA糾結（差距<0.5%）": max(sp) < 0.25, "長紅突破糾結區": red and not first_bar and c > s.maxh(K - 12, K - 1) and b[K - 1]["c"] <= s.maxh(K - 13, K - 2),
@@ -94,22 +95,22 @@ def det(name, s, K):
                 "240MA翻揚": ma(240, K) > ma(240, K - 5)}
     if name == "capitulation":
         downs = sum(1 for i in range(K - 6, K - 1) if b[i]["c"] < b[i - 1]["c"])
-        drop = (s.maxh(K - 12, K - 6) - s.minl(K - 6, K - 1)) / c
-        return {"連跌後5MA走平": downs >= 3 and drop >= 0.008 and s.minl(K - 6, K - 1) <= s.minl(K - 40, K - 7) and abs(ma(5, K) - ma(5, K - 2)) < 0.0008 * c,
+        drop = (s.maxh(K - 12, K - 6) - s.minl(K - 6, K - 1)) / pc
+        return {"連跌後5MA走平": downs >= 3 and drop >= 0.008 and s.minl(K - 6, K - 1) <= s.minl(K - 40, K - 7) and abs(ma(5, K) - ma(5, K - 2)) < 0.0008 * pc,
                 "收盤站回5MA": c > ma(5, K) and b[K - 1]["c"] <= ma(5, K - 1),
                 "跌到地量": b[K - 1]["v"] <= min(x["v"] for x in b[K - 6:K - 1]) * 1.2}
     if name == "ma240_retest":
         m = ma(240, K)
         crossed = any(b[i - 1]["c"] < ma(240, i - 1) and b[i]["c"] > ma(240, i) for i in range(K - 22, K - 3))
         lo = s.minl(K - 8, K - 1)
-        return {"已帶量站上240MA": crossed, "回測時收盤守住240MA": lo <= m + 0.0015 * c and min(x["c"] for x in b[K - 8:K + 1]) > m,
+        return {"已帶量站上240MA": crossed, "回測時收盤守住240MA": lo <= m + 0.0015 * pc and min(x["c"] for x in b[K - 8:K + 1]) > m,
                 "回測量縮": s.avgv(K - 6, K - 1) < s.avgv(K - 20, K - 7)}
     if name == "break_pullback":
         lvl = s.maxh(K - 40, K - 15)
         bk = [i for i in range(K - 14, K - 3) if b[i]["c"] > lvl and b[i - 1]["c"] <= lvl and b[i]["v"] >= 1.5 * s.avgv(i - 20, i - 1)]
         broke = bool(bk) and c > lvl
         bv = b[bk[0]]["v"] if bk else 1e18
-        return {"已突破前高": broke, "回踩不破前高": s.minl(K - 4, K) >= lvl - 0.0005 * c and s.minl(K - 4, K) <= lvl + 0.003 * c,
+        return {"已突破前高": broke, "回踩不破前高": s.minl(K - 4, K) >= lvl - 0.0005 * pc and s.minl(K - 4, K) <= lvl + 0.003 * pc,
                 "回踩量<突破量一半": s.avgv(K - 3, K) < 0.5 * bv}
     if name == "engulf":
         p = b[K - 1]
@@ -117,7 +118,7 @@ def det(name, s, K):
                 "量大於前一根": v > p["v"]}
     if name == "three":
         return {"連3根紅K逐根收高": all(b[i]["c"] > b[i]["o"] and b[i]["c"] > b[i - 1]["c"] for i in (K - 2, K - 1, K)),
-                "第3根站上20MA": c > ma(20, K) and b[K - 1]["c"] <= ma(20, K - 1) * 1.0003,
+                "第3根站上20MA": c > ma(20, K) and b[K - 1]["c"] <= ma(20, K - 1) + 0.0003 * abs(ma(20, K - 1)),
                 "量逐根增加": b[K - 2]["v"] < b[K - 1]["v"] < v}
     if name == "slow_climb":
         def first_cross(p):
@@ -129,7 +130,7 @@ def det(name, s, K):
         bodies = max(abs(x["c"] - x["o"]) for x in b[K - 60:K - 6])
         avgbody = sum(abs(x["c"] - x["o"]) for x in b[K - 120:K - 60]) / 60
         return {"慢慢依序站上20→240MA（無大K）": all(x > 0 for x in xs) and xs == sorted(xs) and bodies < 3 * max(avgbody, 1),
-                "回測不破20MA、5/20/60MA翻揚": all(c > ma(p, K) for p in MAS) and s.minl(K - 6, K - 1) >= ma(20, K) - 0.0008 * c
+                "回測不破20MA、5/20/60MA翻揚": all(c > ma(p, K) for p in MAS) and s.minl(K - 6, K - 1) >= ma(20, K) - 0.0008 * pc
                 and ma(20, K) > ma(20, K - 5) and ma(60, K) > ma(60, K - 5) and ma(5, K) > ma(20, K),
                 "爬升量小、回測量縮、進場K量回升": s.avgv(K - 6, K - 1) < s.avgv(K - 40, K - 7) and v > s.avgv(K - 6, K - 1) and red}
     return None
