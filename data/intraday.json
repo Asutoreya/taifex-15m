@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-10T05:47:41.985801Z",
+ "generated": "2026-12-10T06:59:59.096219Z",
  "source": "期交所行情資訊網 1 分K（盤中）＋ 每筆成交資料（收盤後）；TX 近月",
  "last": {
   "time": "2026-12-10 13:30",
@@ -1591,7 +1591,7 @@
  ],
  "count15": 2508,
  "intraday": {
-  "asOf": "2026-12-10 13:47",
+  "asOf": "2026-12-10 14:59",
   "barsAdded": 20,
   "firstAdded": "2026-12-10 08:45",
   "lastBarPartial": false,
@@ -1600,9 +1600,9 @@
   "symbols": {
    "night": {
     "sym": "TXFL6-M",
-    "cdate": "20261209",
-    "last": 39695.0,
-    "status": "4"
+    "cdate": "20261210",
+    "last": null,
+    "status": "2"
    },
    "day": {
     "sym": "TXFL6-F",
