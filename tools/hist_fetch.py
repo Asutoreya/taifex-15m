@@ -1,0 +1,138 @@
+"""一次性：抓長期歷史K線給「各週期型態勝率排行」研究用，寫到 data/hist/。
+Claude 雲端連不到期交所／Yahoo，所以由 GitHub Actions（hist.yml）執行。
+
+  nq_15m.csv / nq_30m.csv  Yahoo MNQ=F（15m、30m 最多 60 天）
+  nq_60m.csv               Yahoo MNQ=F 60m（最多 730 天）
+  nq_1d.csv                Yahoo NQ=F 日K（2000 年起；小那 2019 才上市，價格同一指數）
+  tx_1d.csv                期交所「期貨每日交易行情」TX 一般交易時段，每天取成交量最大的月份契約
+  log.json                 每個來源的結果；另外試 FinMind 台指逐筆、Yahoo ^TWII 分K 能不能用
+"""
+import csv, io, json, os, sys, time, urllib.parse, urllib.request
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "data", "hist")
+TPE = ZoneInfo("Asia/Taipei")
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+      "Accept": "*/*"}
+log = {"at": datetime.utcnow().isoformat() + "Z"}
+os.makedirs(OUT, exist_ok=True)
+
+
+def get(url, data=None, tries=3, headers=None):
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers={**UA, **(headers or {})})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return r.read()
+        except Exception as e:  # noqa
+            last = e
+            time.sleep(3 * (i + 1))
+    raise last
+
+
+def write(name, rows):
+    with open(os.path.join(OUT, name), "w", newline="") as f:
+        w = csv.writer(f); w.writerow(["time", "open", "high", "low", "close", "volume"]); w.writerows(rows)
+
+
+def yahoo(sym, interval, rng, name, daily=False):
+    try:
+        res = None
+        for host in ("query1", "query2"):
+            try:
+                url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}"
+                       f"?interval={interval}&range={rng}&includePrePost=true")
+                res = json.loads(get(url))["chart"]["result"][0]
+                break
+            except Exception as e:  # noqa
+                log[name + "_err_" + host] = repr(e)[:300]
+        q = res["indicators"]["quote"][0]
+        rows = []
+        for i, ts in enumerate(res["timestamp"]):
+            o, h, l, c, v = (q[k][i] for k in ("open", "high", "low", "close", "volume"))
+            if None in (o, h, l, c):
+                continue
+            dt = datetime.fromtimestamp(ts, TPE)
+            if daily:
+                dt = datetime.fromtimestamp(ts + res["meta"].get("gmtoffset", 0), ZoneInfo("UTC"))
+            rows.append([dt.strftime("%Y-%m-%d" if daily else "%Y-%m-%d %H:%M"), round(o, 2), round(h, 2), round(l, 2), round(c, 2), int(v or 0)])
+        write(name, rows)
+        log[name] = {"sym": sym, "n": len(rows), "from": rows[0][0], "to": rows[-1][0],
+                     "zeroVol": sum(1 for r in rows if not r[5])}
+    except Exception as e:  # noqa
+        log[name] = {"error": repr(e)[:300]}
+
+
+def taifex_daily(start=date(2008, 1, 1)):
+    """TX 一般交易時段日K。每次查一個月。"""
+    rows = {}
+    d = start
+    errs = 0
+    while d <= date.today():
+        e = (date(d.year + (d.month == 12), d.month % 12 + 1, 1) - timedelta(days=1))
+        body = urllib.parse.urlencode({"down_type": "1", "commodity_id": "TX", "commodity_id2": "",
+                                       "queryStartDate": d.strftime("%Y/%m/%d"), "queryEndDate": e.strftime("%Y/%m/%d")}).encode()
+        try:
+            raw = get("https://www.taifex.com.tw/cht/3/futDataDown", data=body,
+                      headers={"Content-Type": "application/x-www-form-urlencoded",
+                               "Referer": "https://www.taifex.com.tw/cht/3/futDailyMarketView"})
+            txt = raw.decode("big5", "replace")
+            rdr = list(csv.reader(io.StringIO(txt)))
+            if d == start:
+                log["tx_1d_header"] = rdr[0] if rdr else None
+            for r in rdr[1:]:
+                if len(r) < 10:
+                    continue
+                r = [x.strip() for x in r]
+                if r[1] != "TX" or "/" in r[2] or "W" in r[2]:
+                    continue
+                ses = r[17] if len(r) > 17 else "一般"
+                if ses and ses != "一般":
+                    continue
+                try:
+                    o, h, l, c, v = float(r[3]), float(r[4]), float(r[5]), float(r[6]), int(float(r[9]))
+                except ValueError:
+                    continue
+                k = r[0].replace("/", "-")
+                if k not in rows or v > rows[k][5]:
+                    rows[k] = [k, o, h, l, c, v, r[2]]
+        except Exception as ex:  # noqa
+            errs += 1
+            log.setdefault("tx_1d_errs", []).append(f"{d}: {repr(ex)[:200]}")
+        d = e + timedelta(days=1)
+        time.sleep(0.6)
+    out = [rows[k][:6] for k in sorted(rows)]
+    write("tx_1d.csv", out)
+    log["tx_1d"] = {"n": len(out), "from": out[0][0] if out else None, "to": out[-1][0] if out else None, "errs": errs}
+
+
+def finmind_probe():
+    for ds, extra in (("TaiwanFuturesTick", "&start_date=2025-06-03"),
+                      ("TaiwanFuturesDaily", "&start_date=2025-06-02&end_date=2025-06-03")):
+        try:
+            raw = get(f"https://api.finmindtrade.com/api/v4/data?dataset={ds}&data_id=TX{extra}", tries=1)
+            j = json.loads(raw)
+            log["finmind_" + ds] = {"status": j.get("status"), "msg": j.get("msg"), "n": len(j.get("data", [])),
+                                    "head": j.get("data", [])[:3]}
+        except Exception as e:  # noqa
+            body = ""
+            try:
+                body = e.read().decode()[:300]
+            except Exception:  # noqa
+                pass
+            log["finmind_" + ds] = {"error": repr(e)[:200], "body": body}
+
+
+if __name__ == "__main__":
+    yahoo("MNQ=F", "15m", "60d", "nq_15m.csv")
+    yahoo("MNQ=F", "30m", "60d", "nq_30m.csv")
+    yahoo("MNQ=F", "60m", "730d", "nq_60m.csv")
+    yahoo("NQ=F", "1d", "max", "nq_1d.csv", daily=True)
+    yahoo("^TWII", "60m", "730d", "twii_60m.csv")
+    finmind_probe()
+    taifex_daily()
+    json.dump(log, open(os.path.join(OUT, "log.json"), "w"), ensure_ascii=False, indent=1)
+    print(json.dumps(log, ensure_ascii=False, indent=1)[:4000])

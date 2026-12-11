@@ -1,0 +1,29 @@
+name: 長期歷史K線（研究用，一次性）
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/hist_fetch.py", ".github/workflows/hist.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  hist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/hist_fetch.py
+      - run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/hist && git commit -qm "hist: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')" || exit 0
+          for i in 1 2 3; do
+            git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep 10
+          done
