@@ -1,0 +1,121 @@
+{
+ "at": "2026-12-11T03:19:06.900981Z",
+ "nq_15m.csv": {
+  "sym": "MNQ=F",
+  "n": 4543,
+  "from": "2026-10-01 12:00",
+  "to": "2026-12-11 11:09",
+  "zeroVol": 1
+ },
+ "nq_30m.csv": {
+  "sym": "MNQ=F",
+  "n": 2274,
+  "from": "2026-10-01 12:00",
+  "to": "2026-12-11 11:09",
+  "zeroVol": 1
+ },
+ "nq_60m.csv": {
+  "sym": "MNQ=F",
+  "n": 13751,
+  "from": "2024-07-22 06:00",
+  "to": "2026-12-11 11:09",
+  "zeroVol": 519
+ },
+ "nq_1d.csv": {
+  "sym": "NQ=F",
+  "n": 269,
+  "from": "2000-11-01",
+  "to": "2026-12-10",
+  "zeroVol": 0
+ },
+ "twii_60m.csv": {
+  "sym": "^TWII",
+  "n": 3622,
+  "from": "2023-12-08 09:00",
+  "to": "2026-12-11 10:59",
+  "zeroVol": 3622
+ },
+ "finmind_TaiwanFuturesTick": {
+  "error": "<HTTPError 400: 'Bad Request'>",
+  "body": "{\"msg\":\"Your level is free. Please update your user level. Detail information:https://finmindtrade.com/analysis/#/Sponsor/sponsor\",\"status\":400,\"token_tail\":\"\"}"
+ },
+ "finmind_TaiwanFuturesDaily": {
+  "status": 200,
+  "msg": "success",
+  "n": 43,
+  "head": [
+   {
+    "date": "2025-06-02",
+    "futures_id": "TX",
+    "contract_date": "202506",
+    "open": 21281.0,
+    "max": 21285.0,
+    "min": 20934.0,
+    "close": 21060.0,
+    "spread": -257.0,
+    "spread_per": -1.21,
+    "volume": 56079,
+    "settlement_price": 0.0,
+    "open_interest": 0,
+    "trading_session": "after_market"
+   },
+   {
+    "date": "2025-06-02",
+    "futures_id": "TX",
+    "contract_date": "202507",
+    "open": 21007.0,
+    "max": 21007.0,
+    "min": 20642.0,
+    "close": 20760.0,
+    "spread": -251.0,
+    "spread_per": -1.19,
+    "volume": 579,
+    "settlement_price": 0.0,
+    "open_interest": 0,
+    "trading_session": "after_market"
+   },
+   {
+    "date": "2025-06-02",
+    "futures_id": "TX",
+    "contract_date": "202508",
+    "open": 20761.0,
+    "max": 20770.0,
+    "min": 20513.0,
+    "close": 20596.0,
+    "spread": -237.0,
+    "spread_per": -1.14,
+    "volume": 11,
+    "settlement_price": 0.0,
+    "open_interest": 0,
+    "trading_session": "after_market"
+   }
+  ]
+ },
+ "tx_1d_header": [
+  "交易日期",
+  "契約",
+  "到期月份(週別)",
+  "開盤價",
+  "最高價",
+  "最低價",
+  "收盤價",
+  "漲跌價",
+  "漲跌%",
+  "成交量",
+  "結算價",
+  "未沖銷契約數",
+  "最後最佳買價",
+  "最後最佳賣價",
+  "歷史最高價",
+  "歷史最低價",
+  "是否因訊息面暫停交易",
+  "交易時段",
+  "價差對單式委託成交量"
+ ],
+ "tx_1d": {
+  "n": 4651,
+  "from": "2008-01-02",
+  "to": "2026-12-10",
+  "errs": 0
+ }
+}
