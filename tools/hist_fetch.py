@@ -7,7 +7,7 @@ Claude 雲端連不到期交所／Yahoo，所以由 GitHub Actions（hist.yml）
   tx_1d.csv                期交所「期貨每日交易行情」TX 一般交易時段，每天取成交量最大的月份契約
   log.json                 每個來源的結果；另外試 FinMind 台指逐筆、Yahoo ^TWII 分K 能不能用
 """
-import csv, io, json, os, sys, time, urllib.parse, urllib.request
+import csv, io, json, os, re, sys, time, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -128,7 +128,63 @@ def finmind_probe():
             log["finmind_" + ds] = {"error": repr(e)[:200], "body": body}
 
 
+def taifex_inst(start=date(2008, 1, 1)):
+    """三大法人期貨（台指 TXF、小台 MXF）每日交易與未平倉，期交所「三大法人-區分各期貨契約」下載，一次查一個月。
+    原樣存所有欄位到 inst_fut.csv（第一列是期交所的欄名）。"""
+    header, rows, errs = None, [], 0
+    for cid in ("TXF", "MXF"):
+        d = start
+        while d <= date.today():
+            e = (date(d.year + (d.month == 12), d.month % 12 + 1, 1) - timedelta(days=1))
+            body = urllib.parse.urlencode({"queryStartDate": d.strftime("%Y/%m/%d"), "queryEndDate": e.strftime("%Y/%m/%d"),
+                                           "commodityId": cid}).encode()
+            try:
+                raw = get("https://www.taifex.com.tw/cht/3/futContractsDateDown", data=body,
+                          headers={"Content-Type": "application/x-www-form-urlencoded",
+                                   "Referer": "https://www.taifex.com.tw/cht/3/futContractsDate"})
+                txt = raw.decode("big5", "replace")
+                rdr = [r for r in csv.reader(io.StringIO(txt)) if r]
+                if rdr and header is None and len(rdr[0]) > 5:
+                    header = [x.strip() for x in rdr[0]]
+                    log["inst_header"] = header
+                if d == start:
+                    log["inst_sample_" + cid] = txt[:600]
+                for r in rdr[1:]:
+                    if len(r) > 5 and re.match(r"\d{4}/\d{1,2}/\d{1,2}", r[0].strip()):
+                        rows.append([x.strip() for x in r])
+            except Exception as ex:  # noqa
+                errs += 1
+                log.setdefault("inst_errs", []).append(f"{cid} {d}: {repr(ex)[:200]}")
+            d = e + timedelta(days=1)
+            time.sleep(0.6)
+    with open(os.path.join(OUT, "inst_fut.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        if header:
+            w.writerow(header)
+        w.writerows(rows)
+    log["inst_fut"] = {"n": len(rows), "from": rows[0][0] if rows else None, "to": rows[-1][0] if rows else None, "errs": errs}
+
+
+def finmind_inst():
+    """備援：FinMind 免費的期貨三大法人（TX），抓一小段確認格式。"""
+    try:
+        j = json.loads(get("https://api.finmindtrade.com/api/v4/data?dataset=TaiwanFuturesInstitutionalInvestors"
+                           "&data_id=TX&start_date=2024-01-02&end_date=2024-01-05", tries=1))
+        log["finmind_inst"] = {"status": j.get("status"), "msg": j.get("msg"), "n": len(j.get("data", [])), "head": j.get("data", [])[:4]}
+    except Exception as e:  # noqa
+        log["finmind_inst"] = {"error": repr(e)[:200]}
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["inst"]:   # 只抓三大法人期貨
+        old = os.path.join(OUT, "log.json")
+        if os.path.exists(old):
+            log.update({k: v for k, v in json.load(open(old)).items() if k not in log})
+        finmind_inst()
+        taifex_inst()
+        json.dump(log, open(os.path.join(OUT, "log.json"), "w"), ensure_ascii=False, indent=1)
+        print(json.dumps({k: log.get(k) for k in ("inst_fut", "inst_header", "finmind_inst")}, ensure_ascii=False, indent=1)[:3000])
+        sys.exit(0)
     if sys.argv[1:] == ["nq1d"]:   # 只補抓小那日K
         old = os.path.join(OUT, "log.json")
         if os.path.exists(old):
