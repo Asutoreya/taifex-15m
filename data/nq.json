@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-11T05:10:54.189969Z",
+ "generated": "2026-12-11T05:13:58.057636Z",
  "source": "Yahoo Finance MNQ=F（CME 微型那斯達克期貨，免費報價約延遲 10 分鐘）",
  "last": {
   "time": "2026-12-11 12:45",
@@ -1545,9 +1545,9 @@
  "count15": 4455,
  "nq": {
   "symbol": "MNQ=F",
-  "asOf": "2026-12-11 13:10",
+  "asOf": "2026-12-11 13:13",
   "dataTime": "2026-12-11 12:59",
-  "delayMin": 10,
+  "delayMin": 13,
   "price": 25815.25,
   "lastBarPartial": false,
   "patternsFrom": "全部K線",
