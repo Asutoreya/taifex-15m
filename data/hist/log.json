@@ -1,5 +1,5 @@
 {
- "at": "2026-12-11T03:19:06.900981Z",
+ "at": "2026-12-11T03:24:14.176405Z",
  "nq_15m.csv": {
   "sym": "MNQ=F",
   "n": 4543,
@@ -22,11 +22,7 @@
   "zeroVol": 519
  },
  "nq_1d.csv": {
-  "sym": "NQ=F",
-  "n": 269,
-  "from": "2000-11-01",
-  "to": "2026-12-10",
-  "zeroVol": 0
+  "error": "TypeError(\"'NoneType' object is not subscriptable\")"
  },
  "twii_60m.csv": {
   "sym": "^TWII",
@@ -117,5 +113,7 @@
   "from": "2008-01-02",
   "to": "2026-12-10",
   "errs": 0
- }
+ },
+ "nq_1d.csv_err_query1": "TypeError(\"'str' object is not callable\")",
+ "nq_1d.csv_err_query2": "TypeError(\"'str' object is not callable\")"
 }
