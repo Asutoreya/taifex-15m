@@ -165,6 +165,33 @@ def taifex_inst(start=date(2008, 1, 1)):
     log["inst_fut"] = {"n": len(rows), "from": rows[0][0] if rows else None, "to": rows[-1][0] if rows else None, "errs": errs}
 
 
+def finmind_inst_all(start_year=2008):
+    """FinMind 免費資料集 TaiwanFuturesInstitutionalInvestors：台指 TX、小台 MTX 三大法人每日交易與未平倉，一次一年。
+    原樣存成 inst_fm.csv（FinMind 的欄名）。"""
+    rows, keys, errs = [], None, 0
+    for did in ("TX", "MTX"):
+        for y in range(start_year, date.today().year + 1):
+            url = ("https://api.finmindtrade.com/api/v4/data?dataset=TaiwanFuturesInstitutionalInvestors"
+                   f"&data_id={did}&start_date={y}-01-01&end_date={y}-12-31")
+            try:
+                j = json.loads(get(url, tries=2))
+                data = j.get("data", [])
+                if j.get("status") != 200:
+                    log.setdefault("inst_fm_msg", []).append(f"{did} {y}: {j.get('msg')}")
+                for r in data:
+                    if keys is None:
+                        keys = list(r.keys())
+                    rows.append(r)
+            except Exception as ex:  # noqa
+                errs += 1
+                log.setdefault("inst_fm_errs", []).append(f"{did} {y}: {repr(ex)[:200]}")
+            time.sleep(1.5)
+    if keys:
+        with open(os.path.join(OUT, "inst_fm.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
+    log["inst_fm"] = {"n": len(rows), "keys": keys, "errs": errs, "head": rows[:3]}
+
+
 def finmind_inst():
     """備援：FinMind 免費的期貨三大法人（TX），抓一小段確認格式。"""
     try:
@@ -180,8 +207,7 @@ if __name__ == "__main__":
         old = os.path.join(OUT, "log.json")
         if os.path.exists(old):
             log.update({k: v for k, v in json.load(open(old)).items() if k not in log})
-        finmind_inst()
-        taifex_inst()
+        finmind_inst_all()
         json.dump(log, open(os.path.join(OUT, "log.json"), "w"), ensure_ascii=False, indent=1)
         print(json.dumps({k: log.get(k) for k in ("inst_fut", "inst_header", "finmind_inst")}, ensure_ascii=False, indent=1)[:3000])
         sys.exit(0)
