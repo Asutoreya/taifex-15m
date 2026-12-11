@@ -28,6 +28,7 @@ SEED = os.path.join(DATA, "hist", "inst_fm.csv")
 COLS = ["date", "tx_long", "tx_short", "mtx_long", "mtx_short", "net"]
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
 STRONG, WEAK, LOOK, WIN = 1.5, 1.0, 5, 60
+THRESH = f"≥+{STRONG} 偏多、≤−{STRONG} 偏空、±{WEAK}～{STRONG} 弱"
 
 
 def net_of(r):
@@ -184,15 +185,16 @@ def compute(rows):
             break
     net = last["net"]
     pos = f"外資淨{'多' if net >= 0 else '空'} {abs(net):,} 口"
-    detail = (f"{pos}，5 日{'增加' if (last['chg5'] or 0) >= 0 else '減少'} {abs(last['chg5'] or 0):,} 口"
-              f"（約 {last['z']:+.2f} 倍近 60 日標準差）" if last["z"] is not None else pos)
+    detail = (f"{pos}，5 日{'增加' if (last['chg5'] or 0) >= 0 else '減少'} {abs(last['chg5'] or 0):,} 口" if last["z"] is not None else pos)
+    zs = f"z {last['z']:+.2f}（{THRESH}）｜" if last["z"] is not None else ""
     return {
         "date": last["date"],
         "appliesTo": "下一個日盤（資料約 15:00 公布）",
         "net": net, "chg5": last["chg5"], "sd60": last["sd60"], "z": last["z"],
-        "signal": sig, "text": f"{text}：{detail}" + (f"，已連續 {run} 天" if run > 1 else ""),
+        "signal": sig, "text": f"{text}｜{zs}{detail}" + (f"，已連續 {run} 天" if run > 1 else ""),
+        "thresholds": {"long": STRONG, "short": -STRONG, "weak": WEAK},
         "runDays": run,
-        "rule": "z ≥ +1.5 偏多（只做多）、z ≤ −1.5 偏空（只做空）、±1.0～1.5 弱、其他中性；淨部位＝外資台指期＋小台/4 的多空未平倉淨額",
+        "rule": "z＝5 日淨部位變化 ÷ 前 60 個交易日 5 日變化的標準差；z ≥ +1.5 偏多（只做多）、z ≤ −1.5 偏空（只做空）、±1.0～1.5 弱、其他中性；淨部位＝外資台指期＋小台/4 的多空未平倉淨額",
         "evidence": "2018/6～2026/12 回測：|z|≥1.5 順向進場比隨便進場多約 +0.26～0.32R，持有 5～20 天效果更大；只有約 8.5 年資料，只算訊號第一天時效果變弱，當方向濾網用",
         "history": hist[-20:],
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

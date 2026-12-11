@@ -257,6 +257,8 @@ def build(l, i, n, pos, now, nbars=24):
             "trend1h": t1.get("text"),
             "foreign": (snap.get("foreign") or {}).get("text"),
             "foreignSignal": (snap.get("foreign") or {}).get("signal"),
+            "foreignZ": (snap.get("foreign") or {}).get("z"),
+            "foreignDate": (snap.get("foreign") or {}).get("date"),
             "mas": [{k: m[k] for k in ("name", "value", "above")} for m in mas_list(snap)],
             **pattern_list(snap),
             "regime": regime(snap.get("bars15", []), partial),
