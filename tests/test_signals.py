@@ -83,4 +83,22 @@ r = S.track("txShort", None, [{"R": -1.0}] * 2, b0, -1)
 assert r["level"] == "ok", r                                                      # 做空樣本少，連虧門檻至少 4 筆
 r = S.track("soxLong", None, [{"R": 0.1}, {"R": -0.2}] * 13, b0, 1)
 assert r["level"] == "fail", r
+# 8 空手部位（0050 季線）
+etf = [{"d": f"2026-01-{i + 1:02d}", "c": 100.0, "a": 100.0} for i in range(3)] + [{"d": "2026-01-04", "c": 106.0, "a": 106.0}]
+es = S.etf_state(etf, n=3)
+assert es[1]["ma"] is None and es[2]["above"] is False and es[3]["above"] is True, es
+sl = S.sleeve(es, [(None, [], [])], False, "2026-01-04")
+assert sl["action"] == "buy" and sl["want"], sl                                  # 剛站上 → 買
+es2 = S.etf_state(etf + [{"d": "2026-01-05", "c": 107.0, "a": 107.0}], n=3)
+assert S.sleeve(es2, [(None, [], [])], False, "2026-01-05")["action"] == "hold"
+es3 = S.etf_state(etf + [{"d": "2026-01-05", "c": 90.0, "a": 90.0}], n=3)
+assert S.sleeve(es3, [(None, [], [])], False, "2026-01-05")["action"] == "sell"  # 跌破 → 賣
+sl = S.sleeve(es2, [(None, [], [])], True, "2026-01-05")
+assert sl["action"] == "sell" and not sl["want"], sl                             # 期貨明天進場 → 先賣
+pos = {"entryDate": "2026-01-05"}
+sl = S.sleeve(es2, [(pos, [], [])], False, "2026-01-05")
+assert sl["action"] == "cash" and not sl["want"], sl                             # 期貨持有中 → 不抱
+tr = [{"entryDate": "2026-01-02", "exitDate": "2026-01-05"}]
+sl = S.sleeve(es2, [(None, tr, [])], False, "2026-01-05")
+assert sl["action"] == "buy", sl                                                 # 期貨今天出場、0050 在季線上 → 買回
 print("test_signals OK")

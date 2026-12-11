@@ -4,12 +4,17 @@
 1. 台指做多（txLong）：外資期貨 z ≥ +1.5 → 隔天日盤開盤做多微台。
 2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
 3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
+4. 空手部位（etf）：台灣帳戶沒有微台多空單、美國帳戶沒有費半時，0050 收盤（還原）在自己的 60 日均線上
+   → 台灣帳戶抱 0050、美國帳戶（複委託）抱 EWT；跌破就賣。期貨／費半要進場時先賣。
+   回測 2018/8～2026/12：台灣帳戶 年化 37.4%→46.0%（回檔 −39%→−38%）；美國帳戶 45.7%→49.2%（每筆報酬×2 近似；改 2 倍每日重設＋年 3% 成本約 47.9%）；
+   兩邊各半 40 萬→約 1,041 萬，0050 不動約 205 萬。季線換成月線／半年線／20-60 交叉結果相近；空手抱費半自己反而變差。
 共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），盤中碰到就出（跳空用開盤價）。
 出場訊號：做多＝外資 z ≤ −1.5；做空＝外資 z ≥ +1.5 或美國散戶 z ≤ −1.5；都在下一個開盤出。
 
 狀態不存檔：每次從 LIVE_START（空手）照規則重跑到最後一根，結果可重現。
 美國散戶 z：CFTC TFF 那斯達克100（代碼 20974+）NonRept 淨部位 2 週變化 ÷ 前 52 週「2 週變化」母體標準差。
 資料：TX 日K＝data/tx_1d.csv（hist 起始＋tx_15m.csv 日盤）；費半＝Yahoo ^SOX 日K（data/sox_1d.csv）；CFTC＝data/cftc_nq.csv（由 data/hist/cftc_tff.csv 起始，每次抓今年檔補上）。
+0050＝Yahoo 0050.TW 日K（data/etf_0050.csv，由 data/research/0050_1d.csv 起始）。
 用法：python tools/signals.py [--data DIR] [--offline]
 """
 import bisect, csv, io, json, os, sys, time, urllib.request, zipfile
@@ -142,6 +147,94 @@ def update_sox(data_dir, offline, log):
     return swing.add_atr([{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep])
 
 
+def update_etf(data_dir, offline, log, sym="0050.TW"):
+    """0050 日K（收盤與還原收盤）：data/etf_0050.csv。季線用還原收盤算，除息不會假跌破。"""
+    p = os.path.join(data_dir, "etf_0050.csv")
+    rows = {}
+    for src in (os.path.join(data_dir, "research", "0050_1d.csv"), p):
+        if os.path.exists(src):
+            for r in csv.DictReader(open(src, encoding="utf-8")):
+                try:
+                    rows[r["date"]] = [float(r["close"]), float(r["adjclose"])]
+                except (KeyError, ValueError):
+                    pass
+    if not offline:
+        try:
+            res = None
+            for host in ("query1", "query2"):
+                try:
+                    res = json.loads(get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=1y", 30))["chart"]["result"][0]
+                    break
+                except Exception as e:  # noqa
+                    log["etf_" + host] = repr(e)[:150]
+            q = res["indicators"]["quote"][0]; off = res["meta"].get("gmtoffset", 0)
+            adj = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose") or q["close"]
+            fresh = {}
+            for i, ts in enumerate(res["timestamp"]):
+                if q["close"][i] is not None and adj[i] is not None:
+                    fresh[datetime.fromtimestamp(ts + off, timezone.utc).strftime("%Y-%m-%d")] = [round(q["close"][i], 2), round(adj[i], 4)]
+            # 還原價會因新的配息整段重算：抓到的一年蓋掉舊的，更早的照比例接上
+            if fresh:
+                f0 = min(fresh)
+                if f0 in rows and rows[f0][1]:
+                    k = fresh[f0][1] / rows[f0][1]
+                    rows = {d: [v[0], round(v[1] * k, 4)] for d, v in rows.items() if d < f0}
+                else:
+                    rows = {d: v for d, v in rows.items() if d < f0}
+                rows.update(fresh)
+            log["etf"] = "ok"
+        except Exception as e:  # noqa
+            log["etf"] = "ERR " + repr(e)[:150]
+    keep = sorted(rows)[-KEEP:]
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["date", "close", "adjclose"])
+        for d in keep:
+            w.writerow([d] + rows[d])
+    return [{"d": d, "c": rows[d][0], "a": rows[d][1]} for d in keep]
+
+
+def etf_state(etf, n=60):
+    """每天：還原收盤是否在 n 日均線上。"""
+    out = []
+    for i, b in enumerate(etf):
+        ma = sum(x["a"] for x in etf[i - n + 1:i + 1]) / n if i >= n - 1 else None
+        out.append({"d": b["d"], "c": b["c"], "a": b["a"], "ma": ma, "above": ma is not None and b["a"] > ma,
+                    "gap": (b["a"] / ma - 1) * 100 if ma else None})
+    return out
+
+
+def busy_on(d, systems):
+    """d 那天收盤後，這些規則是否有部位（含明天要進場）。systems: [(pos, trades, pend)]。"""
+    for pos, trades, pend in systems:
+        if pos and pos["entryDate"] <= d:
+            return True
+        if any(t["entryDate"] <= d < t["exitDate"] for t in trades):
+            return True
+    return False
+
+
+def sleeve(es, systems, pend_enter, last_bar_date):
+    """空手部位狀態：want＝今天收盤後應不應該抱；action＝跟前一天比要買／賣／續抱／放現金。"""
+    if not es or es[-1]["ma"] is None:
+        return None
+    cur, prev = es[-1], es[-2] if len(es) > 1 else None
+    busy_now = busy_on(max(cur["d"], last_bar_date), systems) or pend_enter
+    want = cur["above"] and not busy_now
+    had = bool(prev and prev["above"] and not busy_on(prev["d"], systems))
+    if pend_enter:
+        action, why = ("sell" if had else "cash"), "期貨／費半明天要進場：先賣掉，錢留給期貨"
+    elif busy_now:
+        action, why = "cash", "期貨／費半持有中：不抱"
+    elif want:
+        action, why = ("hold" if had else "buy"), f"0050 在季線上（{cur['gap']:+.1f}%）"
+    else:
+        action, why = ("sell" if had else "cash"), f"0050 在季線下（{cur['gap']:+.1f}%）"
+    near = None
+    if cur["gap"] is not None and abs(cur["gap"]) < 2 and not busy_now:
+        near = f"0050 離季線只有 {cur['gap']:+.1f}%，隨時可能{'跌破' if cur['above'] else '站上'}"
+    return {"date": cur["d"], "want": want, "had": had, "action": action, "why": why, "near": near}
+
+
 def tx_daily(data_dir):
     """台指日K：data/tx_1d.csv（滾動保存）或 data/hist/tx_1d.csv 起始，再用 tx_15m.csv 日盤蓋過最近的日子。"""
     p = os.path.join(data_dir, "tx_1d.csv")
@@ -250,6 +343,9 @@ def build(data_dir, offline=False):
 
     zd = max(ZT) if ZT else None
     ud = max(ZU) if ZU else None
+    es = etf_state(update_etf(data_dir, offline, log))
+    tw_pend = any(p[0] == "enter" for p in txL[2] if not txL[0]) or any(p[0] == "enter" for p in txS[2] if not txS[0])
+    us_pend = any(p[0] == "enter" for p in soxL[2] if not soxL[0])
     t, s = tx[-1], sox[-1]
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "log": log,
@@ -259,6 +355,10 @@ def build(data_dir, offline=False):
         "retail": {"report": ud, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
                    "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]]},
         "systems": {},
+        "etf": es and es[-1]["ma"] and {"date": es[-1]["d"], "close": round(es[-1]["c"], 2), "ma60": round(es[-1]["ma"] * es[-1]["c"] / es[-1]["a"], 2),
+                                         "gap": round(es[-1]["gap"], 2), "above": es[-1]["above"]},
+        "sleeves": {"tw": sleeve(es, [txL, txS], tw_pend, t["d"]), "us": sleeve(es, [soxL], us_pend, s["d"])},
+        "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
     }
     for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
         out["systems"][key] = describe(key, pos, trades, pend, bars, side, out)
@@ -359,6 +459,15 @@ def notify(out, data_dir):
                 out.setdefault("push", {})[key] = r
                 if ok:
                     st[key] = k
+    for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天開盤", "0050"), "us": ("美國帳戶 EWT", "今晚美股開盤", "EWT")}.items():
+        sl = (out.get("sleeves") or {}).get(key)
+        if sl and sl["action"] in ("buy", "sell"):
+            k = f"etf_{key}|{sl['action']}|{sl['date']}"
+            if st.get("etf_" + key) != k:
+                ok, r = swing.send(f"{name}｜{when}{'買進' if sl['action'] == 'buy' else '賣出'} {what}", sl["why"], 3)
+                out.setdefault("push", {})["etf_" + key] = r
+                if ok:
+                    st["etf_" + key] = k
     json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
@@ -371,4 +480,5 @@ if __name__ == "__main__":
     json.dump(o, open(os.path.join(d, "signals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for k, s in o["systems"].items():
         print(NAMES[k], s["status"], s["pending"], s["near"], s["pos"] and s["pos"]["stop"])
+    print("0050", o["etf"], o["sleeves"])
     print("外資", o["foreign"]["date"], o["foreign"]["z"], "散戶", o["retail"], o["log"])
