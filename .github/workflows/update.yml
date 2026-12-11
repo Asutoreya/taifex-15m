@@ -9,7 +9,7 @@ on:
     - cron: "15 9 * * 1-5"    # 台北 17:15
   workflow_dispatch:
   push:
-    paths: ["fetch.py", "analyze.py", "foreign.py", "tools/swing.py", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "analyze.py", "foreign.py", "tools/swing.py", "tools/signals.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -36,8 +36,14 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
           SWING_CAPITAL: ${{ vars.SWING_CAPITAL || '400000' }}
-          NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
+          NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
         run: python tools/swing.py || echo "日線波段失敗"
+      - name: 日線三套規則狀態（台指多／費半多／台指空）給 artifact 與推播，失敗不影響K線
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
+          NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
+        run: python tools/signals.py || echo "三套規則狀態失敗"
       - name: 有變動就存回 repo
         run: |
           git config user.name "taifex-bot"

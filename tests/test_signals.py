@@ -1,0 +1,71 @@
+"""tools/signals.py 假資料測試：規則模擬（做多／做空、停損、移動停損、出場訊號）、散戶 z、接近提醒。"""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import signals as S  # noqa: E402
+import swing  # noqa: E402
+
+S.LIVE_START = "2000-01-01"
+
+
+def mk(closes, rng=100):
+    bars = []
+    for i, c in enumerate(closes):
+        o = closes[i - 1] if i else c
+        bars.append({"d": f"2026-01-{i + 1:02d}" if i < 31 else f"2026-02-{i - 30:02d}", "o": o, "h": max(o, c) + rng / 2, "l": min(o, c) - rng / 2, "c": c})
+    return swing.add_atr(bars, n=3)
+
+
+# 1 做多：第 5 根開盤進場，一路漲，移動停損上移，第 12 根出場訊號
+bars = mk([1000] * 5 + [1000 + 50 * k for k in range(1, 12)])
+D = [b["d"] for b in bars]
+ev = S.map_events(D, [(D[3], "enter", "外資", D[3]), (D[10], "exit", "外資 z≤−1.5", D[10])], "after")
+pos, tr, pend = S.simulate(bars, ev, +1)
+assert pos is None and len(tr) == 1, tr
+t = tr[0]
+assert t["entryDate"] == D[4] and t["exitDate"] == D[11] and t["exit"] == bars[11]["o"] and t["R"] > 0, t
+
+# 2 做多碰停損：進場後大跌
+bars = mk([1000] * 5 + [990, 700, 650])
+D = [b["d"] for b in bars]
+pos, tr, pend = S.simulate(bars, S.map_events(D, [(D[3], "enter", "x", D[3])], "after"), +1)
+assert pos is None and tr[0]["why"] == "碰到停損" and tr[0]["R"] < 0, tr
+stop0 = round(bars[4]["o"] - 2 * bars[3]["atr"], 2)
+assert tr[0]["exit"] <= stop0, (tr, stop0)   # 以停損價或更差的跳空開盤價出場
+
+# 3 做空：跌勢中停損往下移，最後反彈碰停損出場、獲利
+bars = mk([1000] * 5 + [1000 - 60 * k for k in range(1, 10)] + [800, 900, 1000])
+D = [b["d"] for b in bars]
+pos, tr, pend = S.simulate(bars, S.map_events(D, [(D[3], "enter", "散戶大買", D[3])], "after"), -1)
+assert pos is None and tr[0]["why"] == "碰到停損" and tr[0]["R"] > 0, tr
+
+# 4 訊號在最後一根 → pending（明天執行），持倉中不重複進場
+bars = mk([1000] * 8)
+D = [b["d"] for b in bars]
+pos, tr, pend = S.simulate(bars, S.map_events(D, [(D[-1], "enter", "x", D[-1])], "after"), +1)
+assert pos is None and pend and pend[0][0] == "enter", pend
+
+# 5 散戶 z 與公布日
+net = {f"2025-{1 + i // 4:02d}-{1 + (i % 4) * 7:02d}": (i % 3) * 100.0 for i in range(56)}
+net["2026-12-01"] = -5000.0
+Z = S.retail_z(net)
+assert Z["2026-12-01"] < -1.5, Z["2026-12-01"]
+assert S.release("2026-12-01") == "2026-12-04"
+assert S.norm_date("10/8/2013 ") == "2013-10-08"
+
+# 6 接近提醒與狀態
+o = {"foreign": {"z": 1.2}, "retail": {"z": -1.2}}
+b = mk([1000] * 6)
+for x in b:
+    x["ma"] = 1100
+d = S.describe("soxLong", None, [], [], b, 1, o)
+assert d["status"] == "near" and len(d["near"]) == 2, d
+o = {"foreign": {"z": 0.2}, "retail": {"z": 1.7}}
+d = S.describe("txShort", None, [], [], b, -1, o)
+assert d["status"] == "flat", d          # 已在季線下但 z 已達標 → 由 pending 處理，這裡沒有 pending
+for x in b:
+    x["ma"] = 950
+d = S.describe("txShort", None, [], [], b, -1, o)
+assert d["status"] == "near" and "季線上" in d["near"][0], d
+d = S.describe("txLong", None, [], [("enter", "外資", "2026-01-06")], b, 1, {"foreign": {"z": 1.6}, "retail": {"z": 0}})
+assert d["status"] == "enter" and d["pending"]["action"] == "enter", d
+print("test_signals OK")

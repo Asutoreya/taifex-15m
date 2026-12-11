@@ -1,0 +1,417 @@
+{
+ "fields_fin_fut_txt_2006_2016.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fin_fut_txt_2006_2016.zip": 4798,
+ "fields_fut_fin_txt_2017.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2017.zip": 465,
+ "fields_fut_fin_txt_2018.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2018.zip": 541,
+ "fields_fut_fin_txt_2019.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2019.zip": 519,
+ "fields_fut_fin_txt_2020.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2020.zip": 551,
+ "fields_fut_fin_txt_2021.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2021.zip": 608,
+ "fields_fut_fin_txt_2022.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2022.zip": 675,
+ "fields_fut_fin_txt_2023.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2023.zip": 704,
+ "fields_fut_fin_txt_2024.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2024.zip": 787,
+ "fields_fut_fin_txt_2025.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2025.zip": 835,
+ "fields_fut_fin_txt_2026.zip": [
+  "Market_and_Exchange_Names",
+  "As_of_Date_In_Form_YYMMDD",
+  "Report_Date_as_YYYY-MM-DD",
+  "CFTC_Contract_Market_Code",
+  "CFTC_Market_Code",
+  "CFTC_Region_Code",
+  "CFTC_Commodity_Code",
+  "Open_Interest_All",
+  "Dealer_Positions_Long_All",
+  "Dealer_Positions_Short_All",
+  "Dealer_Positions_Spread_All",
+  "Asset_Mgr_Positions_Long_All",
+  "Asset_Mgr_Positions_Short_All",
+  "Asset_Mgr_Positions_Spread_All",
+  "Lev_Money_Positions_Long_All",
+  "Lev_Money_Positions_Short_All",
+  "Lev_Money_Positions_Spread_All",
+  "Other_Rept_Positions_Long_All",
+  "Other_Rept_Positions_Short_All",
+  "Other_Rept_Positions_Spread_All"
+ ],
+ "fut_fin_txt_2026.zip": 782,
+ "markets": {
+  "12460+ DJIA Consolidated - CHICAGO BOARD OF TRADE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   860
+  ],
+  "124601 DOW JONES INDUSTRIAL AVERAGE - CHICAGO BOARD OF TRADE": [
+   "1/13/2009 12:00:00 AM",
+   "9/9/2008 12:00:00 AM",
+   244
+  ],
+  "124603 DOW JONES INDUSTRIAL AVG- x $5 - CHICAGO BOARD OF TRADE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   817
+  ],
+  "124603 DJIA x $5 - CHICAGO BOARD OF TRADE": [
+   "2022-02-08",
+   "2026-12-01",
+   252
+  ],
+  "124606 DOW JONES U.S. REAL ESTATE IDX - CHICAGO BOARD OF TRADE": [
+   "2018-01-16",
+   "2026-12-01",
+   447
+  ],
+  "124608 MICRO E-MINI DJIA (x$0.5) - CHICAGO BOARD OF TRADE": [
+   "2022-07-26",
+   "2026-12-01",
+   91
+  ],
+  "13874+ S&P 500 Consolidated - CHICAGO MERCANTILE EXCHANGE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   860
+  ],
+  "138741 S&P 500 STOCK INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   758
+  ],
+  "13874A E-MINI S&P 500 STOCK INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   817
+  ],
+  "13874A E-MINI S&P 500 - CHICAGO MERCANTILE EXCHANGE": [
+   "2022-02-08",
+   "2026-12-01",
+   252
+  ],
+  "13874N S&P 500 TOTAL RETURN INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "2018-10-09",
+   "2021-03-16",
+   19
+  ],
+  "13874U MICRO E-MINI S&P 500 INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "2020-07-28",
+   "2026-12-01",
+   286
+  ],
+  "13874W ADJUSTED INT RATE S&P 500 TOTL - CHICAGO MERCANTILE EXCHANGE": [
+   "2022-03-29",
+   "2026-12-01",
+   240
+  ],
+  "20974+ NASDAQ-100 Consolidated - CHICAGO MERCANTILE EXCHANGE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   860
+  ],
+  "209741 NASDAQ-100 STOCK INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2008 12:00:00 AM",
+   337
+  ],
+  "209742 NASDAQ-100 STOCK INDEX (MINI) - CHICAGO MERCANTILE EXCHANGE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   817
+  ],
+  "209742 NASDAQ MINI - CHICAGO MERCANTILE EXCHANGE": [
+   "2022-02-08",
+   "2026-12-01",
+   252
+  ],
+  "209747 MICRO E-MINI NASDAQ-100 INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "2020-08-04",
+   "2026-12-01",
+   316
+  ],
+  "221602 DOW JONES UBS EXCESS RETURN - CHICAGO BOARD OF TRADE": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   294
+  ],
+  "239741 Russell 2000 Stock Index Future - Chicago Mercantile Exchange": [
+   "1/15/2008 12:00:00 AM",
+   "9/9/2008 12:00:00 AM",
+   119
+  ],
+  "239742 Russell 2000 Stock Index (Mini) - Chicago Mercantile Exchange": [
+   "1/15/2008 12:00:00 AM",
+   "9/9/2008 12:00:00 AM",
+   119
+  ],
+  "239742 E-MINI RUSSELL 2000 INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "2017-08-15",
+   "2022-02-01",
+   234
+  ],
+  "239742 RUSSELL E-MINI - CHICAGO MERCANTILE EXCHANGE": [
+   "2022-02-08",
+   "2026-12-01",
+   252
+  ],
+  "239744 EMINI RUSSELL 1000 VALUE INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "2018-02-20",
+   "2026-12-01",
+   322
+  ],
+  "239745 EMINI RUSSELL 1000 GROWTH - CHICAGO MERCANTILE EXCHANGE": [
+   "2025-03-11",
+   "2025-03-18",
+   2
+  ],
+  "239747 MICRO E-MINI RUSSELL 2000 INDX - CHICAGO MERCANTILE EXCHANGE": [
+   "2021-11-30",
+   "2026-12-01",
+   150
+  ],
+  "239750 RUSSELL 2000 ANNUAL DIVIDEND  - CHICAGO MERCANTILE EXCHANGE": [
+   "2025-03-25",
+   "2026-12-01",
+   71
+  ],
+  "239777 Russell 2000 Stock Index - ICE Futures U.S.": [
+   "10/14/2008 12:00:00 AM",
+   "9/30/2008 12:00:00 AM",
+   12
+  ],
+  "23977A RUSSELL 2000 MINI INDEX FUTURE - ICE FUTURES U.S.": [
+   "1/10/2012 12:00:00 AM",
+   "9/9/2014 12:00:00 AM",
+   516
+  ],
+  "23977C RUSSELL 1000 VALUE INDEX MINI - ICE FUTURES U.S.": [
+   "12/20/2016 12:00:00 AM",
+   "2017-02-07",
+   4
+  ],
+  "43874A S&P 500 ANNUAL DIVIDEND INDEX - CHICAGO MERCANTILE EXCHANGE": [
+   "2017-06-27",
+   "2026-12-01",
+   493
+  ],
+  "43874Q S&P 500 QUARTERLY DIVIDEND IND - CHICAGO MERCANTILE EXCHANGE": [
+   "2022-11-08",
+   "2026-12-01",
+   152
+  ]
+ }
+}
