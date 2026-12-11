@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["tools/hist_fetch.py", ".github/workflows/hist.yml"]
+    paths: ["tools/hist_fetch.py", "tools/cftc_fetch.py", ".github/workflows/hist.yml"]
 
 permissions:
   contents: write
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python tools/hist_fetch.py sox
+      - run: python tools/cftc_fetch.py
       - run: |
           git config user.name "taifex-bot"
           git config user.email "actions@users.noreply.github.com"
