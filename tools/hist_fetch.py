@@ -39,12 +39,14 @@ def write(name, rows):
 
 
 def yahoo(sym, interval, rng, name, daily=False):
+    """rng="max" 時 Yahoo 會自動改成月K，所以日K用 period1/period2 指定區間。"""
     try:
         res = None
         for host in ("query1", "query2"):
             try:
                 url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}"
-                       f"?interval={interval}&range={rng}&includePrePost=true")
+                       (f"?interval={interval}&period1=946684800&period2={int(time.time())}" if rng == "max" else
+                        f"?interval={interval}&range={rng}&includePrePost=true"))
                 res = json.loads(get(url))["chart"]["result"][0]
                 break
             except Exception as e:  # noqa
@@ -127,6 +129,13 @@ def finmind_probe():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["nq1d"]:   # 只補抓小那日K
+        old = os.path.join(OUT, "log.json")
+        if os.path.exists(old):
+            log.update({k: v for k, v in json.load(open(old)).items() if k not in log})
+        yahoo("NQ=F", "1d", "max", "nq_1d.csv", daily=True)
+        json.dump(log, open(os.path.join(OUT, "log.json"), "w"), ensure_ascii=False, indent=1)
+        sys.exit(0)
     yahoo("MNQ=F", "15m", "60d", "nq_15m.csv")
     yahoo("MNQ=F", "30m", "60d", "nq_30m.csv")
     yahoo("MNQ=F", "60m", "730d", "nq_60m.csv")
