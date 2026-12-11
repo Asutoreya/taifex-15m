@@ -3,7 +3,7 @@
 
 條件（全部成立才通知，第一版）：
   1. 台指15分K 有「成立」且 barsAgo==0 的型態（最後一根已走完的K；barsAgo≥1 代表已錯過進場點，不通知）
-  2. 型態評分 ≥ MIN_SCORE（預設 7，分數取自 tools/patterns.txt）
+  2. 型態評分 ≥ MIN_SCORE（預設 6，分數取自 tools/patterns.txt）
   3. 方向順 1 小時60MA：做多要 trend1h.dir=="up"、做空要 "down"（盤整、不明＝不通知）
   4. 不在開盤前兩根（08:45–09:15、15:00–15:30）與美股開盤 30 分鐘（頁面 hardBlocks 同一套）
   5. 資料不能太舊（最後一根K開始時間距現在 ≤ 40 分鐘），且訊號K收盤後超過 9 分鐘不再通知（不追）
@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TPE = timezone(timedelta(hours=8))
-MIN_SCORE = int(os.environ.get("NOTIFY_MIN_SCORE", "7"))
+MIN_SCORE = int(os.environ.get("NOTIFY_MIN_SCORE", "6"))
 TWD_PER_PT = 10
 GLOBAL_CD, SIDE_CD, DAY_CAP, MAX_LAG_MIN, MAX_AGE_MIN = 15, 30, 8, 40, 9
 LOG_KEEP = 300
