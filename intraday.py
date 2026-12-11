@@ -156,6 +156,7 @@ def build(hist, sessions, now):
         snap["long"] = analyze.scan(d15, 0)
         snap["short"] = analyze.scan(analyze.mirror(d15), 1)
         snap["trend1h"] = analyze.trend_1h(d60)
+        snap.update(analyze.scan60(d60, done15[-1]["t"]))
     snap["source"] = "期交所行情資訊網 1 分K（盤中）＋ 每筆成交資料（收盤後）；TX 近月"
     srcs = [s for s in sessions if s]
     snap["intraday"] = {

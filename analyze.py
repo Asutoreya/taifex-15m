@@ -3,7 +3,7 @@
 每個型態寫成做多版；做空版把價格上下翻轉後套同一組條件。
 回傳每個型態的各項條件是否成立：全部成立＝成立，只差一項＝形成中。
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 
 MAS = [5, 20, 60, 120, 200, 240]
 PAIRS = [  # (做多名稱, 做空名稱, 偵測函式名稱)
@@ -181,6 +181,19 @@ def scan(bars, names_idx):
     return out
 
 
+def scan60(b60, last15_t):
+    """1 小時K型態（和 15 分K同一套偵測）。只用已走完的 1 小時K：
+    最後一根 1 小時K只有在「已走完的最後一根 15 分K」是它的第 4 根（整點起算 +45 分）時才算走完。
+    日盤 08:45 起算、夜盤 15:00 起算，每小時剛好 4 根 15 分K（日盤最後一根 12:45 含 13:30 那根）。"""
+    if not b60:
+        return {"long60": [], "short60": []}
+    done = b60
+    last_end = (datetime.strptime(b60[-1]["t"], "%Y-%m-%d %H:%M") + timedelta(minutes=45)).strftime("%Y-%m-%d %H:%M")
+    if last15_t != last_end:
+        done = b60[:-1]
+    return {"long60": scan(done, 0), "short60": scan(mirror(done), 1), "last60Done": done[-1]["t"] if done else None}
+
+
 def r1(x):
     return None if x is None else round(x, 1)
 
@@ -245,6 +258,7 @@ def snapshot(b15, b60):
         "trend1h": trend_1h(b60),
         "long": scan(b15, 0),
         "short": scan(mirror(b15), 1),
+        **scan60(b60, b15[-1]["t"]),
         "bars15": [{k2: (r1(x[k2]) if k2.startswith("ma") else x[k2]) for k2 in ["t", "o", "h", "l", "c", "v", "s"] + [f"ma{p}" for p in MAS]} for x in b15[-80:]],
         "bars60": [{k2: (r1(x[k2]) if k2.startswith("ma") else x[k2]) for k2 in ["t", "o", "h", "l", "c", "v"] + ["ma20", "ma60", "ma240"]} for x in b60[-24:]],
         "count15": n,

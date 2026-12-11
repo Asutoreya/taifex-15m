@@ -113,6 +113,8 @@ def build(res, now):
     live15 = fetch.add_ma([dict(b) for b in bars])
     live60 = fetch.add_ma(to_60m(live15))
     snap = analyze.snapshot(live15, live60)
+    for k in ("long60", "short60", "last60Done"):   # 1 小時K型態只給台指推播用；小那整點對齊不同，不輸出
+        snap.pop(k, None)
     if partial:
         done = fetch.add_ma([dict(b) for b in bars[:-1]])
         d60 = fetch.add_ma(to_60m(done))
