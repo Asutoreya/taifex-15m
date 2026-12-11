@@ -11,3 +11,4 @@
 - 改程式後在本機用假資料測試再推；推上去會自動跑一次 Actions。
 - `tools/bars_delta.py`：交易日誌互動K線圖用。輸出頁面已存最後一根（`--since15/--since60`）之後的 15分K／1小時K，每根一個字串 `YYYYMMDDHHMM,o,h,l,c,v[,1]`（`,1`＝沒走完）；不給 since 就輸出最後 360／300 根。技術面任務把輸出原樣寫進 meta/tech 的 `tech.newBars`，頁面自己併進 meta/bars15、meta/bars60。測試：`python tests/test_bars_delta.py`。
 - `foreign.py`：外資期貨淨未平倉方向濾網（台指期＋小台/4，5 日變化 ÷ 近 60 日標準差＝z；z≥1.5 偏多、≤−1.5 偏空）。資料 FinMind（備援期交所），累積在 data/foreign.csv，輸出 data/foreign.json；fetch.py／intraday.py 放進 latest.json／intraday.json 的 `foreign`，tech_brief 帶 `foreign`／`foreignSignal`，notify 方向相反時加 ⚠。研究依據在 tools/trend_flow.py、tools/flow_robust.py。測試：`python tests/test_foreign.py`。
+- `tools/swing.py`：日線波段（外資 z≥+1.5 隔天開盤做多，初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20，z≤−1.5 隔天開盤出場；口數上限 2.5 倍且停損一次≤資金 15%）。日K由 tx_15m.csv 日盤合成，狀態 data/swing_state.json，輸出 data/swing.json；update.yml 收盤後跑、ntfy 推播（vars.NOTIFY_LIVE=1、vars.SWING_CAPITAL 資金）。測試：`python tests/test_swing.py`。

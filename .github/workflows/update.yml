@@ -9,7 +9,7 @@ on:
     - cron: "15 9 * * 1-5"    # 台北 17:15
   workflow_dispatch:
   push:
-    paths: ["fetch.py", "analyze.py", "foreign.py", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "analyze.py", "foreign.py", "tools/swing.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -31,6 +31,13 @@ jobs:
         run: python foreign.py || echo "外資資料更新失敗"
       - name: 下載期交所資料並合成K線
         run: python fetch.py
+      - name: 日線波段（外資期貨方向）推播，失敗不影響K線
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
+          SWING_CAPITAL: ${{ vars.SWING_CAPITAL || '400000' }}
+          NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
+        run: python tools/swing.py || echo "日線波段失敗"
       - name: 有變動就存回 repo
         run: |
           git config user.name "taifex-bot"
