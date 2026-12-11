@@ -1,4 +1,4 @@
-"""一次性：抓 0050.TW 和 ^TWII 日K（Yahoo，含還原股價 adjclose），存 data/research/0050_1d.csv、twii_1d.csv。"""
+"""一次性：抓 0050.TW、^TWII、EWT、美元台幣匯率日K（Yahoo，含還原股價 adjclose），存 data/research/0050_1d.csv、twii_1d.csv。"""
 import csv, json, os, urllib.request
 from datetime import datetime, timezone
 def get(sym):
@@ -12,7 +12,7 @@ def get(sym):
         out.append([d, q["open"][i], q["high"][i], q["low"][i], q["close"][i], adj[i] if adj else q["close"][i]])
     return out
 os.makedirs("data/research", exist_ok=True)
-for sym, fn in (("0050.TW", "0050_1d.csv"), ("%5ETWII", "twii_1d.csv")):
+for sym, fn in (("0050.TW", "0050_1d.csv"), ("%5ETWII", "twii_1d.csv"), ("EWT", "ewt_1d.csv"), ("TWD%3DX", "usdtwd_1d.csv")):
     rows = get(sym)
     with open(f"data/research/{fn}", "w", newline="") as f:
         w = csv.writer(f); w.writerow(["date", "open", "high", "low", "close", "adjclose"]); w.writerows(rows)
