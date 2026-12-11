@@ -231,6 +231,11 @@ def build_message(snap, nq, setups, ok, side, by_t, dir1h, now):
     names = "、".join(f"{c['name']}（{c['score']}分）" for c in ok)
     lines.append(f"型態：{names}")
     lines.append(f"訊號K {ok[0]['time'][5:]}，現價 {close:g}，1小時方向：{'多' if dir1h == 'up' else '空'}")
+    fg = snap.get("foreign") or {}
+    if fg.get("text"):
+        sigf = fg.get("signal", "")
+        against = (side == "long" and sigf.startswith("short")) or (side == "short" and sigf.startswith("long"))
+        lines.append(("⚠ 外資方向相反｜" if against else "外資｜") + fg["text"] + f"（{fg.get('date', '')[5:]}）")
     ctx = context_flags(snap, ok[0]["time"])
     lines += ctx["warn"]
     stop = None

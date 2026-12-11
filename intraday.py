@@ -186,6 +186,8 @@ def main():
     snap = build(hist, sessions, now)
     if errs:
         snap["intraday"]["errors"] = errs
+    import foreign
+    foreign.attach(snap)
     old = None
     if os.path.exists(OUT):
         try:

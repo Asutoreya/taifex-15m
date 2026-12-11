@@ -1,0 +1,60 @@
+"""foreign.py 測試（不連網）：z 值計算、門檻判讀、FinMind／期交所格式解析、attach。"""
+import json, os, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import foreign as F
+
+# 1. 假資料：前 70 天淨部位每天 +100 / -100 交替小波動，最後一天 5 日內大增
+rows = {}
+net = 0.0
+for i in range(70):
+    net += 100 if i % 2 else -100
+    d = f"2025-01-{i + 1:02d}" if i < 31 else (f"2025-02-{i - 30:02d}" if i < 59 else f"2025-03-{i - 58:02d}")
+    rows[d] = {"date": d, "tx_long": 0, "tx_short": 0, "mtx_long": 0, "mtx_short": 0, "net": net}
+last = max(rows)
+rows[last]["net"] += 5000
+out = F.compute(rows)
+assert out["date"] == last, out["date"]
+assert out["z"] is not None and out["z"] > 1.5, out["z"]
+assert out["signal"] == "long" and out["text"].startswith("偏多（外資大增）"), out["text"]
+assert len(out["history"]) == 20
+
+# 2. 門檻
+assert F.label(1.5)[1] == "long" and F.label(-1.5)[1] == "short"
+assert F.label(1.2)[1] == "long_weak" and F.label(-1.2)[1] == "short_weak"
+assert F.label(0.3)[1] == "neutral" and F.label(None)[1] == "neutral"
+
+# 3. 資料不足（不到 45 天）→ z 是 None
+few = dict(list(sorted(rows.items()))[:30])
+assert F.compute(few)["z"] is None
+
+# 4. FinMind 列：小台除以 4、只取外資
+fm = [
+    {"futures_id": "TX", "date": "2026-12-10", "institutional_investors": "外資", "long_open_interest_balance_volume": 1000, "short_open_interest_balance_volume": 3000},
+    {"futures_id": "MTX", "date": "2026-12-10", "institutional_investors": "外資", "long_open_interest_balance_volume": 800, "short_open_interest_balance_volume": 400},
+    {"futures_id": "TX", "date": "2026-12-10", "institutional_investors": "投信", "long_open_interest_balance_volume": 9, "short_open_interest_balance_volume": 9999},
+]
+r = F.from_finmind_rows(fm)["2026-12-10"]
+assert r["net"] == -2000 + 100, r
+
+# 5. 期交所 CSV 解析
+txt = ("日期,商品名稱,身份別,多方交易口數,多方交易契約金額(千元),空方交易口數,空方交易契約金額(千元),多空交易口數淨額,多空交易契約金額淨額(千元),"
+       "多方未平倉口數,多方未平倉契約金額(千元),空方未平倉口數,空方未平倉契約金額(千元),多空未平倉口數淨額,多空未平倉契約金額淨額(千元)\n"
+       "2026/12/10,臺股期貨,自營商,1,1,1,1,0,0,5,5,6,6,-1,-1\n"
+       "2026/12/10,臺股期貨,外資及陸資,1,1,1,1,0,0,\"12,000\",1,\"40,000\",1,-28000,1\n")
+p = F.parse_taifex(txt, "TXF")
+assert p == {"2026-12-10": (12000.0, 40000.0)}, p
+
+# 6. attach：不帶 history；沒檔案不動
+with tempfile.TemporaryDirectory() as d:
+    jp = os.path.join(d, "f.json")
+    json.dump(out, open(jp, "w"))
+    snap = F.attach({"x": 1}, jp)
+    assert snap["foreign"]["signal"] == "long" and "history" not in snap["foreign"]
+    assert F.attach({"x": 1}, os.path.join(d, "none.json")) == {"x": 1}
+    # save/load 來回
+    cp = os.path.join(d, "f.csv")
+    F.save(rows, cp)
+    back = F.load(cp)
+    assert abs(back[last]["net"] - rows[last]["net"]) < 1e-6
+
+print("test_foreign OK")

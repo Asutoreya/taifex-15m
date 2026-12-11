@@ -202,6 +202,8 @@ def main():
     import analyze
     snap = analyze.snapshot(b15, b60)
     snap["files"] = [fn for _, fn in files if fn in state["done"]][-5:]
+    import foreign
+    foreign.attach(snap)
     json.dump(snap, open(os.path.join(DATA, "latest.json"), "w"), ensure_ascii=False, indent=1)
     json.dump(state, open(state_p, "w"), ensure_ascii=False, indent=1)
     print("changed", changed, "bars15", len(b15), "last", b15[-1]["t"] if b15 else None)

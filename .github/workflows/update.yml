@@ -9,7 +9,7 @@ on:
     - cron: "15 9 * * 1-5"    # 台北 17:15
   workflow_dispatch:
   push:
-    paths: ["fetch.py", "analyze.py", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "analyze.py", "foreign.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: 外資期貨淨未平倉（方向濾網，失敗不影響K線）
+        run: python foreign.py || echo "外資資料更新失敗"
       - name: 下載期交所資料並合成K線
         run: python fetch.py
       - name: 有變動就存回 repo
