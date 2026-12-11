@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-11T07:41:31Z",
+ "updated": "2026-12-11T08:06:18Z",
  "liveStart": "2026-12-10",
  "log": {
   "sox": "ok",
@@ -108,7 +108,29 @@
    "pending": null,
    "near": [],
    "trades": [],
-   "lastClosed": null
+   "lastClosed": null,
+   "track": {
+    "n": 0,
+    "wins": 0,
+    "cumR": 0.0,
+    "openR": 0.0,
+    "nowR": 0.0,
+    "ddR": 0.0,
+    "maxDD": 0.0,
+    "streak": 0,
+    "maxStreak": 0,
+    "avgR": null,
+    "halfLine": -6.1,
+    "stopLine": -7.8,
+    "level": "ok",
+    "text": "正常，照規則做",
+    "hist": {
+     "dd": 4.9,
+     "streak": 6,
+     "avgR": 0.69,
+     "perYear": 7.3
+    }
+   }
   },
   "soxLong": {
    "status": "near",
@@ -118,7 +140,29 @@
     "美國散戶 z -1.34，接近進場線 −1.5（下次 CFTC 報告週五公布）"
    ],
    "trades": [],
-   "lastClosed": null
+   "lastClosed": null,
+   "track": {
+    "n": 0,
+    "wins": 0,
+    "cumR": 0.0,
+    "openR": 0.0,
+    "nowR": 0.0,
+    "ddR": 0.0,
+    "maxDD": 0.0,
+    "streak": 0,
+    "maxStreak": 0,
+    "avgR": null,
+    "halfLine": -5.4,
+    "stopLine": -7.0,
+    "level": "ok",
+    "text": "正常，照規則做",
+    "hist": {
+     "dd": 4.35,
+     "streak": 7,
+     "avgR": 0.59,
+     "perYear": 7.9
+    }
+   }
   },
   "txShort": {
    "status": "flat",
@@ -126,7 +170,29 @@
    "pending": null,
    "near": [],
    "trades": [],
-   "lastClosed": null
+   "lastClosed": null,
+   "track": {
+    "n": 0,
+    "wins": 0,
+    "cumR": 0.0,
+    "openR": 0.0,
+    "nowR": 0.0,
+    "ddR": 0.0,
+    "maxDD": 0.0,
+    "streak": 0,
+    "maxStreak": 0,
+    "avgR": null,
+    "halfLine": -3.0,
+    "stopLine": -4.0,
+    "level": "ok",
+    "text": "正常，照規則做",
+    "hist": {
+     "dd": 1.37,
+     "streak": 1,
+     "avgR": 0.76,
+     "perYear": 0.8
+    }
+   }
   }
  }
 }
