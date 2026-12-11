@@ -224,32 +224,16 @@ def pattern_filter():
 
 # ---------------- B. 外資 ----------------
 def load_inst():
-    p = os.path.join(HIST, "inst_fut.csv")
+    """外資淨未平倉（口，台指約當量）＝台指期(TX) 多單未平倉 − 空單未平倉 ＋ 小台(MTX) 的 1/4。來源 data/hist/inst_fm.csv（FinMind）。"""
+    p = os.path.join(HIST, "inst_fm.csv")
     if not os.path.exists(p):
         return None
-    rd = list(csv.reader(open(p, newline="")))
-    if len(rd) < 10:
-        return None
-    hdr = rd[0]
-    # 欄位：日期、商品名稱、身份別、…、多空未平倉口數淨額
-    try:
-        i_date = 0
-        i_name = next(i for i, h in enumerate(hdr) if "商品" in h)
-        i_who = next(i for i, h in enumerate(hdr) if "身份" in h or "身分" in h)
-        i_net = max(i for i, h in enumerate(hdr) if "未平倉" in h and "淨" in h and "口數" in h)
-    except StopIteration:
-        print("外資檔欄位對不上：", hdr)
-        return None
     net = defaultdict(float)
-    for r in rd[1:]:
-        if len(r) <= i_net or "外資" not in r[i_who]:
+    for r in csv.DictReader(open(p, newline="")):
+        if r["institutional_investors"] not in ("外資", "外資及陸資"):
             continue
-        try:
-            v = float(r[i_net].replace(",", ""))
-        except ValueError:
-            continue
-        d = datetime.strptime(r[i_date], "%Y/%m/%d").strftime("%Y-%m-%d")
-        net[d] += v / 4 if "小型" in r[i_name] else v
+        v = float(r["long_open_interest_balance_volume"]) - float(r["short_open_interest_balance_volume"])
+        net[r["date"]] += v / 4 if r["futures_id"] == "MTX" else v
     return dict(net)
 
 
