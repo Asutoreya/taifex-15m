@@ -1,0 +1,33 @@
+{
+ "year": 2008,
+ "days": 0,
+ "tx": 0,
+ "mtx": 0,
+ "errs": [
+  "TXF 2008-01: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-02: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-03: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-04: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-05: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-06: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-07: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-08: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-09: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-10: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-11: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "TXF 2008-12: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-01: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-02: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-03: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-04: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-05: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-06: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-07: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-08: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-09: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-10: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-11: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')",
+  "MXF 2008-12: RuntimeError('期交所欄位對不上：[\\'<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\\']')"
+ ],
+ "emptySamples": {}
+}
