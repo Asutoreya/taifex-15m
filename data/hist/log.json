@@ -1,5 +1,5 @@
 {
- "at": "2026-12-11T03:24:14.176405Z",
+ "at": "2026-12-11T03:25:44.553019Z",
  "nq_15m.csv": {
   "sym": "MNQ=F",
   "n": 4543,
@@ -22,7 +22,11 @@
   "zeroVol": 519
  },
  "nq_1d.csv": {
-  "error": "TypeError(\"'NoneType' object is not subscriptable\")"
+  "sym": "NQ=F",
+  "n": 6624,
+  "from": "2000-09-17",
+  "to": "2026-12-10",
+  "zeroVol": 11
  },
  "twii_60m.csv": {
   "sym": "^TWII",
