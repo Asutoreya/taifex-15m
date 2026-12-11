@@ -1,0 +1,334 @@
+"""日線波段三套規則的每日狀態（給「日線波段規則」artifact 與推播）：輸出 data/signals.json。
+
+三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
+1. 台指做多（txLong）：外資期貨 z ≥ +1.5 → 隔天日盤開盤做多微台。
+2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
+3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
+共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），盤中碰到就出（跳空用開盤價）。
+出場訊號：做多＝外資 z ≤ −1.5；做空＝外資 z ≥ +1.5 或美國散戶 z ≤ −1.5；都在下一個開盤出。
+
+狀態不存檔：每次從 LIVE_START（空手）照規則重跑到最後一根，結果可重現。
+美國散戶 z：CFTC TFF 那斯達克100（代碼 20974+）NonRept 淨部位 2 週變化 ÷ 前 52 週「2 週變化」母體標準差。
+資料：TX 日K＝data/tx_1d.csv（hist 起始＋tx_15m.csv 日盤）；費半＝Yahoo ^SOX 日K（data/sox_1d.csv）；CFTC＝data/cftc_nq.csv（由 data/hist/cftc_tff.csv 起始，每次抓今年檔補上）。
+用法：python tools/signals.py [--data DIR] [--offline]
+"""
+import bisect, csv, io, json, os, sys, time, urllib.request, zipfile
+from datetime import date, datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import swing  # noqa: E402  daily_bars / add_atr / send
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIVE_START = "2026-12-10"
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
+NQ_CODE = "20974+"
+NEAR = 1.0
+KEEP = 400  # 日K 保留根數（MA60、ATR20 足夠）
+
+
+def get(url, timeout=60):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read()
+
+
+# ---------- 資料 ----------
+def norm_date(raw):
+    raw = (raw or "").strip().split()[0] if raw and raw.strip() else ""
+    if "/" in raw:
+        m, d, y = raw.split("/")
+        return f"{int(y):04d}-{int(m):02d}-{int(d):02d}"
+    return raw[:10]
+
+
+def load_cftc(path):
+    out = {}
+    if os.path.exists(path):
+        for r in csv.DictReader(open(path, encoding="utf-8")):
+            out[r["date"]] = float(r["net"])
+    return out
+
+
+def seed_cftc(data_dir):
+    """data/hist/cftc_tff.csv（研究用全歷史）→ {date: NonRept 淨部位}。"""
+    p = os.path.join(data_dir, "hist", "cftc_tff.csv")
+    out = {}
+    if os.path.exists(p):
+        for r in csv.DictReader(open(p, encoding="utf-8")):
+            if r["CFTC_Contract_Market_Code"].strip() != NQ_CODE:
+                continue
+            try:
+                out[norm_date(r["Report_Date_as_YYYY-MM-DD"])] = float(r["NonRept_Positions_Long_All"] or 0) - float(r["NonRept_Positions_Short_All"] or 0)
+            except ValueError:
+                pass
+    return out
+
+
+def fetch_cftc_year(y):
+    b = get(f"https://www.cftc.gov/files/dea/history/fut_fin_txt_{y}.zip", 120)
+    z = zipfile.ZipFile(io.BytesIO(b))
+    out = {}
+    for fn in z.namelist():
+        rd = csv.DictReader(io.StringIO(z.read(fn).decode("latin-1")))
+        norm = {f.strip().lower(): f for f in (rd.fieldnames or [])}
+        code, dcol = norm.get("cftc_contract_market_code"), next((f for f in rd.fieldnames if "yyyy-mm-dd" in f.lower()), None)
+        lo, sh = norm.get("nonrept_positions_long_all"), norm.get("nonrept_positions_short_all")
+        for r in rd:
+            if (r.get(code) or "").strip() == NQ_CODE:
+                out[norm_date(r[dcol])] = float(r[lo] or 0) - float(r[sh] or 0)
+    return out
+
+
+def update_cftc(data_dir, offline, log):
+    p = os.path.join(data_dir, "cftc_nq.csv")
+    net = load_cftc(p) or seed_cftc(data_dir)
+    if not offline:
+        y = date.today().year
+        for yy in ([y - 1, y] if not net or max(net) < f"{y - 1}-12-15" else [y]):
+            try:
+                net.update(fetch_cftc_year(yy)); log["cftc"] = f"ok {yy}"
+            except Exception as e:  # noqa
+                log["cftc"] = f"ERR {yy} {repr(e)[:150]}"
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["date", "net"])
+        for d in sorted(net):
+            w.writerow([d, int(net[d])])
+    return net
+
+
+def retail_z(net, k=2, win=52):
+    ds = sorted(net); v = [net[d] for d in ds]; Z = {}
+    for i in range(k + win, len(ds)):
+        ch = [v[j] - v[j - k] for j in range(i - win, i)]
+        m = sum(ch) / len(ch); sd = (sum((x - m) ** 2 for x in ch) / len(ch)) ** .5
+        if sd:
+            Z[ds[i]] = (v[i] - v[i - k]) / sd
+    return Z
+
+
+def release(d):
+    y, m, dd = map(int, d.split("-"))
+    return (date(y, m, dd) + timedelta(days=3)).isoformat()
+
+
+def update_sox(data_dir, offline, log):
+    p = os.path.join(data_dir, "sox_1d.csv")
+    rows = {}
+    for src in (os.path.join(data_dir, "hist", "sox_1d.csv"), p):
+        if os.path.exists(src):
+            for r in csv.DictReader(open(src, encoding="utf-8")):
+                rows[r["time"]] = [float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])]
+    if not offline:
+        try:
+            res = None
+            for host in ("query1", "query2"):
+                try:
+                    res = json.loads(get(f"https://{host}.finance.yahoo.com/v8/finance/chart/%5ESOX?interval=1d&range=1y", 30))["chart"]["result"][0]
+                    break
+                except Exception as e:  # noqa
+                    log["sox_" + host] = repr(e)[:150]
+            q = res["indicators"]["quote"][0]; off = res["meta"].get("gmtoffset", 0)
+            for i, ts in enumerate(res["timestamp"]):
+                o, h, l, c = (q[k][i] for k in ("open", "high", "low", "close"))
+                if None not in (o, h, l, c):
+                    rows[datetime.fromtimestamp(ts + off, timezone.utc).strftime("%Y-%m-%d")] = [round(o, 2), round(h, 2), round(l, 2), round(c, 2)]
+            log["sox"] = "ok"
+        except Exception as e:  # noqa
+            log["sox"] = "ERR " + repr(e)[:150]
+    keep = sorted(rows)[-KEEP:]
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["time", "open", "high", "low", "close"])
+        for d in keep:
+            w.writerow([d] + rows[d])
+    return swing.add_atr([{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep])
+
+
+def tx_daily(data_dir):
+    """台指日K：data/tx_1d.csv（滾動保存）或 data/hist/tx_1d.csv 起始，再用 tx_15m.csv 日盤蓋過最近的日子。"""
+    p = os.path.join(data_dir, "tx_1d.csv")
+    rows = {}
+    for src in (os.path.join(data_dir, "hist", "tx_1d.csv"), p):
+        if os.path.exists(src):
+            for r in csv.DictReader(open(src, encoding="utf-8")):
+                rows[r["time"]] = [float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])]
+    for b in swing.daily_bars(os.path.join(data_dir, "tx_15m.csv")):
+        rows[b["d"]] = [b["o"], b["h"], b["l"], b["c"]]
+    keep = sorted(rows)[-KEEP:]
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f); w.writerow(["time", "open", "high", "low", "close"])
+        for d in keep:
+            w.writerow([d] + rows[d])
+    return [{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep]
+
+
+def add_ma(bars, n=60):
+    for i, b in enumerate(bars):
+        b["ma"] = sum(x["c"] for x in bars[i - n + 1:i + 1]) / n if i >= n - 1 else None
+    return bars
+
+
+# ---------- 規則模擬 ----------
+def simulate(bars, events, side, k0=2.0, trail=3.0, start=None):
+    """events: {bar index: [(kind, why, signalDate)]}，kind=enter/exit，在該根開盤執行。
+    side=+1 做多／−1 做空。回傳 (pos, trades, pending, lastEvents)。"""
+    pos, trades = None, []
+    s = bisect.bisect_left([b["d"] for b in bars], start or LIVE_START)
+    for j in range(max(s, 1), len(bars)):
+        b = bars[j]
+        for kind, why, sd in events.get(j, []):
+            if kind == "exit" and pos:
+                trades.append(close(pos, b["d"], b["o"], why, side)); pos = None
+        for kind, why, sd in events.get(j, []):
+            if kind == "enter" and not pos and bars[j - 1]["atr"]:
+                a = bars[j - 1]["atr"]; e = b["o"]
+                pos = {"entryDate": b["d"], "entry": e, "atr0": round(a, 2), "stop": round(e - side * k0 * a, 2), "ext": e,
+                       "why": why, "signalDate": sd}
+        if pos:
+            hit = b["l"] <= pos["stop"] if side > 0 else b["h"] >= pos["stop"]
+            if hit:
+                px = min(pos["stop"], b["o"]) if side > 0 else max(pos["stop"], b["o"])
+                trades.append(close(pos, b["d"], px, "碰到停損", side)); pos = None
+            elif b["atr"]:
+                if side > 0:
+                    pos["ext"] = max(pos["ext"], b["h"]); pos["stop"] = max(pos["stop"], round(pos["ext"] - trail * b["atr"], 2))
+                else:
+                    pos["ext"] = min(pos["ext"], b["l"]); pos["stop"] = min(pos["stop"], round(pos["ext"] + trail * b["atr"], 2))
+    pend = events.get(len(bars), [])   # 下一根（還沒發生）要執行的
+    return pos, trades, pend
+
+
+def close(pos, d, px, why, side):
+    pts = (px - pos["entry"]) * side
+    return {"entryDate": pos["entryDate"], "entry": pos["entry"], "exitDate": d, "exit": round(px, 2), "pts": round(pts, 2),
+            "pct": round(pts / pos["entry"] * 100, 2), "R": round(pts / (2 * pos["atr0"]), 2), "why": why, "entryWhy": pos["why"]}
+
+
+def map_events(D, items, rule):
+    """items: [(date_key, kind, why, signalDate)]，rule: 'after' = 第一根 date > key。"""
+    ev = {}
+    for key, kind, why, sd in items:
+        j = bisect.bisect_right(D, key)
+        ev.setdefault(j, []).append((kind, why, sd))
+    return ev
+
+
+def build(data_dir, offline=False):
+    log = {}
+    tx = add_ma(swing.add_atr(tx_daily(data_dir)))
+    sox = update_sox(data_dir, offline, log)
+    fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
+    ZT = swing.z_by_date(fj)
+    net = update_cftc(data_dir, offline, log)
+    ZU = retail_z(net)
+    Dtx, Dsox = [b["d"] for b in tx], [b["d"] for b in sox]
+    ft = lambda z: f"外資期貨 z {z:+.2f}"
+    ut = lambda z: f"美國散戶 z {z:+.2f}"
+    live = lambda d: d >= LIVE_START
+
+    # 1 台指做多
+    it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
+    it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
+    txL = simulate(tx, map_events(Dtx, it, "after"), +1)
+    # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
+    it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
+    it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
+    it += [(release(d), "enter", ut(z) + " ≤ −1.5（散戶大賣）", d) for d, z in ZU.items() if z <= -1.5 and live(release(d))]
+    soxL = simulate(sox, map_events(Dsox, it, "after"), +1)
+    # 3 台指做空：公布日（週五）台指收盤 < MA60
+    it = []
+    for d, z in ZU.items():
+        r = release(d)
+        if not live(r):
+            continue
+        if z >= 1.5:
+            k = bisect.bisect_right(Dtx, r) - 1
+            if k >= 0 and tx[k]["ma"] and tx[k]["c"] < tx[k]["ma"]:
+                it.append((r, "enter", ut(z) + " ≥ +1.5（散戶大買）且台指在季線下", d))
+        if z <= -1.5:
+            it.append((r, "exit", ut(z) + " ≤ −1.5", d))
+    it += [(d, "exit", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
+    txS = simulate(tx, map_events(Dtx, it, "after"), -1)
+
+    zd = max(ZT) if ZT else None
+    ud = max(ZU) if ZU else None
+    t, s = tx[-1], sox[-1]
+    out = {
+        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "log": log,
+        "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1)},
+        "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
+        "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
+        "retail": {"report": ud, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
+                   "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]]},
+        "systems": {},
+    }
+    for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
+        out["systems"][key] = describe(key, pos, trades, pend, bars, side, out)
+    return out
+
+
+def describe(key, pos, trades, pend, bars, side, o):
+    b = bars[-1]
+    zt, zu = o["foreign"]["z"], o["retail"]["z"]
+    enter = next((p for p in pend if p[0] == "enter"), None) if not pos else None
+    exit_ = next((p for p in pend if p[0] == "exit"), None) if pos else None
+    near = []
+    if pos:
+        dist = (b["c"] - pos["stop"]) * side
+        if b["atr"] and dist < 0.5 * b["atr"]:
+            near.append(f"收盤離停損只剩 {dist:,.0f} 點（不到 0.5 ATR）")
+        if key != "txShort" and zt is not None and -1.5 < zt <= -NEAR:
+            near.append(f"外資 z {zt:+.2f}，接近出場線 −1.5")
+        if key == "txShort" and zt is not None and NEAR <= zt < 1.5:
+            near.append(f"外資 z {zt:+.2f}，接近回補線 +1.5")
+    else:
+        if key in ("txLong", "soxLong") and zt is not None and NEAR <= zt < 1.5:
+            near.append(f"外資 z {zt:+.2f}，接近進場線 +1.5")
+        if key == "soxLong" and zu is not None and -1.5 < zu <= -NEAR:
+            near.append(f"美國散戶 z {zu:+.2f}，接近進場線 −1.5（下次 CFTC 報告週五公布）")
+        if key == "txShort" and zu is not None:
+            below = b["ma"] and b["c"] < b["ma"]
+            if NEAR <= zu < 1.5 and below:
+                near.append(f"美國散戶 z {zu:+.2f}、台指在季線下，接近做空條件（z ≥ +1.5）")
+            elif zu >= 1.5 and not below and b["ma"]:
+                near.append(f"美國散戶 z {zu:+.2f} 已達標，但台指在季線上 {b['c'] - b['ma']:,.0f} 點；跌破季線才算")
+    status = "exit" if exit_ else "hold" if pos else "enter" if enter else "near" if near else "flat"
+    return {"status": status, "pos": pos, "pending": (enter or exit_) and {"action": (enter or exit_)[0], "why": (enter or exit_)[1],
+            "signalDate": (enter or exit_)[2]}, "near": near, "trades": trades[-10:],
+            "lastClosed": trades[-1] if trades and trades[-1]["exitDate"] == b["d"] else None}
+
+
+NAMES = {"txLong": "台指做多", "soxLong": "費半兩倍做多", "txShort": "台指做空"}
+WHEN = {"txLong": "明天日盤 08:45 開盤", "soxLong": "下一個美股交易日開盤（台北晚上）", "txShort": "下一個日盤 08:45 開盤"}
+
+
+def notify(out, data_dir):
+    """費半與做空的進出場推播（台指做多由 swing.py 推）。"""
+    sp = os.path.join(data_dir, "signals_state.json")
+    st = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
+    for key in ("soxLong", "txShort"):
+        s = out["systems"][key]
+        msg = None
+        if s["pending"]:
+            act = "進場" if s["pending"]["action"] == "enter" else "出場"
+            msg = (f"{NAMES[key]}｜{WHEN[key]}{act}", s["pending"]["why"])
+        elif s["lastClosed"]:
+            c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
+        if msg:
+            k = f"{key}|{msg[0]}|{(s['pending'] or {}).get('signalDate') or (s['lastClosed'] or {}).get('exitDate')}"
+            if st.get(key) != k:
+                ok, r = swing.send(msg[0], msg[1], 4)
+                out.setdefault("push", {})[key] = r
+                if ok:
+                    st[key] = k
+    json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+if __name__ == "__main__":
+    d = os.path.join(ROOT, "data")
+    if "--data" in sys.argv:
+        d = sys.argv[sys.argv.index("--data") + 1]
+    o = build(d, offline="--offline" in sys.argv)
+    notify(o, d)
+    json.dump(o, open(os.path.join(d, "signals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    for k, s in o["systems"].items():
+        print(NAMES[k], s["status"], s["pending"], s["near"], s["pos"] and s["pos"]["stop"])
+    print("外資", o["foreign"]["date"], o["foreign"]["z"], "散戶", o["retail"], o["log"])
