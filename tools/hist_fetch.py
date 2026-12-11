@@ -211,6 +211,15 @@ if __name__ == "__main__":
         json.dump(log, open(os.path.join(OUT, "log.json"), "w"), ensure_ascii=False, indent=1)
         print(json.dumps({k: log.get(k) for k in ("inst_fut", "inst_header", "finmind_inst")}, ensure_ascii=False, indent=1)[:3000])
         sys.exit(0)
+    if sys.argv[1:] == ["sox"]:   # 費半指數日K（研究：外資訊號拿來做費半）
+        old = os.path.join(OUT, "log.json")
+        if os.path.exists(old):
+            log.update({k: v for k, v in json.load(open(old)).items() if k not in log})
+        yahoo("^SOX", "1d", "max", "sox_1d.csv", daily=True)
+        yahoo("SOXX", "1d", "max", "soxx_1d.csv", daily=True)
+        json.dump(log, open(os.path.join(OUT, "log.json"), "w"), ensure_ascii=False, indent=1)
+        print(json.dumps({k: log.get(k) for k in ("sox_1d.csv", "soxx_1d.csv")}, ensure_ascii=False))
+        sys.exit(0)
     if sys.argv[1:] == ["nq1d"]:   # 只補抓小那日K
         old = os.path.join(OUT, "log.json")
         if os.path.exists(old):
