@@ -265,6 +265,45 @@ def build(data_dir, offline=False):
     return out
 
 
+# 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
+HIST = {"txLong": {"dd": 4.9, "streak": 6, "avgR": 0.69, "perYear": 7.3},
+        "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.59, "perYear": 7.9},
+        "txShort": {"dd": 1.37, "streak": 1, "avgR": 0.76, "perYear": 0.8}}
+HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
+
+
+def track(key, pos, trades, bar, side):
+    """實戰追蹤：從 LIVE_START 起照規則的累積 R（含持倉中未實現）、回檔、連虧與燈號。"""
+    h = HIST[key]
+    half = -max(MIN_LINE[0], round(HALF_K * h["dd"], 1))
+    stop = -max(MIN_LINE[1], round(STOP_K * h["dd"], 1))
+    cum = peak = dd = 0.0
+    streak = maxst = 0
+    for t in trades:
+        cum += t["R"]; peak = max(peak, cum); dd = min(dd, cum - peak)
+        streak = streak + 1 if t["R"] < 0 else 0
+        maxst = max(maxst, streak)
+    openR = round((bar["c"] - pos["entry"]) * side / (2 * pos["atr0"]), 2) if pos else 0.0
+    now = cum + openR
+    cur = now - max(peak, now)
+    n = len(trades)
+    avg = cum / n if n else None
+    if n >= FAIL_N and avg is not None and avg <= 0:
+        level, text = "fail", f"{n} 筆平均 {avg:+.2f}R ≤ 0：規則可能已失效，停止並重新檢查"
+    elif cur <= stop:
+        level, text = "stop", f"累積回檔 {cur:+.1f}R，超過暫停線 {stop}R：先暫停，重新檢查"
+    elif cur <= half:
+        level, text = "half", f"累積回檔 {cur:+.1f}R，超過警戒線 {half}R：部位減半"
+    elif streak > max(h["streak"], 4):
+        level, text = "half", f"連虧 {streak} 筆，超過回測最長 {max(h['streak'], 4)} 筆：部位減半"
+    else:
+        level, text = "ok", "正常，照規則做"
+    return {"n": n, "wins": sum(1 for t in trades if t["R"] > 0), "cumR": round(cum, 2), "openR": openR, "nowR": round(now, 2),
+            "ddR": round(cur, 2), "maxDD": round(min(dd, cur), 2), "streak": streak, "maxStreak": maxst,
+            "avgR": round(avg, 2) if avg is not None else None, "halfLine": half, "stopLine": stop, "level": level, "text": text,
+            "hist": h}
+
+
 def describe(key, pos, trades, pend, bars, side, o):
     b = bars[-1]
     zt, zu = o["foreign"]["z"], o["retail"]["z"]
@@ -293,7 +332,8 @@ def describe(key, pos, trades, pend, bars, side, o):
     status = "exit" if exit_ else "hold" if pos else "enter" if enter else "near" if near else "flat"
     return {"status": status, "pos": pos, "pending": (enter or exit_) and {"action": (enter or exit_)[0], "why": (enter or exit_)[1],
             "signalDate": (enter or exit_)[2]}, "near": near, "trades": trades[-10:],
-            "lastClosed": trades[-1] if trades and trades[-1]["exitDate"] == b["d"] else None}
+            "lastClosed": trades[-1] if trades and trades[-1]["exitDate"] == b["d"] else None,
+            "track": track(key, pos, trades, b, side)}
 
 
 NAMES = {"txLong": "台指做多", "soxLong": "費半兩倍做多", "txShort": "台指做空"}
