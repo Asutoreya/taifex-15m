@@ -24,7 +24,11 @@ def month(y, m, cid):
             with urllib.request.urlopen(urllib.request.Request(URL, data=body, headers=HDR), timeout=40) as r:
                 txt = r.read().decode("big5", "replace")
             print(f"{cid} {y}-{m:02d} {time.time() - t0:.1f}s {len(txt)}B", flush=True)
-            return F.parse_taifex(txt, cid), txt[:300]
+            try:
+                return F.parse_taifex(txt, cid), txt[:300]
+            except Exception as ex:  # noqa
+                print("PARSE", repr(ex)[:300], "BODY", txt[:900].replace("\n", " | "), flush=True)
+                raise
         except Exception as ex:  # noqa
             last = ex
             time.sleep(5 * (i + 1))
