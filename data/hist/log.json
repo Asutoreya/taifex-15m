@@ -1,5 +1,5 @@
 {
- "at": "2026-12-11T03:25:44.553019Z",
+ "at": "2026-12-11T04:23:32.204946Z",
  "nq_15m.csv": {
   "sym": "MNQ=F",
   "n": 4543,
@@ -119,5 +119,63 @@
   "errs": 0
  },
  "nq_1d.csv_err_query1": "TypeError(\"'str' object is not callable\")",
- "nq_1d.csv_err_query2": "TypeError(\"'str' object is not callable\")"
+ "nq_1d.csv_err_query2": "TypeError(\"'str' object is not callable\")",
+ "inst_fm": {
+  "n": 12450,
+  "keys": [
+   "futures_id",
+   "date",
+   "institutional_investors",
+   "long_deal_volume",
+   "long_deal_amount",
+   "short_deal_volume",
+   "short_deal_amount",
+   "long_open_interest_balance_volume",
+   "long_open_interest_balance_amount",
+   "short_open_interest_balance_volume",
+   "short_open_interest_balance_amount"
+  ],
+  "errs": 0,
+  "head": [
+   {
+    "futures_id": "TX",
+    "date": "2018-06-05",
+    "institutional_investors": "自營商",
+    "long_deal_volume": 16010,
+    "long_deal_amount": 35407810,
+    "short_deal_volume": 16344,
+    "short_deal_amount": 36136490,
+    "long_open_interest_balance_volume": 8394,
+    "long_open_interest_balance_amount": 18097645,
+    "short_open_interest_balance_volume": 10601,
+    "short_open_interest_balance_amount": 23059521
+   },
+   {
+    "futures_id": "TX",
+    "date": "2018-06-05",
+    "institutional_investors": "投信",
+    "long_deal_volume": 53,
+    "long_deal_amount": 117320,
+    "short_deal_volume": 393,
+    "short_deal_amount": 870142,
+    "long_open_interest_balance_volume": 1716,
+    "long_open_interest_balance_amount": 3798881,
+    "short_open_interest_balance_volume": 26133,
+    "short_open_interest_balance_amount": 57853235
+   },
+   {
+    "futures_id": "TX",
+    "date": "2018-06-05",
+    "institutional_investors": "外資",
+    "long_deal_volume": 43660,
+    "long_deal_amount": 96744874,
+    "short_deal_volume": 44337,
+    "short_deal_amount": 98256299,
+    "long_open_interest_balance_volume": 72646,
+    "long_open_interest_balance_amount": 160633794,
+    "short_open_interest_balance_volume": 24929,
+    "short_open_interest_balance_amount": 54946371
+   }
+  ]
+ }
 }
