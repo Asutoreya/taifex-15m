@@ -38,4 +38,6 @@ jobs:
           git add data
           if git diff --cached --quiet; then echo "沒有新資料"; exit 0; fi
           git commit -m "data: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
-          git push
+          # 盤中更新每 3 分鐘推一次，直接 push 常被拒：先 rebase 再推，最多 5 次
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push && exit 0; sleep $((i*5)); done
+          exit 1
