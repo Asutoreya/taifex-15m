@@ -45,7 +45,7 @@ def yahoo(sym, interval, rng, name, daily=False):
         for host in ("query1", "query2"):
             try:
                 url = (f"https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}"
-                       (f"?interval={interval}&period1=946684800&period2={int(time.time())}" if rng == "max" else
+                       + (f"?interval={interval}&period1=946684800&period2={int(time.time())}" if rng == "max" else
                         f"?interval={interval}&range={rng}&includePrePost=true"))
                 res = json.loads(get(url))["chart"]["result"][0]
                 break
