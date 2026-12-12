@@ -1,7 +1,8 @@
 """日線波段三套規則的每日狀態（給「日線波段規則」artifact 與推播）：輸出 data/signals.json。
 
 三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
-1. 台指做多（txLong）：外資期貨 z ≥ +1.5 → 隔天日盤開盤做多微台。
+1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5（opt_foreign.py）→ 隔天日盤開盤做多微台。
+   選擇權進場 2018/8～2026/12 多 36 筆、平均 +0.54R；費半加這個進場反而大幅變差，所以只用在台指。
 2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
 3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
 4. 空手部位（etf）：台灣帳戶沒有微台多空單、美國帳戶沒有費半時，0050 收盤（還原）在自己的 60 日均線上
@@ -25,6 +26,8 @@ from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swing  # noqa: E402  daily_bars / add_atr / send
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import opt_foreign  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIVE_START = "2026-12-10"
@@ -345,6 +348,8 @@ def build(data_dir, offline=False):
     sox = update_sox(data_dir, offline, log)
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
     ZT = swing.z_by_date(fj)
+    oj = opt_foreign.load_json(data_dir)
+    ZO = opt_foreign.z_by_date(oj)
     net = update_cftc(data_dir, offline, log)
     ZU = retail_z(net)
     Dtx, Dsox = [b["d"] for b in tx], [b["d"] for b in sox]
@@ -352,8 +357,9 @@ def build(data_dir, offline=False):
     ut = lambda z: f"美國散戶 z {z:+.2f}"
     live = lambda d: d >= LIVE_START
 
-    # 1 台指做多
+    # 1 台指做多（外資期貨 z 或外資選擇權 z）
     it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
+    it += [(d, "enter", f"外資選擇權 z {z:+.2f} ≥ +1.5", d) for d, z in ZO.items() if z >= 1.5 and live(d) and -1.5 < ZT.get(d, 0) < 1.5]
     it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
     txL = simulate(tx, map_events(Dtx, it, "after"), +1)
     # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
@@ -390,6 +396,8 @@ def build(data_dir, offline=False):
         "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1)},
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
         "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
+        "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
+                       "hist": [[d, round(ZO[d], 2)] for d in sorted(ZO)[-10:]]},
         "retail": {"report": ud, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
                    "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]]},
         "systems": {},
@@ -460,6 +468,9 @@ def describe(key, pos, trades, pend, bars, side, o):
     else:
         if key in ("txLong", "soxLong") and zt is not None and NEAR <= zt < 1.5:
             near.append(f"外資 z {zt:+.2f}，接近進場線 +1.5")
+        zo = (o.get("optForeign") or {}).get("z")
+        if key == "txLong" and zo is not None and NEAR <= zo < 1.5:
+            near.append(f"外資選擇權 z {zo:+.2f}，接近進場線 +1.5")
         if key == "soxLong" and zu is not None and -1.5 < zu <= -NEAR:
             near.append(f"美國散戶 z {zu:+.2f}，接近進場線 −1.5（下次 CFTC 報告週五公布）")
         if key == "txShort" and zu is not None:

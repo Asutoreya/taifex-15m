@@ -1,7 +1,8 @@
 """日線波段（外資期貨方向）：每天收盤資料更新後算一次，輸出 data/swing.json，狀態在 data/swing_state.json，必要時 ntfy 推播。
 
 規則（tools/trend_flow.py／flow_robust.py 的研究，2018/8～2026/12 回測）：
-- 進場：外資期貨 z ≥ +1.5（data/foreign.json）、手上沒部位 → 下一個日盤開盤做多。
+- 進場：外資期貨 z ≥ +1.5（data/foreign.json），或外資選擇權 z ≥ +1.5（data/opt_foreign.json，opt_foreign.py），
+  手上沒部位 → 下一個日盤開盤做多。
 - 初始停損：進場價 − 2×ATR20（訊號那天的日K ATR）。
 - 移動停損：每天收盤後改成「進場以來最高價 − 3×ATR20」，只往上移。
 - 出場：日K最低價碰到停損（以停損價出場，開盤就跳空過停損用開盤價），或 z ≤ −1.5 → 下一個日盤開盤出場。
@@ -82,9 +83,19 @@ def size(capital, price, atr, lev=2.5, risk=0.15):
     return q, etf, lev_cap, loss_pct
 
 
-def step(state, bars, zmap):
-    """把狀態推進到最後一根日K。回傳這次發生的事件。"""
+def why_enter(z, oz):
+    parts = []
+    if z is not None and z >= ENTER_Z:
+        parts.append(f"外資期貨 z {z:+.2f}")
+    if oz is not None and oz >= ENTER_Z:
+        parts.append(f"外資選擇權 z {oz:+.2f}")
+    return "、".join(parts) + "（≥+1.5）"
+
+
+def step(state, bars, zmap, ozmap=None):
+    """把狀態推進到最後一根日K。回傳這次發生的事件。ozmap＝外資選擇權 z（≥+1.5 也進場）。"""
     ev = []
+    ozmap = ozmap or {}
     idx = {b["d"]: i for i, b in enumerate(bars)}
     last_done = state.get("lastBar")
     start = idx[last_done] + 1 if last_done in idx else 0
@@ -123,12 +134,15 @@ def step(state, bars, zmap):
                     pos["stop"] = new
                     ev.append({"type": "trail", "date": b["d"], "stop": new})
         z = zmap.get(b["d"])
+        oz = ozmap.get(b["d"])
+        go = (z is not None and z >= ENTER_Z) or (oz is not None and oz >= ENTER_Z)
         if pos and z is not None and z <= EXIT_Z:
             state["pending"] = {"action": "exit", "signalDate": b["d"], "z": z}
             ev.append({"type": "exit_signal", "date": b["d"], "z": z})
-        elif not pos and z is not None and z >= ENTER_Z and b["atr"]:
-            state["pending"] = {"action": "enter", "signalDate": b["d"], "z": z, "atr": b["atr"], "close": b["c"]}
-            ev.append({"type": "enter_signal", "date": b["d"], "z": z})
+        elif not pos and go and b["atr"]:
+            state["pending"] = {"action": "enter", "signalDate": b["d"], "z": z, "oz": oz, "why": why_enter(z, oz),
+                                 "atr": b["atr"], "close": b["c"]}
+            ev.append({"type": "enter_signal", "date": b["d"], "z": z, "oz": oz})
         state["lastBar"] = b["d"]
     return ev
 
@@ -145,24 +159,25 @@ def close_pos(state, d, px, why):
     return {"type": "closed", **tr}
 
 
-def summary(state, bars, fj, capital, lev, risk):
+def summary(state, bars, fj, capital, lev, risk, oj=None):
     b = bars[-1]
     z = fj.get("z")
+    oz = (oj or {}).get("z") if (oj or {}).get("date") == fj.get("date") else None
     fdate = fj.get("date")
     pos, pend = state.get("pos"), state.get("pending")
     q, etf, lev_cap, loss = size(capital, b["c"], b["atr"] or 0, lev, risk) if b["atr"] else (0, 0, 0, 0)
     out = {"date": b["d"], "close": b["c"], "atr": round(b["atr"]) if b["atr"] else None,
            "atrPct": round(b["atr"] / b["c"] * 100, 2) if b["atr"] else None,
-           "foreignDate": fdate, "z": z, "foreignText": fj.get("text"),
+           "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
-           "rule": "外資 z ≥ +1.5 隔天開盤做多；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
+           "rule": "外資期貨 z ≥ +1.5 或外資選擇權 z ≥ +1.5 隔天開盤做多；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
            "sizing": {"micro": q, "etf2": etf, "levCap": round(lev_cap, 2), "lossPctPerStop": round(loss, 1),
                       "note": f"微台＝資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值；正2＝資金×min(2,同)÷2"}}
     stale = fdate != b["d"]
     if pend and pend["action"] == "enter":
         est = round(b["c"] - INIT_K * pend["atr"])
         out["status"], out["title"] = "enter", "日線波段｜明天開盤進場"
-        lines = [f"外資期貨 z {pend['z']:+.2f}（≥+1.5）→ 明天日盤 08:45 開盤做多",
+        lines = [f"{pend.get('why') or why_enter(pend.get('z'), pend.get('oz'))} → 明天日盤 08:45 開盤做多",
                  f"建議：微台 {q} 口，或正2 約 {etf:,} 元" + ("（波動大，已自動減量）" if lev_cap < lev - 0.01 else ""),
                  f"初始停損＝開盤價 − {round(INIT_K * pend['atr'])} 點（2×ATR；以今收 {b['c']:,.0f} 估約 {est:,}）",
                  f"停損一次約虧資金 {loss:.0f}%（微台）"]
@@ -178,7 +193,7 @@ def summary(state, bars, fj, capital, lev, risk):
                  f"外資 z {z:+.2f}，≤−1.5 才出場" if z is not None else "外資資料缺"]
     else:
         out["status"], out["title"] = "flat", "日線波段｜今天沒訊號"
-        lines = [f"外資期貨 z {z:+.2f}（要 ≥+1.5 才進場）" if z is not None else "外資資料缺",
+        lines = [(f"外資期貨 z {z:+.2f}" + (f"、選擇權 z {oz:+.2f}" if oz is not None else "") + "（任一個 ≥+1.5 才進場）") if z is not None else "外資資料缺",
                  f"空手，資金放貨幣基金；現在若有訊號：微台 {q} 口／正2 約 {etf:,} 元"]
     if stale:
         lines.append(f"⚠ 外資資料日期 {fdate} 和今天日K {b['d']} 不同，訊號可能還沒更新")
@@ -217,10 +232,15 @@ def run(data_dir):
     state = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
     if not state:   # 第一次：從最後一根開始，不回溯（避免依舊資料自動「進場」）
         state = {"lastBar": bars[-2]["d"] if len(bars) > 1 else None, "pos": None, "pending": None, "trades": []}
-    ev = step(state, bars, z_by_date(fj))
+    try:
+        oj = json.load(open(os.path.join(data_dir, "opt_foreign.json"), encoding="utf-8"))
+    except Exception:  # noqa  沒有選擇權資料就只用期貨 z
+        oj = {}
+    ozmap = {h["date"]: h["z"] for h in oj.get("history", []) if h.get("z") is not None}
+    ev = step(state, bars, z_by_date(fj), ozmap)
     state["_events"] = ev
     capital, lev, risk = env_f("SWING_CAPITAL", 400000), env_f("SWING_LEV", 2.5), env_f("SWING_RISK", 0.15)
-    out = summary(state, bars, fj, capital, lev, risk)
+    out = summary(state, bars, fj, capital, lev, risk, oj)
     state.pop("_events", None)
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
