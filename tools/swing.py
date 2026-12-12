@@ -1,8 +1,8 @@
 """日線波段（外資期貨方向）：每天收盤資料更新後算一次，輸出 data/swing.json，狀態在 data/swing_state.json，必要時 ntfy 推播。
 
 規則（tools/trend_flow.py／flow_robust.py 的研究，2018/8～2026/12 回測）：
-- 進場：外資期貨 z ≥ +1.5（data/foreign.json），或外資選擇權 z ≥ +1.5（data/opt_foreign.json，opt_foreign.py），
-  手上沒部位 → 下一個日盤開盤做多。
+- 進場：外資期貨 z ≥ +1.5（data/foreign.json），或外資選擇權 z ≥ +1.5 且台指收盤在 60 日均線上
+  （data/opt_foreign.json，opt_foreign.py），手上沒部位 → 下一個日盤開盤做多。
 - 初始停損：進場價 − 2×ATR20（訊號那天的日K ATR）。
 - 移動停損：每天收盤後改成「進場以來最高價 − 3×ATR20」，只往上移。
 - 出場：日K最低價碰到停損（以停損價出場，開盤就跳空過停損用開盤價），或 z ≤ −1.5 → 下一個日盤開盤出場。
@@ -21,6 +21,7 @@ from datetime import datetime, timezone, timedelta
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TPE = timezone(timedelta(hours=8))
 ENTER_Z, EXIT_Z = 1.5, -1.5
+OPT_MA = 60  # 選擇權訊號要台指收盤在這條均線上
 INIT_K, TRAIL_K = 2.0, 3.0
 MULT = 10  # 微台每點 10 元
 
@@ -88,7 +89,7 @@ def why_enter(z, oz):
     if z is not None and z >= ENTER_Z:
         parts.append(f"外資期貨 z {z:+.2f}")
     if oz is not None and oz >= ENTER_Z:
-        parts.append(f"外資選擇權 z {oz:+.2f}")
+        parts.append(f"外資選擇權 z {oz:+.2f}（台指在季線上）")
     return "、".join(parts) + "（≥+1.5）"
 
 
@@ -135,6 +136,9 @@ def step(state, bars, zmap, ozmap=None):
                     ev.append({"type": "trail", "date": b["d"], "stop": new})
         z = zmap.get(b["d"])
         oz = ozmap.get(b["d"])
+        ma = b.get("ma60") or (sum(x["c"] for x in bars[i - OPT_MA + 1:i + 1]) / OPT_MA if i >= OPT_MA - 1 else None)
+        if oz is not None and oz >= ENTER_Z and not (ma and b["c"] > ma):
+            oz = None   # 選擇權訊號只在台指收盤 > 60 日線時算
         go = (z is not None and z >= ENTER_Z) or (oz is not None and oz >= ENTER_Z)
         if pos and z is not None and z <= EXIT_Z:
             state["pending"] = {"action": "exit", "signalDate": b["d"], "z": z}
@@ -145,6 +149,23 @@ def step(state, bars, zmap, ozmap=None):
             ev.append({"type": "enter_signal", "date": b["d"], "z": z, "oz": oz})
         state["lastBar"] = b["d"]
     return ev
+
+
+def add_ma60(bars, data_dir):
+    """tx_15m.csv 只有約 1～2 個月：用 data/tx_1d.csv（signals.py 滾動保存）補長，算每根的 60 日均線（b[\"ma60\"]）。"""
+    closes = {}
+    p = os.path.join(data_dir, "tx_1d.csv")
+    if os.path.exists(p):
+        for r in csv.DictReader(open(p, encoding="utf-8")):
+            closes[r["time"]] = float(r["close"])
+    for b in bars:
+        closes[b["d"]] = b["c"]
+    ds = sorted(closes)
+    pos = {d: i for i, d in enumerate(ds)}
+    for b in bars:
+        i = pos[b["d"]]
+        b["ma60"] = sum(closes[d] for d in ds[i - OPT_MA + 1:i + 1]) / OPT_MA if i >= OPT_MA - 1 else None
+    return bars
 
 
 def close_pos(state, d, px, why):
@@ -170,7 +191,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None):
            "atrPct": round(b["atr"] / b["c"] * 100, 2) if b["atr"] else None,
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
-           "rule": "外資期貨 z ≥ +1.5 或外資選擇權 z ≥ +1.5 隔天開盤做多；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上，隔天開盤做多；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
            "sizing": {"micro": q, "etf2": etf, "levCap": round(lev_cap, 2), "lossPctPerStop": round(loss, 1),
                       "note": f"微台＝資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值；正2＝資金×min(2,同)÷2"}}
     stale = fdate != b["d"]
@@ -193,7 +214,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None):
                  f"外資 z {z:+.2f}，≤−1.5 才出場" if z is not None else "外資資料缺"]
     else:
         out["status"], out["title"] = "flat", "日線波段｜今天沒訊號"
-        lines = [(f"外資期貨 z {z:+.2f}" + (f"、選擇權 z {oz:+.2f}" if oz is not None else "") + "（任一個 ≥+1.5 才進場）") if z is not None else "外資資料缺",
+        lines = [(f"外資期貨 z {z:+.2f}" + (f"、選擇權 z {oz:+.2f}" if oz is not None else "") + "（期貨 z ≥+1.5，或選擇權 z ≥+1.5 且台指在季線上，才進場）") if z is not None else "外資資料缺",
                  f"空手，資金放貨幣基金；現在若有訊號：微台 {q} 口／正2 約 {etf:,} 元"]
     if stale:
         lines.append(f"⚠ 外資資料日期 {fdate} 和今天日K {b['d']} 不同，訊號可能還沒更新")
@@ -227,6 +248,7 @@ def send(title, msg, prio=3):
 
 def run(data_dir):
     bars = add_atr(daily_bars(os.path.join(data_dir, "tx_15m.csv")))
+    add_ma60(bars, data_dir)
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
     sp = os.path.join(data_dir, "swing_state.json")
     state = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}

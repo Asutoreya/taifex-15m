@@ -1,8 +1,8 @@
 """日線波段三套規則的每日狀態（給「日線波段規則」artifact 與推播）：輸出 data/signals.json。
 
 三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
-1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5（opt_foreign.py）→ 隔天日盤開盤做多微台。
-   選擇權進場 2018/8～2026/12 多 36 筆、平均 +0.54R；費半加這個進場反而大幅變差，所以只用在台指。
+1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指收盤在 60 日線上（opt_foreign.py）→ 隔天日盤開盤做多微台。
+   選擇權進場（加季線條件）2018/8～2026/12 多 20 筆、平均 +0.88R；費半加這個進場反而大幅變差，所以只用在台指。
 2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
 3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
 4. 空手部位（etf）：台灣帳戶沒有微台多空單、美國帳戶沒有費半時，0050 收盤（還原）在自己的 60 日均線上
@@ -359,7 +359,10 @@ def build(data_dir, offline=False):
 
     # 1 台指做多（外資期貨 z 或外資選擇權 z）
     it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
-    it += [(d, "enter", f"外資選擇權 z {z:+.2f} ≥ +1.5", d) for d, z in ZO.items() if z >= 1.5 and live(d) and -1.5 < ZT.get(d, 0) < 1.5]
+    txi = {b["d"]: b for b in tx}
+    above = lambda d: d in txi and txi[d]["ma"] and txi[d]["c"] > txi[d]["ma"]
+    it += [(d, "enter", f"外資選擇權 z {z:+.2f} ≥ +1.5 且台指在季線上", d) for d, z in ZO.items()
+           if z >= 1.5 and live(d) and -1.5 < ZT.get(d, 0) < 1.5 and above(d)]
     it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
     txL = simulate(tx, map_events(Dtx, it, "after"), +1)
     # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
@@ -469,8 +472,12 @@ def describe(key, pos, trades, pend, bars, side, o):
         if key in ("txLong", "soxLong") and zt is not None and NEAR <= zt < 1.5:
             near.append(f"外資 z {zt:+.2f}，接近進場線 +1.5")
         zo = (o.get("optForeign") or {}).get("z")
-        if key == "txLong" and zo is not None and NEAR <= zo < 1.5:
-            near.append(f"外資選擇權 z {zo:+.2f}，接近進場線 +1.5")
+        if key == "txLong" and zo is not None and zo >= NEAR:
+            up = b["ma"] and b["c"] > b["ma"]
+            if zo < 1.5 and up:
+                near.append(f"外資選擇權 z {zo:+.2f}，接近進場線 +1.5（台指在季線上）")
+            elif zo >= 1.5 and not up and b["ma"]:
+                near.append(f"外資選擇權 z {zo:+.2f} 已達標，但台指在季線下 {b['ma'] - b['c']:,.0f} 點；站回季線才算")
         if key == "soxLong" and zu is not None and -1.5 < zu <= -NEAR:
             near.append(f"美國散戶 z {zu:+.2f}，接近進場線 −1.5（下次 CFTC 報告週五公布）")
         if key == "txShort" and zu is not None:
