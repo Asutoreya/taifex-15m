@@ -8,6 +8,9 @@
    → 台灣帳戶抱 0050、美國帳戶（複委託）抱 EWT；跌破就賣。期貨／費半要進場時先賣。
    回測 2018/8～2026/12：台灣帳戶 年化 37.4%→46.0%（回檔 −39%→−38%）；美國帳戶 45.7%→49.2%（每筆報酬×2 近似；改 2 倍每日重設＋年 3% 成本約 47.9%）；
    兩邊各半 40 萬→約 1,041 萬，0050 不動約 205 萬。季線換成月線／半年線／20-60 交叉結果相近；空手抱費半自己反而變差。
+5. 外資轉空後放空（postShort）：台指做多因外資 z ≤ −1.5 出場時，同一個開盤放空台指，持有 2 個交易日，第 2 天之後的開盤回補
+   （下一筆多單先進場就提早回補；不設停損）。2018/8～2026/12：36 筆，勝率約 70%，每筆平均 +0.6%（1 倍），前後兩段都成立；
+   第 4 天以後效果消失。費半出場後放空沒有效果，不做。
 共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），盤中碰到就出（跳空用開盤價）。
 出場訊號：做多＝外資 z ≤ −1.5；做空＝外資 z ≥ +1.5 或美國散戶 z ≤ −1.5；都在下一個開盤出。
 
@@ -235,6 +238,38 @@ def sleeve(es, systems, pend_enter, last_bar_date):
     return {"date": cur["d"], "want": want, "had": had, "action": action, "why": why, "near": near}
 
 
+POST_DAYS = 2
+
+
+def post_short(bars, pos, trades, pend):
+    """外資轉空出場後放空 POST_DAYS 天。回傳 {status, entryDate, entry, coverDate, close} 或 None。
+    status：pending＝明天開盤放空；hold＝持有中；cover＝明天開盤回補；done＝今天開盤已回補。"""
+    D = [b["d"] for b in bars]
+    last = len(bars) - 1
+    if pos and any(p[0] == "exit" and "外資" in p[1] for p in pend):
+        return {"status": "pending", "entryDate": None, "entry": None, "coverDate": None}
+    t = next((t for t in reversed(trades) if "外資" in t.get("why", "")), None)
+    if not t or t["exitDate"] not in D:
+        return None
+    x = D.index(t["exitDate"])
+    c = x + POST_DAYS
+    nxt = [D.index(u["entryDate"]) for u in trades if u["entryDate"] > t["exitDate"] and u["entryDate"] in D]
+    if pos and pos["entryDate"] > t["exitDate"] and pos["entryDate"] in D:
+        nxt.append(D.index(pos["entryDate"]))
+    if nxt:
+        c = min(c, min(nxt))
+    early = any(p[0] == "enter" for p in pend) and not pos
+    e = bars[x]["o"]
+    base = {"entryDate": D[x], "entry": e, "close": bars[last]["c"], "pct": round((e - bars[last]["c"]) / e * 100, 2)}
+    if last < c - 1:
+        return {**base, "status": "cover" if early else "hold", "coverDate": None if not early else "next", "daysLeft": c - 1 - last}
+    if last == c - 1:
+        return {**base, "status": "cover", "coverDate": "next"}
+    if last == c:
+        return {**base, "status": "done", "coverDate": D[c], "exit": bars[c]["o"], "pct": round((e - bars[c]["o"]) / e * 100, 2)}
+    return None
+
+
 def tx_daily(data_dir):
     """台指日K：data/tx_1d.csv（滾動保存）或 data/hist/tx_1d.csv 起始，再用 tx_15m.csv 日盤蓋過最近的日子。"""
     p = os.path.join(data_dir, "tx_1d.csv")
@@ -344,7 +379,10 @@ def build(data_dir, offline=False):
     zd = max(ZT) if ZT else None
     ud = max(ZU) if ZU else None
     es = etf_state(update_etf(data_dir, offline, log))
-    tw_pend = any(p[0] == "enter" for p in txL[2] if not txL[0]) or any(p[0] == "enter" for p in txS[2] if not txS[0])
+    ps = post_short(tx, *txL)
+    tw_pend = any(p[0] == "enter" for p in txL[2] if not txL[0]) or any(p[0] == "enter" for p in txS[2] if not txS[0]) \
+        or bool(ps and ps["status"] == "pending")
+    ps_busy = ([({"entryDate": ps["entryDate"]}, [], [])] if ps and ps["status"] in ("hold", "cover") else [])
     us_pend = any(p[0] == "enter" for p in soxL[2] if not soxL[0])
     t, s = tx[-1], sox[-1]
     out = {
@@ -357,7 +395,8 @@ def build(data_dir, offline=False):
         "systems": {},
         "etf": es and es[-1]["ma"] and {"date": es[-1]["d"], "close": round(es[-1]["c"], 2), "ma60": round(es[-1]["ma"] * es[-1]["c"] / es[-1]["a"], 2),
                                          "gap": round(es[-1]["gap"], 2), "above": es[-1]["above"]},
-        "sleeves": {"tw": sleeve(es, [txL, txS], tw_pend, t["d"]), "us": sleeve(es, [soxL], us_pend, s["d"])},
+        "postShort": ps,
+        "sleeves": {"tw": sleeve(es, [txL, txS] + ps_busy, tw_pend, t["d"]), "us": sleeve(es, [soxL], us_pend, s["d"])},
         "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
     }
     for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
@@ -459,6 +498,16 @@ def notify(out, data_dir):
                 out.setdefault("push", {})[key] = r
                 if ok:
                     st[key] = k
+    ps = out.get("postShort")
+    if ps and ps["status"] in ("pending", "cover"):
+        msg = ("台指｜明天 08:45 開盤放空 2 天", "外資轉空：多單出場的同一個開盤放空（微台；資金不夠用 00632R），第 2 天後開盤回補") \
+            if ps["status"] == "pending" else ("台指｜明天 08:45 開盤回補空單", f"外資轉空後的 2 天放空到期（{ps['entryDate']} 進場 {ps['entry']:,.0f}）")
+        k = f"post|{ps['status']}|{out['tx']['date']}"
+        if st.get("post") != k:
+            ok, r = swing.send(msg[0], msg[1], 4)
+            out.setdefault("push", {})["post"] = r
+            if ok:
+                st["post"] = k
     for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天開盤", "0050"), "us": ("美國帳戶 EWT", "今晚美股開盤", "EWT")}.items():
         sl = (out.get("sleeves") or {}).get(key)
         if sl and sl["action"] in ("buy", "sell"):
@@ -480,5 +529,5 @@ if __name__ == "__main__":
     json.dump(o, open(os.path.join(d, "signals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for k, s in o["systems"].items():
         print(NAMES[k], s["status"], s["pending"], s["near"], s["pos"] and s["pos"]["stop"])
-    print("0050", o["etf"], o["sleeves"])
+    print("0050", o["etf"], o["sleeves"], "放空2天", o["postShort"])
     print("外資", o["foreign"]["date"], o["foreign"]["z"], "散戶", o["retail"], o["log"])
