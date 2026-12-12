@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T05:21:57Z",
+ "updated": "2026-12-12T11:19:20Z",
  "liveStart": "2026-12-10",
  "log": {
   "sox": "ok",
@@ -243,28 +243,28 @@
   }
  },
  "etf": {
-  "date": "2026-12-10",
-  "close": 91.1,
-  "ma60": 103.15,
-  "gap": -11.68,
+  "date": "2026-12-11",
+  "close": 86.15,
+  "ma60": 102.81,
+  "gap": -16.2,
   "above": false
  },
  "postShort": null,
  "sleeves": {
   "tw": {
-   "date": "2026-12-10",
+   "date": "2026-12-11",
    "want": false,
    "had": false,
    "action": "cash",
-   "why": "0050 在季線下（-11.7%）",
+   "why": "0050 在季線下（-16.2%）",
    "near": null
   },
   "us": {
-   "date": "2026-12-10",
+   "date": "2026-12-11",
    "want": false,
    "had": false,
    "action": "cash",
-   "why": "0050 在季線下（-11.7%）",
+   "why": "0050 在季線下（-16.2%）",
    "near": null
   }
  },
