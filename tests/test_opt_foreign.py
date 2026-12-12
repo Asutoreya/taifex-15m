@@ -38,19 +38,41 @@ assert abs(o["z"] - round(50000 / sd, 2)) < 1e-9 and o["z"] >= 1.5, o["z"]
 assert o["date"] == ds[-1] and len(o["history"]) == 30 and "億" in o["text"]
 assert OF.z_by_date(o)[ds[-1]] == o["z"]
 
-# 3. swing.step：期貨 z 沒到、選擇權 z 到 → 隔天開盤進場
-bars = [{"d": f"2026-12-{i:02d}", "o": 100 + i, "h": 102 + i, "l": 99 + i, "c": 101 + i, "atr": 5.0} for i in range(1, 6)]
-st = {"lastBar": "2026-12-01", "pos": None, "pending": None, "trades": []}
-ev = swing.step(st, bars[:3], {"2026-12-03": 0.4}, {"2026-12-03": 1.8})
+# 3. swing.step：期貨 z 沒到、選擇權 z 到且台指在 60 日線上 → 隔天開盤進場
+def mkbars(last_close):
+    bs = [{"d": f"2026-{9 + i // 28:02d}-{1 + i % 28:02d}", "o": 100.0, "h": 102.0, "l": 99.0, "c": 100.0, "atr": 5.0} for i in range(63)]
+    bs[61]["c"] = last_close          # 訊號日收盤（60 日線約 100）
+    bs[62].update(o=104.0, h=106.0, l=103.0, c=105.0)
+    return bs
+bars = mkbars(110.0); sd = bars[61]["d"]; st0 = bars[60]["d"]
+st = {"lastBar": st0, "pos": None, "pending": None, "trades": []}
+swing.step(st, bars[:62], {sd: 0.4}, {sd: 1.8})
 assert st["pending"] and st["pending"]["action"] == "enter" and "選擇權" in st["pending"]["why"], st
 swing.step(st, bars, {}, {})
-assert st["pos"] and st["pos"]["entryDate"] == "2026-12-04" and st["pos"]["entry"] == 104, st
+assert st["pos"] and st["pos"]["entryDate"] == bars[62]["d"] and st["pos"]["entry"] == 104, st
+# 台指在 60 日線下 → 選擇權訊號不算
+bars = mkbars(90.0)
+st = {"lastBar": st0, "pos": None, "pending": None, "trades": []}
+swing.step(st, bars, {sd: 0.4}, {sd: 1.8})
+assert not st["pos"] and not st["pending"], st
+# 在季線下但期貨 z 到 → 照常進
+st = {"lastBar": st0, "pos": None, "pending": None, "trades": []}
+swing.step(st, bars[:62], {sd: 1.6}, {sd: 1.8})
+assert st["pending"]["why"].startswith("外資期貨 z +1.60") and "選擇權" not in st["pending"]["why"], st
 # 都沒到 → 不進
-st = {"lastBar": "2026-12-01", "pos": None, "pending": None, "trades": []}
-swing.step(st, bars, {"2026-12-03": 1.4}, {"2026-12-03": 1.4})
+bars = mkbars(110.0)
+st = {"lastBar": st0, "pos": None, "pending": None, "trades": []}
+swing.step(st, bars, {sd: 1.4}, {sd: 1.4})
 assert not st["pos"] and not st["pending"], st
 # 沒給 ozmap（舊用法）照常
-st = {"lastBar": "2026-12-01", "pos": None, "pending": None, "trades": []}
-swing.step(st, bars[:3], {"2026-12-03": 1.6})
+st = {"lastBar": st0, "pos": None, "pending": None, "trades": []}
+swing.step(st, bars[:62], {sd: 1.6})
 assert st["pending"]["why"].startswith("外資期貨 z +1.60"), st
+# 4. add_ma60：tx_15m 太短時用 tx_1d.csv 補長
+with tempfile.TemporaryDirectory() as tmp:
+    with open(os.path.join(tmp, "tx_1d.csv"), "w") as f:
+        f.write("time,open,high,low,close\n" + "".join(f"2026-0{1 + i // 28}-{1 + i % 28:02d},1,1,1,10\n" for i in range(70)))
+    bs = [{"d": "2026-04-01", "c": 70.0}]
+    swing.add_ma60(bs, tmp)
+    assert abs(bs[0]["ma60"] - (59 * 10 + 70) / 60) < 1e-9, bs
 print("test_opt_foreign OK")
