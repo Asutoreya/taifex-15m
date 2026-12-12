@@ -9,7 +9,7 @@ on:
     - cron: "15 9 * * 1-5"    # 台北 17:15
   workflow_dispatch:
   push:
-    paths: ["fetch.py", "analyze.py", "foreign.py", "tools/swing.py", "tools/signals.py", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -29,6 +29,8 @@ jobs:
           python-version: "3.12"
       - name: 外資期貨淨未平倉（方向濾網，失敗不影響K線）
         run: python foreign.py || echo "外資資料更新失敗"
+      - name: 外資選擇權淨部位 z（台指做多第二進場訊號，失敗不影響K線）
+        run: python opt_foreign.py || echo "外資選擇權資料更新失敗"
       - name: 下載期交所資料並合成K線
         run: python fetch.py
       - name: 日線波段（外資期貨方向）推播，失敗不影響K線
