@@ -12,7 +12,7 @@ def get(sym):
         out.append([d, q["open"][i], q["high"][i], q["low"][i], q["close"][i], adj[i] if adj else q["close"][i]])
     return out
 os.makedirs("data/research", exist_ok=True)
-for sym, fn in (("0050.TW", "0050_1d.csv"), ("%5ETWII", "twii_1d.csv"), ("EWT", "ewt_1d.csv"), ("TWD%3DX", "usdtwd_1d.csv")):
+for sym, fn in (("0050.TW", "0050_1d.csv"), ("%5ETWII", "twii_1d.csv"), ("EWT", "ewt_1d.csv"), ("TWD%3DX", "usdtwd_1d.csv"), ("00631L.TW", "00631l_1d.csv")) + tuple((t, "us_" + t.lower() + "_1d.csv") for t in ("NVDA", "AMD", "MU", "AVGO", "INTC", "TXN", "QCOM", "AMAT", "LRCX", "KLAC", "TSM", "ASML", "ADI", "MRVL", "NXPI", "MCHP", "ON", "SOXX", "USD")):
     rows = get(sym)
     with open(f"data/research/{fn}", "w", newline="") as f:
         w = csv.writer(f); w.writerow(["date", "open", "high", "low", "close", "adjclose"]); w.writerows(rows)

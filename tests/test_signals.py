@@ -101,4 +101,20 @@ assert sl["action"] == "cash" and not sl["want"], sl                            
 tr = [{"entryDate": "2026-01-02", "exitDate": "2026-01-05"}]
 sl = S.sleeve(es2, [(None, tr, [])], False, "2026-01-05")
 assert sl["action"] == "buy", sl                                                 # 期貨今天出場、0050 在季線上 → 買回
+# 9 外資轉空後放空 2 天
+bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0 + i, "h": 101.0 + i, "l": 99.0 + i, "c": 100.5 + i} for i in range(10)]
+zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
+ps = S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")])
+assert ps["status"] == "pending", ps                                   # 明天開盤出場＋放空
+ps = S.post_short(bb[:5], None, [zt], [])
+assert ps["status"] == "hold" and ps["entry"] == 104.0, ps              # 出場當天：持有空單
+ps = S.post_short(bb[:6], None, [zt], [])
+assert ps["status"] == "cover", ps                                      # 第 2 天收盤後：明天開盤回補
+ps = S.post_short(bb[:7], None, [zt], [])
+assert ps["status"] == "done" and ps["exit"] == 106.0, ps               # 已回補
+assert S.post_short(bb[:8], None, [zt], []) is None
+st = dict(zt, why="碰到停損")
+assert S.post_short(bb[:5], None, [st], []) is None                     # 停損出場不放空
+ps = S.post_short(bb[:5], None, [zt], [("enter", "外資", "2026-02-05")])
+assert ps["status"] == "cover", ps                                      # 明天多單又進場 → 提早回補
 print("test_signals OK")
