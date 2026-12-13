@@ -1,0 +1,26 @@
+{
+ "group": "treasury",
+ "files": {
+  "ust_curve.csv": {
+   "rows": 9243,
+   "first": "1990-01-02",
+   "last": "2026-12-11"
+  },
+  "ust_bill.csv": {
+   "rows": 6241,
+   "first": "2002-01-02",
+   "last": "2026-12-11"
+  }
+ },
+ "errors": {},
+ "nodata": {},
+ "req": {
+  "n": 62,
+  "sum": 6.7,
+  "max": 0.2,
+  "slow": []
+ },
+ "started": "2026-12-13T13:07:19.431547+00:00",
+ "elapsed_min": 0.6,
+ "finished": "2026-12-13T13:07:58.009542+00:00"
+}
