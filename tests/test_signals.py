@@ -69,16 +69,18 @@ assert d["status"] == "near" and "季線上" in d["near"][0], d
 d = S.describe("txLong", None, [], [("enter", "外資", "2026-01-06")], b, 1, {"foreign": {"z": 1.6}, "retail": {"z": 0}})
 assert d["status"] == "enter" and d["pending"]["action"] == "enter", d
 # 7 實戰追蹤燈號
-tr = [{"R": -1.0}] * 3
+tr = [{"R": -1.0}] * 2
 b0 = {"c": 1000}
 r = S.track("txLong", None, tr, b0, 1)
-assert r["level"] == "ok" and r["cumR"] == -3 and r["ddR"] == -3, r
-r = S.track("txLong", None, [{"R": 2.0}] + [{"R": -1.0}] * 7, b0, 1)
-assert r["level"] == "half" and r["ddR"] == -7 and r["nowR"] == -5, r            # −7R 超過 −6.1 警戒線
+assert r["level"] == "ok" and r["cumR"] == -2 and r["ddR"] == -2, r
+r = S.track("txLong", None, [{"R": 2.0}] + [{"R": -1.0}] * 3, b0, 1)
+assert r["level"] == "half" and r["ddR"] == -3 and r["nowR"] == -1, r            # −3R 碰到 −3.0 警戒線（含濾網後回測最大 −1.85R）
+r = S.track("txLong", None, [{"R": -2.0, "size": 0.5}] * 2, b0, 1)
+assert r["level"] == "ok" and r["cumR"] == -2, r                                  # 半倉的單 R×0.5 計入
 r = S.track("txLong", {"entry": 1000, "atr0": 50}, [{"R": -1.0}] * 4, {"c": 600}, 1)
 assert r["openR"] == -4 and r["level"] == "stop", r                               # 持倉未實現也算進回檔
 r = S.track("txLong", None, [{"R": -0.1}] * 7, b0, 1)
-assert r["level"] == "half" and "連虧 7" in r["text"], r                          # 連虧超過回測最長 6 筆
+assert r["level"] == "half" and "連虧 7" in r["text"], r                          # 連虧超過回測最長 5 筆
 r = S.track("txShort", None, [{"R": -1.0}] * 2, b0, -1)
 assert r["level"] == "ok", r                                                      # 做空樣本少，連虧門檻至少 4 筆
 r = S.track("soxLong", None, [{"R": 0.1}, {"R": -0.2}] * 13, b0, 1)
@@ -117,4 +119,11 @@ st = dict(zt, why="碰到停損")
 assert S.post_short(bb[:5], None, [st], []) is None                     # 停損出場不放空
 ps = S.post_short(bb[:5], None, [zt], [("enter", "外資", "2026-02-05")])
 assert ps["status"] == "cover", ps                                      # 明天多單又進場 → 提早回補
+# 10 半倉的單：simulate 帶 size，平倉紀錄也有
+bars = mk([1000] * 5 + [1000 + 50 * k for k in range(1, 6)])
+D = [b["d"] for b in bars]
+pos, tr, pend = S.simulate(bars, S.map_events(D, [(D[3], "enter", "x", D[3])], "after"), +1, sizes={D[3]: 0.5})
+assert pos and pos["size"] == 0.5, pos
+r = S.track("txLong", pos, [], bars[-1], 1)
+assert r["openR"] == round((bars[-1]["c"] - pos["entry"]) / (2 * pos["atr0"]) * 0.5, 2), r
 print("test_signals OK")

@@ -9,7 +9,7 @@ on:
     - cron: "15 9 * * 1-5"    # 台北 17:15
   workflow_dispatch:
   push:
-    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -33,6 +33,8 @@ jobs:
         run: python opt_foreign.py || echo "外資選擇權資料更新失敗"
       - name: 下載期交所資料並合成K線
         run: python fetch.py
+      - name: 美股日K（標普、費半）給台指做多的濾網，失敗不影響K線
+        run: python tools/usmkt.py || echo "美股資料更新失敗"
       - name: 日線波段（外資期貨方向）推播，失敗不影響K線
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

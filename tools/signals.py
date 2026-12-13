@@ -3,6 +3,8 @@
 三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
 1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指收盤在 60 日線上（opt_foreign.py）→ 隔天日盤開盤做多微台。
    選擇權進場（加季線條件）2018/8～2026/12 多 20 筆、平均 +0.88R；費半加這個進場反而大幅變差，所以只用在台指。
+   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則費半距 200 日線不到 +10% → 口數減半（size 0.5，
+   追蹤的累積 R 以 R×size 計）。40 萬全台灣帳戶回測 3,864 萬→4,005 萬、回檔 −34.5%→−17.9%、Sharpe 1.85→2.22。
 2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
 3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
 4. 空手部位（etf）：台灣帳戶沒有微台多空單、美國帳戶沒有費半時，0050 收盤（還原）在自己的 60 日均線上
@@ -26,6 +28,7 @@ from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swing  # noqa: E402  daily_bars / add_atr / send
+import usmkt  # noqa: E402  美股濾網
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import opt_foreign  # noqa: E402
 
@@ -122,35 +125,9 @@ def release(d):
 
 
 def update_sox(data_dir, offline, log):
-    p = os.path.join(data_dir, "sox_1d.csv")
-    rows = {}
-    for src in (os.path.join(data_dir, "hist", "sox_1d.csv"), p):
-        if os.path.exists(src):
-            for r in csv.DictReader(open(src, encoding="utf-8")):
-                rows[r["time"]] = [float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])]
-    if not offline:
-        try:
-            res = None
-            for host in ("query1", "query2"):
-                try:
-                    res = json.loads(get(f"https://{host}.finance.yahoo.com/v8/finance/chart/%5ESOX?interval=1d&range=1y", 30))["chart"]["result"][0]
-                    break
-                except Exception as e:  # noqa
-                    log["sox_" + host] = repr(e)[:150]
-            q = res["indicators"]["quote"][0]; off = res["meta"].get("gmtoffset", 0)
-            for i, ts in enumerate(res["timestamp"]):
-                o, h, l, c = (q[k][i] for k in ("open", "high", "low", "close"))
-                if None not in (o, h, l, c):
-                    rows[datetime.fromtimestamp(ts + off, timezone.utc).strftime("%Y-%m-%d")] = [round(o, 2), round(h, 2), round(l, 2), round(c, 2)]
-            log["sox"] = "ok"
-        except Exception as e:  # noqa
-            log["sox"] = "ERR " + repr(e)[:150]
+    rows = usmkt.update(data_dir, "^SOX", "sox_1d.csv", offline, log)
     keep = sorted(rows)[-KEEP:]
-    with open(p, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f); w.writerow(["time", "open", "high", "low", "close"])
-        for d in keep:
-            w.writerow([d] + rows[d])
-    return swing.add_atr([{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep])
+    return swing.add_atr([{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep]), rows
 
 
 def update_etf(data_dir, offline, log, sym="0050.TW"):
@@ -298,7 +275,7 @@ def add_ma(bars, n=60):
 
 
 # ---------- 規則模擬 ----------
-def simulate(bars, events, side, k0=2.0, trail=3.0, start=None):
+def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None):
     """events: {bar index: [(kind, why, signalDate)]}，kind=enter/exit，在該根開盤執行。
     side=+1 做多／−1 做空。回傳 (pos, trades, pending, lastEvents)。"""
     pos, trades = None, []
@@ -312,7 +289,7 @@ def simulate(bars, events, side, k0=2.0, trail=3.0, start=None):
             if kind == "enter" and not pos and bars[j - 1]["atr"]:
                 a = bars[j - 1]["atr"]; e = b["o"]
                 pos = {"entryDate": b["d"], "entry": e, "atr0": round(a, 2), "stop": round(e - side * k0 * a, 2), "ext": e,
-                       "why": why, "signalDate": sd}
+                       "why": why, "signalDate": sd, "size": (sizes or {}).get(sd, 1.0)}
         if pos:
             hit = b["l"] <= pos["stop"] if side > 0 else b["h"] >= pos["stop"]
             if hit:
@@ -330,7 +307,8 @@ def simulate(bars, events, side, k0=2.0, trail=3.0, start=None):
 def close(pos, d, px, why, side):
     pts = (px - pos["entry"]) * side
     return {"entryDate": pos["entryDate"], "entry": pos["entry"], "exitDate": d, "exit": round(px, 2), "pts": round(pts, 2),
-            "pct": round(pts / pos["entry"] * 100, 2), "R": round(pts / (2 * pos["atr0"]), 2), "why": why, "entryWhy": pos["why"]}
+            "pct": round(pts / pos["entry"] * 100, 2), "R": round(pts / (2 * pos["atr0"]), 2), "why": why, "entryWhy": pos["why"],
+            "size": pos.get("size", 1.0)}
 
 
 def map_events(D, items, rule):
@@ -345,7 +323,9 @@ def map_events(D, items, rule):
 def build(data_dir, offline=False):
     log = {}
     tx = add_ma(swing.add_atr(tx_daily(data_dir)))
-    sox = update_sox(data_dir, offline, log)
+    sox, sox_rows = update_sox(data_dir, offline, log)
+    spx_rows = usmkt.update(data_dir, "^GSPC", "spx_1d.csv", offline, log)
+    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d)
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
     ZT = swing.z_by_date(fj)
     oj = opt_foreign.load_json(data_dir)
@@ -363,8 +343,18 @@ def build(data_dir, offline=False):
     above = lambda d: d in txi and txi[d]["ma"] and txi[d]["c"] > txi[d]["ma"]
     it += [(d, "enter", f"外資選擇權 z {z:+.2f} ≥ +1.5 且台指在季線上", d) for d, z in ZO.items()
            if z >= 1.5 and live(d) and -1.5 < ZT.get(d, 0) < 1.5 and above(d)]
-    it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
-    txL = simulate(tx, map_events(Dtx, it, "after"), +1)
+    sizes, skipped, kept = {}, [], []
+    for x in it:                       # 美股濾網：標普急跌不進場、費半弱減半
+        f = filt(x[0])
+        if f["skip"]:
+            skipped.append({"date": x[0], "why": x[2], "filter": f["text"]})
+        else:
+            if f["half"]:
+                sizes[x[0]] = 0.5
+                x = (x[0], x[1], x[2] + "；費半弱，口數減半", x[3])
+            kept.append(x)
+    it = kept + [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
+    txL = simulate(tx, map_events(Dtx, it, "after"), +1, sizes=sizes)
     # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
     it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
     it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
@@ -407,16 +397,20 @@ def build(data_dir, offline=False):
         "etf": es and es[-1]["ma"] and {"date": es[-1]["d"], "close": round(es[-1]["c"], 2), "ma60": round(es[-1]["ma"] * es[-1]["c"] / es[-1]["a"], 2),
                                          "gap": round(es[-1]["gap"], 2), "above": es[-1]["above"]},
         "postShort": ps,
+        "usFilter": filt(t["d"]),
         "sleeves": {"tw": sleeve(es, [txL, txS] + ps_busy, tw_pend, t["d"]), "us": sleeve(es, [soxL], us_pend, s["d"])},
         "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
     }
     for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
         out["systems"][key] = describe(key, pos, trades, pend, bars, side, out)
+    out["systems"]["txLong"]["skipped"] = skipped[-5:]
+    if skipped and skipped[-1]["date"] == t["d"] and out["systems"]["txLong"]["status"] in ("flat", "near"):
+        out["systems"]["txLong"]["near"].insert(0, f"{skipped[-1]['why']}，但{skipped[-1]['filter']}")
     return out
 
 
 # 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
-HIST = {"txLong": {"dd": 4.9, "streak": 6, "avgR": 0.69, "perYear": 7.3},
+HIST = {"txLong": {"dd": 1.85, "streak": 5, "avgR": 0.8, "perYear": 8.2},   # 含美股濾網，R×口數倍數
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.59, "perYear": 7.9},
         "txShort": {"dd": 1.37, "streak": 1, "avgR": 0.76, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
@@ -430,10 +424,10 @@ def track(key, pos, trades, bar, side):
     cum = peak = dd = 0.0
     streak = maxst = 0
     for t in trades:
-        cum += t["R"]; peak = max(peak, cum); dd = min(dd, cum - peak)
+        cum += t["R"] * t.get("size", 1.0); peak = max(peak, cum); dd = min(dd, cum - peak)
         streak = streak + 1 if t["R"] < 0 else 0
         maxst = max(maxst, streak)
-    openR = round((bar["c"] - pos["entry"]) * side / (2 * pos["atr0"]), 2) if pos else 0.0
+    openR = round((bar["c"] - pos["entry"]) * side / (2 * pos["atr0"]) * pos.get("size", 1.0), 2) if pos else 0.0
     now = cum + openR
     cur = now - max(peak, now)
     n = len(trades)

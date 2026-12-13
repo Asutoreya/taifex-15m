@@ -6,8 +6,10 @@
 - 初始停損：進場價 − 2×ATR20（訊號那天的日K ATR）。
 - 移動停損：每天收盤後改成「進場以來最高價 − 3×ATR20」，只往上移。
 - 出場：日K最低價碰到停損（以停損價出場，開盤就跳空過停損用開盤價），或 z ≤ −1.5 → 下一個日盤開盤出場。
-- 口數：微台 = floor(資金 × min(2.5, 0.15 ÷ (2×ATR ÷ 價格)) ÷ (價格×10))；正2 金額 = 資金 × min(2, 同上槓桿) ÷ 2。
+- 口數：微台 = floor(資金 × min(2.5, 0.15 ÷ (2×ATR ÷ 價格)) × 濾網倍數 ÷ (價格×10))；正2 金額 = 資金 × min(2, 同上槓桿) ÷ 2。
   第二項是「停損一次最多虧資金 15%」的上限：波動大時自動減量。
+- 美股濾網（tools/usmkt.py，2026/12 加入）：訊號日看台股日期之前最後一個美股收盤。
+  標普 500 二十天跌超過 5% → 這次訊號不進場；否則費半距 200 日線不到 +10% → 口數減半。資料缺就不套用。
 
 日K用 data/tx_15m.csv 的日盤（session=day）合成，ATR20 用簡單平均的真實區間。
 模擬部位照規則自動進出（假設你照做）；實際成交價不同沒關係，停損價以規則為準。
@@ -16,6 +18,9 @@
 用法：python tools/swing.py [--data DIR]
 """
 import csv, json, math, os, sys, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import usmkt  # noqa: E402
 from datetime import datetime, timezone, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -93,8 +98,9 @@ def why_enter(z, oz):
     return "、".join(parts) + "（≥+1.5）"
 
 
-def step(state, bars, zmap, ozmap=None):
-    """把狀態推進到最後一根日K。回傳這次發生的事件。ozmap＝外資選擇權 z（≥+1.5 也進場）。"""
+def step(state, bars, zmap, ozmap=None, filt=None):
+    """把狀態推進到最後一根日K。回傳這次發生的事件。ozmap＝外資選擇權 z（≥+1.5 也進場）。
+    filt(訊號日)＝美股濾網（usmkt.risk_filter），skip 就不進場、size 乘在口數上；None＝不套用。"""
     ev = []
     ozmap = ozmap or {}
     idx = {b["d"]: i for i, b in enumerate(bars)}
@@ -110,7 +116,7 @@ def step(state, bars, zmap, ozmap=None):
         if pend and pend["action"] == "enter" and not pos:
             e = b["o"]
             pos = {"entryDate": b["d"], "entry": e, "atr0": pend["atr"], "stop": round(e - INIT_K * pend["atr"]),
-                   "high": e, "signalDate": pend["signalDate"], "z": pend.get("z")}
+                   "high": e, "signalDate": pend["signalDate"], "z": pend.get("z"), "size": pend.get("size", 1.0)}
             state["pos"] = pos
             ev.append({"type": "entered", "date": b["d"], "price": e, "stop": pos["stop"]})
             state["pending"] = None
@@ -144,9 +150,14 @@ def step(state, bars, zmap, ozmap=None):
             state["pending"] = {"action": "exit", "signalDate": b["d"], "z": z}
             ev.append({"type": "exit_signal", "date": b["d"], "z": z})
         elif not pos and go and b["atr"]:
-            state["pending"] = {"action": "enter", "signalDate": b["d"], "z": z, "oz": oz, "why": why_enter(z, oz),
-                                 "atr": b["atr"], "close": b["c"]}
-            ev.append({"type": "enter_signal", "date": b["d"], "z": z, "oz": oz})
+            f = filt(b["d"]) if filt else None
+            if f and f["skip"]:
+                ev.append({"type": "skipped", "date": b["d"], "z": z, "oz": oz, "why": why_enter(z, oz), "filter": f["text"]})
+            else:
+                state["pending"] = {"action": "enter", "signalDate": b["d"], "z": z, "oz": oz, "why": why_enter(z, oz),
+                                     "atr": b["atr"], "close": b["c"], "size": f["size"] if f else 1.0,
+                                     "filter": f["text"] if f else None}
+                ev.append({"type": "enter_signal", "date": b["d"], "z": z, "oz": oz})
         state["lastBar"] = b["d"]
     return ev
 
@@ -173,35 +184,52 @@ def close_pos(state, d, px, why):
     pts = px - pos["entry"]
     risk = INIT_K * pos["atr0"]
     tr = {"entryDate": pos["entryDate"], "entry": pos["entry"], "exitDate": d, "exit": px, "pts": round(pts),
-          "R": round(pts / risk, 2) if risk else None, "why": why}
+          "R": round(pts / risk, 2) if risk else None, "why": why, "size": pos.get("size", 1.0)}
     state.setdefault("trades", []).append(tr)
     state["trades"] = state["trades"][-50:]
     state["pos"] = None
     return {"type": "closed", **tr}
 
 
-def summary(state, bars, fj, capital, lev, risk, oj=None):
+def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
     b = bars[-1]
     z = fj.get("z")
     oz = (oj or {}).get("z") if (oj or {}).get("date") == fj.get("date") else None
     fdate = fj.get("date")
     pos, pend = state.get("pos"), state.get("pending")
     q, etf, lev_cap, loss = size(capital, b["c"], b["atr"] or 0, lev, risk) if b["atr"] else (0, 0, 0, 0)
+    fnow = filt(b["d"]) if filt else None     # 今天收盤若有訊號，會套用的美股濾網
     out = {"date": b["d"], "close": b["c"], "atr": round(b["atr"]) if b["atr"] else None,
            "atrPct": round(b["atr"] / b["c"] * 100, 2) if b["atr"] else None,
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
-           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上，隔天開盤做多；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
+           "usFilter": fnow,
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上，隔天開盤做多（標普 500 二十天跌超過 5% 不進場；費半距 200 日線不到 +10% 口數減半）；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
            "sizing": {"micro": q, "etf2": etf, "levCap": round(lev_cap, 2), "lossPctPerStop": round(loss, 1),
                       "note": f"微台＝資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值；正2＝資金×min(2,同)÷2"}}
     stale = fdate != b["d"]
+    skipped = [e for e in state.get("_events", []) if e["type"] == "skipped" and e["date"] == b["d"]]
     if pend and pend["action"] == "enter":
         est = round(b["c"] - INIT_K * pend["atr"])
-        out["status"], out["title"] = "enter", "日線波段｜明天開盤進場"
+        k = pend.get("size", 1.0)
+        qk = int(capital * lev_cap * k / (b["c"] * MULT)) if b["c"] else 0
+        etfk = round(etf * k / 1000) * 1000
+        lossk = qk * INIT_K * (b["atr"] or 0) * MULT / capital * 100 if capital else 0
+        out["sizing"].update({"size": k, "microAdj": qk, "etf2Adj": etfk})
+        out["status"], out["title"] = "enter", "日線波段｜明天開盤進場" + ("（口數減半）" if k < 1 else "")
         lines = [f"{pend.get('why') or why_enter(pend.get('z'), pend.get('oz'))} → 明天日盤 08:45 開盤做多",
-                 f"建議：微台 {q} 口，或正2 約 {etf:,} 元" + ("（波動大，已自動減量）" if lev_cap < lev - 0.01 else ""),
+                 f"建議：微台 {qk} 口，或正2 約 {etfk:,} 元" + ("（波動大，已自動減量）" if lev_cap < lev - 0.01 else "")
+                 + (f"（費半弱，從 {q} 口減半）" if k < 1 else ""),
                  f"初始停損＝開盤價 − {round(INIT_K * pend['atr'])} 點（2×ATR；以今收 {b['c']:,.0f} 估約 {est:,}）",
-                 f"停損一次約虧資金 {loss:.0f}%（微台）"]
+                 f"停損一次約虧資金 {lossk:.0f}%（微台）"]
+        if pend.get("filter"):
+            lines.append("美股濾網：" + pend["filter"])
+    elif skipped and not pos:
+        e = skipped[-1]
+        out["status"], out["title"] = "skip", "日線波段｜訊號被擋，明天不進場"
+        lines = [f"{e['why']}，本來明天要做多",
+                 f"但 {e['filter']}",
+                 "標普 500 二十天跌超過 5% 時，外資轉多常常只是搶反彈（回測這種單平均 −0.2R）"]
     elif pend and pend["action"] == "exit":
         out["status"], out["title"] = "exit", "日線波段｜明天開盤出場"
         lines = [f"外資期貨 z {pend['z']:+.2f}（≤−1.5）→ 明天日盤開盤出場",
@@ -209,13 +237,15 @@ def summary(state, bars, fj, capital, lev, risk, oj=None):
     elif pos:
         out["status"], out["title"] = "hold", "日線波段｜持有中"
         r = (b["c"] - pos["entry"]) / (INIT_K * pos["atr0"])
-        lines = [f"停損改到 {pos['stop']:,}（進場後最高 {pos['high']:,.0f} − 3×ATR）",
+        lines = [f"停損改到 {pos['stop']:,}（進場後最高 {pos['high']:,.0f} − 3×ATR）" + ("；這筆是半倉" if pos.get("size", 1.0) < 1 else ""),
                  f"進場 {pos['entryDate'][5:]} @ {pos['entry']:,.0f}，今收 {b['c']:,.0f}（{b['c'] - pos['entry']:+,.0f} 點，{r:+.1f}R）",
                  f"外資 z {z:+.2f}，≤−1.5 才出場" if z is not None else "外資資料缺"]
     else:
         out["status"], out["title"] = "flat", "日線波段｜今天沒訊號"
         lines = [(f"外資期貨 z {z:+.2f}" + (f"、選擇權 z {oz:+.2f}" if oz is not None else "") + "（期貨 z ≥+1.5，或選擇權 z ≥+1.5 且台指在季線上，才進場）") if z is not None else "外資資料缺",
                  f"空手，資金放貨幣基金；現在若有訊號：微台 {q} 口／正2 約 {etf:,} 元"]
+        if fnow:
+            lines.append("美股濾網：" + fnow["text"])
     if stale:
         lines.append(f"⚠ 外資資料日期 {fdate} 和今天日K {b['d']} 不同，訊號可能還沒更新")
     closed = [e for e in state.get("_events", []) if e["type"] == "closed"]
@@ -259,14 +289,16 @@ def run(data_dir):
     except Exception:  # noqa  沒有選擇權資料就只用期貨 z
         oj = {}
     ozmap = {h["date"]: h["z"] for h in oj.get("history", []) if h.get("z") is not None}
-    ev = step(state, bars, z_by_date(fj), ozmap)
+    spx, sox = usmkt.load(data_dir)
+    filt = (lambda d: usmkt.risk_filter(spx, sox, d)) if (spx or sox) else None
+    ev = step(state, bars, z_by_date(fj), ozmap, filt)
     state["_events"] = ev
     capital, lev, risk = env_f("SWING_CAPITAL", 400000), env_f("SWING_LEV", 2.5), env_f("SWING_RISK", 0.15)
-    out = summary(state, bars, fj, capital, lev, risk, oj)
+    out = summary(state, bars, fj, capital, lev, risk, oj, filt)
     state.pop("_events", None)
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
-        prio = 4 if out["status"] in ("enter", "exit") or any(e["type"] == "closed" for e in ev) else 3
+        prio = 4 if out["status"] in ("enter", "exit", "skip") or any(e["type"] == "closed" for e in ev) else 3
         ok, msg = send(out["title"], out["message"], prio)
         out["push"] = msg
         if ok:

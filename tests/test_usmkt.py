@@ -1,0 +1,91 @@
+"""tools/usmkt.py 測試（假資料、不連網）：標普 20 天報酬、費半距 200 日線、只用台股日期之前的美股收盤、資料缺不套用；
+以及 swing.py 套用濾網（擋掉進場、口數減半）。"""
+import csv, json, os, sys, tempfile
+from datetime import date, timedelta
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import usmkt as U  # noqa: E402
+import swing  # noqa: E402
+
+
+def series(n, start, f):
+    d0 = date(2026, 1, 1); out = {}
+    for i in range(n):
+        c = f(i); out[(d0 + timedelta(days=i)).isoformat()] = [c, c, c, c]
+    return out
+
+
+# 標普：最後一天比 20 根前跌 8%；費半：一直 100（距 200 日線 0%）
+spx = series(260, 0, lambda i: 100.0 if i < 259 else 92.0)
+sox = series(260, 0, lambda i: 100.0)
+last = max(spx)
+nxt = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
+f = U.risk_filter(spx, sox, nxt)
+assert f["skip"] and f["size"] == 0 and abs(f["spx20"] + 0.08) < 1e-9 and f["usDate"] == last, f
+# 同一天（台股日期 = 美股日期）不能用當天美股收盤 → 用前一天，還沒跌
+f = U.risk_filter(spx, sox, last)
+assert not f["skip"] and f["half"] and f["size"] == 0.5 and f["spx20"] == 0, f      # 費半距 200 日線 0% < +10% → 減半
+# 費半強（距 200 日線 > +10%）→ 正常口數
+sox2 = series(260, 0, lambda i: 100.0 if i < 255 else 120.0)
+f = U.risk_filter(spx, sox2, last)
+assert not f["skip"] and not f["half"] and f["size"] == 1.0 and f["soxGap"] > 0.1, f
+# 資料缺／太舊 → 不套用
+f = U.risk_filter({}, {}, nxt)
+assert f["size"] == 1.0 and "資料缺" in f["text"], f
+f = U.risk_filter(spx, sox, (date.fromisoformat(last) + timedelta(days=30)).isoformat())
+assert f["size"] == 1.0 and f["spx20"] is None, f
+# 讀寫檔（offline 不連網）
+tmp = tempfile.mkdtemp()
+with open(os.path.join(tmp, "spx_1d.csv"), "w", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["time", "open", "high", "low", "close"])
+    for d, v in spx.items():
+        w.writerow([d] + v)
+rows = U.update(tmp, "^GSPC", "spx_1d.csv", offline=True)
+assert rows == spx and U.load(tmp)[0] == spx
+
+# swing.py：外資 z ≥ 1.5 的那天，標普急跌 → 不進場；費半弱 → 口數減半
+HDR = ["time", "open", "high", "low", "close", "volume", "contract", "session"]
+
+
+def day(i):
+    return (date(2026, 11, 1) + timedelta(days=i)).isoformat()
+
+
+def run(tmp, n, zs):
+    with open(os.path.join(tmp, "tx_15m.csv"), "w", newline="") as fh:
+        w = csv.writer(fh); w.writerow(HDR)
+        for i in range(n):
+            c = 10000 + i * 10
+            w.writerow([f"{day(i)} 08:45", c, c + 100, c - 100, c, 1, 1, "day"])
+    hist = [{"date": d, "z": z} for d, z in zs.items()]
+    json.dump({"date": day(n - 1), "z": zs.get(day(n - 1)), "history": hist, "text": "t"}, open(os.path.join(tmp, "foreign.json"), "w"))
+    return swing.run(tmp)
+
+
+def write(tmp, name, rows):
+    with open(os.path.join(tmp, name), "w", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["time", "open", "high", "low", "close"])
+        for d, v in sorted(rows.items()):
+            w.writerow([d] + v)
+
+
+def us(n, f):   # 美股日期：台股日期的前一天
+    d0 = date.fromisoformat(day(30)) - timedelta(days=n)
+    return {(d0 + timedelta(days=i)).isoformat(): [f(i)] * 4 for i in range(n)}
+
+
+for case, spxf, soxf, want in (("skip", lambda i: 100.0 if i < 299 else 90.0, lambda i: 100.0, "skip"),
+                               ("half", lambda i: 100.0, lambda i: 100.0, 0.5),
+                               ("full", lambda i: 100.0, lambda i: 100.0 if i < 299 else 130.0, 1.0)):
+    tmp = tempfile.mkdtemp()
+    write(tmp, "spx_1d.csv", us(300, spxf)); write(tmp, "sox_1d.csv", us(300, soxf))
+    run(tmp, 30, {})                       # 第一次：建立狀態
+    o = run(tmp, 31, {day(30): 1.8})       # 第 31 天外資 z 1.8
+    if want == "skip":
+        assert o["status"] == "skip" and o["pending"] is None and "不進場" in o["message"], o
+    else:
+        assert o["status"] == "enter" and o["pending"]["size"] == want and o["sizing"]["size"] == want, o
+        if want == 0.5:
+            assert "減半" in o["message"] and o["sizing"]["microAdj"] <= o["sizing"]["micro"], o["message"]
+        o = run(tmp, 32, {day(30): 1.8})
+        assert o["pos"]["size"] == want, o["pos"]
+print("test_usmkt OK")
