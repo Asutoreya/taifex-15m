@@ -1,0 +1,34 @@
+{
+ "group": "cboe",
+ "files": {
+  "cboe_VIX.csv": {
+   "bytes": 475879
+  },
+  "cboe_VIX3M.csv": {
+   "bytes": 221110
+  },
+  "cboe_VIX9D.csv": {
+   "bytes": 203651
+  },
+  "cboe_VVIX.csv": {
+   "bytes": 109953
+  },
+  "cboe_SKEW.csv": {
+   "bytes": 204368
+  },
+  "cboe_VIX6M.csv": {
+   "bytes": 243142
+  }
+ },
+ "errors": {},
+ "nodata": {},
+ "req": {
+  "n": 6,
+  "sum": 0.7,
+  "max": 0.2,
+  "slow": []
+ },
+ "started": "2026-12-13T13:07:18.614918+00:00",
+ "elapsed_min": 0.1,
+ "finished": "2026-12-13T13:07:22.366896+00:00"
+}
