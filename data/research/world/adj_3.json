@@ -1,0 +1,162 @@
+{
+ "group": "adj_3",
+ "files": {
+  "fm_px_0056.csv": {
+   "rows": 4656,
+   "first": "2007-12-26",
+   "last": "2026-12-11"
+  },
+  "fm_divres_0056.csv": {
+   "rows": 27,
+   "first": "2009-10-23",
+   "last": "2026-10-22"
+  },
+  "fm_px_2412.csv": {
+   "rows": 6385,
+   "first": "2000-10-27",
+   "last": "2026-12-11"
+  },
+  "fm_divres_2412.csv": {
+   "rows": 24,
+   "first": "2003-07-30",
+   "last": "2026-07-09"
+  },
+  "fm_px_1216.csv": {
+   "rows": 6656,
+   "first": "2000-01-04",
+   "last": "2026-12-11"
+  },
+  "fm_divres_1216.csv": {
+   "rows": 24,
+   "first": "2003-08-14",
+   "last": "2026-07-30"
+  },
+  "fm_px_2892.csv": {
+   "rows": 5893,
+   "first": "2003-01-02",
+   "last": "2026-12-11"
+  },
+  "fm_divres_2892.csv": {
+   "rows": 22,
+   "first": "2005-08-09",
+   "last": "2026-08-11"
+  },
+  "fm_px_2880.csv": {
+   "rows": 6150,
+   "first": "2001-12-19",
+   "last": "2026-12-11"
+  },
+  "fm_divres_2880.csv": {
+   "rows": 24,
+   "first": "2004-08-12",
+   "last": "2026-08-13"
+  },
+  "fm_px_8926.csv": {
+   "rows": 5751,
+   "first": "2003-08-01",
+   "last": "2026-12-11"
+  },
+  "fm_divres_8926.csv": {
+   "rows": 25,
+   "first": "2004-08-05",
+   "last": "2026-07-02"
+  },
+  "fm_px_2330.csv": {
+   "rows": 6656,
+   "first": "2000-01-04",
+   "last": "2026-12-11"
+  },
+  "fm_divres_2330.csv": {
+   "rows": 47,
+   "first": "2003-07-07",
+   "last": "2026-12-10"
+  },
+  "fm_px_00719B.csv": {
+   "rows": 2154,
+   "first": "2018-02-01",
+   "last": "2026-12-11"
+  },
+  "fm_divres_00719B.csv": {
+   "rows": 32,
+   "first": "2019-01-22",
+   "last": "2026-10-22"
+  },
+  "fm_px_00635U.csv": {
+   "rows": 2847,
+   "first": "2015-04-15",
+   "last": "2026-12-11"
+  },
+  "fm_px_2317.csv": {
+   "rows": 6650,
+   "first": "2000-01-04",
+   "last": "2026-12-11"
+  },
+  "fm_divres_2317.csv": {
+   "rows": 24,
+   "first": "2003-08-07",
+   "last": "2026-07-02"
+  }
+ },
+ "errors": {
+  "TaiwanStockPriceAdj 0056 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 0056 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 0056 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 0056 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 0056 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2412 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2412 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2412 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2412 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2412 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 1216 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 1216 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 1216 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 1216 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 1216 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2892 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2892 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2892 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2892 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2892 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2880 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2880 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2880 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2880 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2880 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 8926 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 8926 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 8926 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 8926 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 8926 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2330 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2330 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2330 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2330 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2330 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00719B 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00719B 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00719B 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00719B 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00719B 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00635U 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00635U 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00635U 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00635U 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 00635U 2021": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2317 2000": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2317 2006": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2317 2011": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2317 2016": "<HTTPError 400: 'Bad Request'>",
+  "TaiwanStockPriceAdj 2317 2021": "<HTTPError 400: 'Bad Request'>"
+ },
+ "nodata": {},
+ "req": {
+  "n": 100,
+  "sum": 63.1,
+  "max": 2.5,
+  "slow": []
+ },
+ "started": "2026-12-13T13:12:30.296824+00:00",
+ "elapsed_min": 12.5,
+ "finished": "2026-12-13T13:25:01.884177+00:00"
+}
