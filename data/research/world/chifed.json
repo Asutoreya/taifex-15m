@@ -1,0 +1,19 @@
+{
+ "group": "chifed",
+ "files": {
+  "nfci.csv": {
+   "bytes": 147619
+  }
+ },
+ "errors": {},
+ "nodata": {},
+ "req": {
+  "n": 1,
+  "sum": 0.5,
+  "max": 0.5,
+  "slow": []
+ },
+ "started": "2026-12-13T13:07:19.192022+00:00",
+ "elapsed_min": 0.0,
+ "finished": "2026-12-13T13:07:19.688077+00:00"
+}
