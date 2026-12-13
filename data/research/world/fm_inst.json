@@ -1,0 +1,31 @@
+{
+ "group": "fm_inst",
+ "files": {
+  "fm_tx_inst_old.csv": {
+   "rows": 441,
+   "first": "2018-06-05",
+   "last": "2018-12-28"
+  },
+  "fm_mtx_inst_old.csv": {
+   "rows": 441,
+   "first": "2018-06-05",
+   "last": "2018-12-28"
+  },
+  "fm_txo_inst_old.csv": {
+   "rows": 882,
+   "first": "2018-06-05",
+   "last": "2018-12-28"
+  }
+ },
+ "errors": {},
+ "nodata": {},
+ "req": {
+  "n": 45,
+  "sum": 25.0,
+  "max": 1.1,
+  "slow": []
+ },
+ "started": "2026-12-13T13:03:19.399396+00:00",
+ "elapsed_min": 1.6,
+ "finished": "2026-12-13T13:04:52.400826+00:00"
+}
