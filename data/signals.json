@@ -1,8 +1,9 @@
 {
- "updated": "2026-12-12T15:10:01Z",
+ "updated": "2026-12-13T14:41:53Z",
  "liveStart": "2026-12-10",
  "log": {
   "sox": "ok",
+  "spx": "ok",
   "cftc": "ok 2026",
   "etf": "ok"
  },
@@ -169,17 +170,18 @@
     "streak": 0,
     "maxStreak": 0,
     "avgR": null,
-    "halfLine": -6.1,
-    "stopLine": -7.8,
+    "halfLine": -3.0,
+    "stopLine": -4.0,
     "level": "ok",
     "text": "正常，照規則做",
     "hist": {
-     "dd": 4.9,
-     "streak": 6,
-     "avgR": 0.69,
-     "perYear": 7.3
+     "dd": 1.85,
+     "streak": 5,
+     "avgR": 0.8,
+     "perYear": 8.2
     }
-   }
+   },
+   "skipped": []
   },
   "soxLong": {
    "status": "flat",
@@ -250,6 +252,16 @@
   "above": false
  },
  "postShort": null,
+ "usFilter": {
+  "date": "2026-12-11",
+  "usDate": "2026-12-10",
+  "spx20": -0.0752,
+  "soxGap": -0.1998,
+  "skip": true,
+  "half": false,
+  "size": 0.0,
+  "text": "標普 20 天 -7.5%（跌超過 5%）→ 不進場；費半距 200 日線 -20.0%"
+ },
  "sleeves": {
   "tw": {
    "date": "2026-12-11",
