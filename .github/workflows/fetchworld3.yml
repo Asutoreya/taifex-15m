@@ -1,0 +1,40 @@
+name: 一次性抓研究資料（補充：官方利率與期交所探測）
+on:
+  push:
+    branches: [claude/gifted-hawking-85xu1q]
+    paths: [".github/workflows/fetchworld3.yml", "tools/fetch_world3.py"]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [treasury, nyfed, chifed, epu, cboe, tfprobe]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: matrix.group == 'never'
+        run: pip install pandas xlrd openpyxl
+      - run: python tools/fetch_world3.py ${{ matrix.group }}
+        timeout-minutes: 35
+        env:
+          BUDGET_MIN: "30"
+      - if: always()
+        run: |
+          G=${{ matrix.group }}
+          mkdir -p world_tmp/$G data/research/world
+          tar czf data/research/world/$G.tar.gz -C world_tmp/$G .
+          cp world_tmp/$G/_manifest.json data/research/world/$G.json || echo '{}' > data/research/world/$G.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/research/world/$G.tar.gz data/research/world/$G.json
+          git commit -q -m "研究資料（補充）：$G"
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            git pull --rebase -q origin claude/gifted-hawking-85xu1q && git push -q origin HEAD:claude/gifted-hawking-85xu1q && echo pushed && break
+            sleep $((RANDOM % 20 + 5))
+          done
