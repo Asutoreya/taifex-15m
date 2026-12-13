@@ -1,0 +1,286 @@
+{
+ "group": "yahoo_us",
+ "files": {
+  "y_us_spx.csv": {
+   "rows": 14359,
+   "first": "1970-01-02",
+   "last": "2026-12-11"
+  },
+  "y_us_ixic.csv": {
+   "rows": 14081,
+   "first": "1971-02-05",
+   "last": "2026-12-11"
+  },
+  "y_us_sox.csv": {
+   "rows": 8208,
+   "first": "1994-05-04",
+   "last": "2026-12-11"
+  },
+  "y_us_vix.csv": {
+   "rows": 9308,
+   "first": "1990-01-02",
+   "last": "2026-12-11"
+  },
+  "y_us_vix3m.csv": {
+   "rows": 5135,
+   "first": "2006-07-17",
+   "last": "2026-12-11"
+  },
+  "y_us_vix9d.csv": {
+   "rows": 4010,
+   "first": "2011-01-03",
+   "last": "2026-12-11"
+  },
+  "y_us_move.csv": {
+   "rows": 5955,
+   "first": "2002-11-12",
+   "last": "2026-12-11"
+  },
+  "y_us_tnx.csv": {
+   "rows": 14257,
+   "first": "1970-01-02",
+   "last": "2026-12-11"
+  },
+  "y_us_irx.csv": {
+   "rows": 14257,
+   "first": "1970-01-02",
+   "last": "2026-12-11"
+  },
+  "y_us_fvx.csv": {
+   "rows": 14257,
+   "first": "1970-01-02",
+   "last": "2026-12-11"
+  },
+  "y_us_tyx.csv": {
+   "rows": 12483,
+   "first": "1977-02-15",
+   "last": "2026-12-11"
+  },
+  "y_fx_dxy.csv": {
+   "rows": 14205,
+   "first": "1971-01-04",
+   "last": "2026-12-11"
+  },
+  "y_cm_oil.csv": {
+   "rows": 6604,
+   "first": "2000-08-22",
+   "last": "2026-12-11"
+  },
+  "y_cm_gold.csv": {
+   "rows": 6596,
+   "first": "2000-08-29",
+   "last": "2026-12-11"
+  },
+  "y_cm_copper.csv": {
+   "rows": 6600,
+   "first": "2000-08-29",
+   "last": "2026-12-11"
+  },
+  "y_us_hyg.csv": {
+   "rows": 4951,
+   "first": "2007-04-11",
+   "last": "2026-12-11"
+  },
+  "y_us_hyg_div.csv": {
+   "rows": 235,
+   "first": "2007-05-01",
+   "last": "2026-12-01"
+  },
+  "y_us_lqd.csv": {
+   "rows": 6133,
+   "first": "2002-07-30",
+   "last": "2026-12-11"
+  },
+  "y_us_lqd_div.csv": {
+   "rows": 292,
+   "first": "2002-09-03",
+   "last": "2026-12-01"
+  },
+  "y_us_tlt.csv": {
+   "rows": 6133,
+   "first": "2002-07-30",
+   "last": "2026-12-11"
+  },
+  "y_us_tlt_div.csv": {
+   "rows": 291,
+   "first": "2002-09-03",
+   "last": "2026-12-01"
+  },
+  "y_us_ief.csv": {
+   "rows": 6133,
+   "first": "2002-07-30",
+   "last": "2026-12-11"
+  },
+  "y_us_ief_div.csv": {
+   "rows": 293,
+   "first": "2002-09-03",
+   "last": "2026-12-01"
+  },
+  "y_us_shy.csv": {
+   "rows": 6133,
+   "first": "2002-07-30",
+   "last": "2026-12-11"
+  },
+  "y_us_shy_div.csv": {
+   "rows": 292,
+   "first": "2002-09-03",
+   "last": "2026-12-01"
+  },
+  "y_us_bil.csv": {
+   "rows": 4917,
+   "first": "2007-05-30",
+   "last": "2026-12-11"
+  },
+  "y_us_bil_div.csv": {
+   "rows": 130,
+   "first": "2007-07-02",
+   "last": "2026-12-01"
+  },
+  "y_us_sgov.csv": {
+   "rows": 1643,
+   "first": "2020-06-01",
+   "last": "2026-12-11"
+  },
+  "y_us_sgov_div.csv": {
+   "rows": 77,
+   "first": "2020-07-01",
+   "last": "2026-12-01"
+  },
+  "y_us_gld.csv": {
+   "rows": 5551,
+   "first": "2004-11-18",
+   "last": "2026-12-11"
+  },
+  "y_us_eem.csv": {
+   "rows": 5955,
+   "first": "2003-04-14",
+   "last": "2026-12-11"
+  },
+  "y_us_eem_div.csv": {
+   "rows": 47,
+   "first": "2003-12-22",
+   "last": "2026-06-15"
+  },
+  "y_us_ewt.csv": {
+   "rows": 6657,
+   "first": "2000-06-23",
+   "last": "2026-12-11"
+  },
+  "y_us_ewt_div.csv": {
+   "rows": 24,
+   "first": "2000-08-24",
+   "last": "2025-12-16"
+  },
+  "y_us_spy.csv": {
+   "rows": 8526,
+   "first": "1993-01-29",
+   "last": "2026-12-11"
+  },
+  "y_us_spy_div.csv": {
+   "rows": 136,
+   "first": "1993-03-19",
+   "last": "2026-09-18"
+  },
+  "y_us_xlu.csv": {
+   "rows": 7036,
+   "first": "1998-12-22",
+   "last": "2026-12-11"
+  },
+  "y_us_xlu_div.csv": {
+   "rows": 112,
+   "first": "1999-03-19",
+   "last": "2026-09-21"
+  },
+  "y_us_xlp.csv": {
+   "rows": 7036,
+   "first": "1998-12-22",
+   "last": "2026-12-11"
+  },
+  "y_us_xlp_div.csv": {
+   "rows": 111,
+   "first": "1999-03-19",
+   "last": "2026-09-21"
+  },
+  "y_us_usmv.csv": {
+   "rows": 3808,
+   "first": "2011-10-20",
+   "last": "2026-12-11"
+  },
+  "y_us_usmv_div.csv": {
+   "rows": 62,
+   "first": "2011-12-22",
+   "last": "2026-09-15"
+  },
+  "y_us_smh.csv": {
+   "rows": 6671,
+   "first": "2000-06-05",
+   "last": "2026-12-11"
+  },
+  "y_us_smh_div.csv": {
+   "rows": 14,
+   "first": "2012-12-24",
+   "last": "2025-12-22"
+  },
+  "y_us_usd.csv": {
+   "rows": 4998,
+   "first": "2007-02-01",
+   "last": "2026-12-11"
+  },
+  "y_us_usd_div.csv": {
+   "rows": 56,
+   "first": "2007-06-26",
+   "last": "2026-09-23"
+  },
+  "y_as_n225.csv": {
+   "rows": 14000,
+   "first": "1970-01-05",
+   "last": "2026-12-11"
+  },
+  "y_as_ks11.csv": {
+   "rows": 7385,
+   "first": "1996-12-11",
+   "last": "2026-12-11"
+  },
+  "y_as_hsi.csv": {
+   "rows": 9860,
+   "first": "1986-12-31",
+   "last": "2026-12-11"
+  },
+  "y_as_sse.csv": {
+   "rows": 7134,
+   "first": "1997-07-02",
+   "last": "2026-12-11"
+  },
+  "y_fx_twd.csv": {
+   "rows": 5481,
+   "first": "2004-03-24",
+   "last": "2026-12-11"
+  },
+  "y_fx_jpy.csv": {
+   "rows": 7810,
+   "first": "1996-10-30",
+   "last": "2026-12-11"
+  },
+  "y_fx_cny.csv": {
+   "rows": 6379,
+   "first": "2001-06-24",
+   "last": "2026-12-13"
+  },
+  "y_fx_krw.csv": {
+   "rows": 5975,
+   "first": "2003-12-01",
+   "last": "2026-12-13"
+  }
+ },
+ "errors": {},
+ "nodata": {},
+ "req": {
+  "n": 39,
+  "sum": 7.7,
+  "max": 0.3,
+  "slow": []
+ },
+ "started": "2026-12-13T13:03:19.505572+00:00",
+ "elapsed_min": 0.8,
+ "finished": "2026-12-13T13:04:09.037612+00:00"
+}
