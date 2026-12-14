@@ -45,7 +45,7 @@ jobs:
           NOTIFY_LIVE: ${{ vars.NOTIFY_LIVE }}
           NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
           NOTIFY_STATE_EXTRA: ${{ runner.temp }}/notify_state.json
-          MY_POS: ${{ vars.MY_POS }}   # 自己的台指部位（tools/mypos.py）；沒設就讀 data/my_pos.json
+          MY_POS: ${{ secrets.MY_POS || vars.MY_POS }}   # 自己的台指部位（tools/mypos.py）；沒設就讀 data/my_pos.json
         run: |
           git config user.name "taifex-bot"
           git config user.email "actions@users.noreply.github.com"

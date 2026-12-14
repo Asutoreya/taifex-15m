@@ -52,7 +52,7 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
-          MY_POS: ${{ vars.MY_POS }}
+          MY_POS: ${{ secrets.MY_POS || vars.MY_POS }}
         run: python tools/mypos.py daily || echo "部位提醒失敗"
       - name: 有變動就存回 repo
         run: |

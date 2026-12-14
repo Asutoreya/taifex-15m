@@ -1,6 +1,6 @@
 """使用者自己的台指部位提醒（不在規則系統裡的單，例如晚進）。
 
-部位：環境變數 MY_POS（JSON，GitHub 的 repo variable，不公開）優先，沒有就讀 data/my_pos.json。
+部位：環境變數 MY_POS（JSON，放 GitHub 的 repo secret：repo 和 Actions 紀錄都是公開的，secret 才會被遮掉）優先，沒有就讀 data/my_pos.json。
   {"dir": 1, "mul": 10, "qty": 1, "px": 30000, "date": "2026-01-05"}
   dir 1＝多單、-1＝空單；mul 10＝微台、50＝小台、200＝大台；date＝進場那天日盤的日期。
   不持有時把檔案刪掉或寫 {}。
@@ -17,6 +17,8 @@
 推播：NTFY_TOPIC；NOTIFY_LIVE=1 或 SWING_LIVE=1 才真的發，否則只印出。
 測試：python tests/test_mypos.py
 """
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -124,8 +126,14 @@ def read_json(p, default=None):
         return default
 
 
+def _h(text):
+    """repo 是公開的：狀態檔只存雜湊（用 NTFY_TOPIC 當鑰匙，沒有鑰匙就猜不回部位）。"""
+    key = (os.environ.get("NTFY_TOPIC") or os.environ.get("MY_POS") or "local").encode()
+    return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()[:16]
+
+
 def pos_key(m):
-    return f"{m['dir']}|{m['mul']}|{m['qty']}|{m['px']:g}|{m['date']}"
+    return _h(f"{m['dir']}|{m['mul']}|{m['qty']}|{m['px']:g}|{m['date']}")
 
 
 def intraday_events(m, c, intra):
@@ -174,23 +182,28 @@ def run(mode, data_dir="data", now=None):
     if st.get("pos") != pos_key(m):
         st = {"pos": pos_key(m), "sent": {}}
     sent = st.setdefault("sent", {})
+    sent = {_h(k) if "|" in k else k: v for k, v in sent.items()}
+    st["sent"] = sent
     out = []
     if mode == "daily":
         prio, title, lines = daily_msg(m, c)
         key = f"daily|{c['date']}"
-        if key not in sent:
+        if _h(key) not in sent:
             out.append((key, prio, title, "\n".join(x for x in lines if x)))
     else:
-        out = [e for e in intraday_events(m, c, read_json(os.path.join(data_dir, "intraday.json"))) if e[0] not in sent]
+        out = [e for e in intraday_events(m, c, read_json(os.path.join(data_dir, "intraday.json"))) if _h(e[0]) not in sent]
     now = now or datetime.now(TPE).strftime("%Y-%m-%d %H:%M")
     for key, prio, title, msg in out:
         full = f"{name(m)}｜{title}"
         ok, why = send(full, msg, prio)
-        print(full, "\n" + msg, f"\n→ {'已推播' if ok else why}")
-        sent[key] = now
+        # Actions 紀錄是公開的：只在本機（沒開推播）印內容
+        print(f"部位提醒｜{title}：{'已推播' if ok else why}")
+        if not os.environ.get("NTFY_TOPIC"):
+            print(full + "\n" + msg)
+        sent[_h(key)] = now
     if len(sent) > 60:
         st["sent"] = dict(sorted(sent.items(), key=lambda kv: kv[1])[-60:])
-    st.update({"updated": now, "stop": c["stop"], "close": c["close"], "date": c["date"], "z": c["z"], "hit": c["hit"]})
+    st["updated"] = now   # 不存停損價、收盤等可以反推部位的數字
     with open(sp, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
     return out
