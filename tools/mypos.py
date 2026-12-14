@@ -1,0 +1,200 @@
+"""使用者自己的台指部位提醒（不在規則系統裡的單，例如晚進）。
+
+部位：環境變數 MY_POS（JSON，GitHub 的 repo variable，不公開）優先，沒有就讀 data/my_pos.json。
+  {"dir": 1, "mul": 10, "qty": 1, "px": 30000, "date": "2026-01-05"}
+  dir 1＝多單、-1＝空單；mul 10＝微台、50＝小台、200＝大台；date＝進場那天日盤的日期。
+  不持有時把檔案刪掉或寫 {}。
+
+停損算法和「日線波段規則」頁面的「我自己的台指部位」一樣：
+  初始＝進場價 ∓ 2×ATR20（用進場日那根日K的 ATR）；之後每天收盤＝進場後最高（最低）價 ∓ 3×ATR20，只往有利方向移。
+  日K與 ATR 取 data/signals.json 的 txBars（日盤）。
+出場：盤中碰到停損；多單外資期貨 z ≤ −1.5（空單 ≥ +1.5）隔天開盤出場。
+
+兩種模式：
+  python tools/mypos.py daily     收盤資料更新後（update.yml）：每個交易日推播一次狀態（續抱／明天出場／已碰停損）。
+  python tools/mypos.py intraday  盤中每 3 分鐘（intraday-loop.yml）：碰到停損、離停損不到 0.3 ATR、外資 z 轉向時立刻推播，每件事只推一次。
+狀態（避免重複推播）在 data/mypos_state.json。
+推播：NTFY_TOPIC；NOTIFY_LIVE=1 或 SWING_LIVE=1 才真的發，否則只印出。
+測試：python tests/test_mypos.py
+"""
+import json
+import os
+import sys
+import urllib.request
+from datetime import datetime, timezone, timedelta
+
+TPE = timezone(timedelta(hours=8))
+EXIT_Z, NEAR_Z = 1.5, 1.0
+NEAR_ATR_DAILY, NEAR_ATR_INTRA = 0.5, 0.3
+
+
+def load_pos(data_dir):
+    raw = os.environ.get("MY_POS", "").strip()
+    if not raw:
+        p = os.path.join(data_dir, "my_pos.json")
+        raw = open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+    try:
+        m = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    if not m or not m.get("px") or not m.get("date"):
+        return None
+    return {"dir": 1 if int(m.get("dir", 1)) >= 0 else -1, "mul": int(m.get("mul", 10)),
+            "qty": max(1, int(m.get("qty", 1))), "px": float(m["px"]), "date": str(m["date"])}
+
+
+def calc(m, bars, z=None):
+    """bars: [[date, high, low, close, atr], ...]（日盤，舊到新）。回傳停損、是否碰到、R 等。"""
+    B = [{"d": b[0], "h": b[1], "l": b[2], "c": b[3], "a": b[4]} for b in bars]
+    if not B:
+        return None
+    side = m["dir"]
+    prior = [b for b in B if b["d"] <= m["date"]]
+    a0 = (prior[-1] if prior else B[0])["a"]
+    stop = m["px"] - side * 2 * a0
+    ext, hit = m["px"], None
+    for b in (b for b in B if b["d"] > m["date"]):
+        if (b["l"] <= stop) if side > 0 else (b["h"] >= stop):
+            hit = b
+            break
+        if side > 0:
+            ext = max(ext, b["h"]); stop = max(stop, ext - 3 * b["a"])
+        else:
+            ext = min(ext, b["l"]); stop = min(stop, ext + 3 * b["a"])
+    last = B[-1]
+    px = last["c"]
+    zx = z is not None and (z <= -EXIT_Z if side > 0 else z >= EXIT_Z)
+    zn = z is not None and not zx and (z <= -NEAR_Z if side > 0 else z >= NEAR_Z)
+    return {"stop": round(stop), "hit": hit["d"] if hit else None, "close": px, "date": last["d"], "atr": last["a"],
+            "a0": a0, "dist": round((px - stop) * side), "pnl": round((px - m["px"]) * side * m["mul"] * m["qty"]),
+            "R": round((px - m["px"]) * side / (2 * a0), 2), "z": z, "zExit": zx, "zNear": zn}
+
+
+def name(m):
+    unit = {10: "微台", 50: "小台", 200: "大台"}.get(m["mul"], "台指")
+    return f"我的{unit}{'多' if m['dir'] > 0 else '空'}單 {m['qty']} 口（{m['px']:,.0f}）"
+
+
+def daily_msg(m, c):
+    side = m["dir"]
+    zs = f"{c['z']:+.2f}" if c["z"] is not None else "—"
+    head = f"{c['date']} 收盤 {c['close']:,.0f}，損益 {c['pnl']:+,} 元（{c['R']:+.2f}R）"
+    if c["hit"]:
+        return 5, "已碰到停損", [f"{c['hit']} 盤中已碰到停損 {c['stop']:,}，照規則這筆已經出場。",
+                                "還沒賣的話：下一個開盤（08:45）就出。", head]
+    if c["zExit"]:
+        return 5, "明天開盤出場", [f"外資期貨 z {zs}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 明天 08:45 日盤開盤出場。",
+                                  "規則的多單這時會同一個開盤放空 2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
+                                  head, f"停損 {c['stop']:,}（今晚夜盤還是要掛著）"]
+    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR {c['atr']:,.0f}）：盤中碰到就出，停損單掛在券商。",
+             f"外資期貨 z {zs}：{'≤ −1.5' if side > 0 else '≥ +1.5'} 才出場。"]
+    warn = []
+    if c["dist"] < NEAR_ATR_DAILY * c["atr"]:
+        warn.append(f"離停損不到 0.5 ATR")
+    if c["zNear"]:
+        warn.append(f"外資 z 接近出場線")
+    if warn:
+        return 4, "注意：" + "、".join(warn), lines
+    return 3, "續抱", lines
+
+
+def send(title, msg, prio=3):
+    topic = os.environ.get("NTFY_TOPIC")
+    live = os.environ.get("NOTIFY_LIVE") == "1" or os.environ.get("SWING_LIVE") == "1"
+    if not topic or not live:
+        return False, "沒開推播（NOTIFY_LIVE／SWING_LIVE≠1 或沒 NTFY_TOPIC）"
+    server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    body = {"topic": topic, "title": title, "message": msg, "priority": prio, "tags": ["moneybag"],
+            "click": os.environ.get("MYPOS_CLICK", "https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq")}
+    hdr = {"Content-Type": "application/json"}
+    if os.environ.get("NTFY_TOKEN"):
+        hdr["Authorization"] = "Bearer " + os.environ["NTFY_TOKEN"]
+    try:
+        req = urllib.request.Request(server, data=json.dumps(body, ensure_ascii=False).encode(), headers=hdr, method="POST")
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return 200 <= r.status < 300, f"HTTP {r.status}"
+    except Exception as e:  # noqa
+        return False, f"{type(e).__name__}: {e}"
+
+
+def read_json(p, default=None):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:  # noqa
+        return default
+
+
+def pos_key(m):
+    return f"{m['dir']}|{m['mul']}|{m['qty']}|{m['px']:g}|{m['date']}"
+
+
+def intraday_events(m, c, intra):
+    """盤中：用 intraday.json 這一段（日盤或夜盤）的高低點和最新價。回傳 [(事件鍵, prio, 標題, 內容)]。"""
+    ev = []
+    if not intra or c["hit"]:
+        return ev
+    sess, last = intra.get("session") or {}, intra.get("last") or {}
+    lo, hi, px = sess.get("low"), sess.get("high"), last.get("c")
+    when = last.get("time", "")
+    sname = sess.get("name", "")
+    day = when[:10]
+    side, stop, atr = m["dir"], c["stop"], c["atr"]
+    if lo is not None and hi is not None:
+        touched = lo <= stop if side > 0 else hi >= stop
+        if touched:
+            ev.append((f"hit|{stop}", 5, "碰到停損，出場",
+                       f"{sname}盤中{'最低' if side > 0 else '最高'} {lo if side > 0 else hi:,.0f} 已碰到停損 {stop:,}（{when}）。\n"
+                       "照規則這筆出場；停損單沒掛的話現在就出。"))
+            return ev
+    if px is not None and (px - stop) * side < NEAR_ATR_INTRA * atr:
+        ev.append((f"near|{day}|{sname}|{stop}", 4, "接近停損",
+                   f"{sname} {when} 價格 {px:,.0f}，離停損 {stop:,} 只剩 {abs(px - stop):,.0f} 點（不到 0.3 ATR）。\n停損單要掛好，碰到就出，不要移停損。"))
+    f = intra.get("foreign") or {}
+    z = f.get("z")
+    if z is not None and (z <= -EXIT_Z if side > 0 else z >= EXIT_Z):
+        ev.append((f"z|{f.get('date')}", 5, "外資轉向，明天開盤出場",
+                   f"外資期貨 z {z:+.2f}（{f.get('date')}）{'≤ −1.5' if side > 0 else '≥ +1.5'} → 下一個日盤 08:45 開盤出場。"))
+    return ev
+
+
+def run(mode, data_dir="data", now=None):
+    m = load_pos(data_dir)
+    if not m:
+        print("沒有持倉設定（MY_POS／data/my_pos.json），略過")
+        return []
+    sig = read_json(os.path.join(data_dir, "signals.json"), {}) or {}
+    fz = read_json(os.path.join(data_dir, "foreign.json"), {}) or {}
+    z = fz.get("z", (sig.get("foreign") or {}).get("z"))
+    c = calc(m, sig.get("txBars") or [], z)
+    if not c:
+        print("沒有日K資料，略過")
+        return []
+    sp = os.path.join(data_dir, "mypos_state.json")
+    st = read_json(sp, {}) or {}
+    if st.get("pos") != pos_key(m):
+        st = {"pos": pos_key(m), "sent": {}}
+    sent = st.setdefault("sent", {})
+    out = []
+    if mode == "daily":
+        prio, title, lines = daily_msg(m, c)
+        key = f"daily|{c['date']}"
+        if key not in sent:
+            out.append((key, prio, title, "\n".join(x for x in lines if x)))
+    else:
+        out = [e for e in intraday_events(m, c, read_json(os.path.join(data_dir, "intraday.json"))) if e[0] not in sent]
+    now = now or datetime.now(TPE).strftime("%Y-%m-%d %H:%M")
+    for key, prio, title, msg in out:
+        full = f"{name(m)}｜{title}"
+        ok, why = send(full, msg, prio)
+        print(full, "\n" + msg, f"\n→ {'已推播' if ok else why}")
+        sent[key] = now
+    if len(sent) > 60:
+        st["sent"] = dict(sorted(sent.items(), key=lambda kv: kv[1])[-60:])
+    st.update({"updated": now, "stop": c["stop"], "close": c["close"], "date": c["date"], "z": c["z"], "hit": c["hit"]})
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=1)
+    return out
+
+
+if __name__ == "__main__":
+    run(sys.argv[1] if len(sys.argv) > 1 else "daily")

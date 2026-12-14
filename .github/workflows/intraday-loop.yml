@@ -45,6 +45,7 @@ jobs:
           NOTIFY_LIVE: ${{ vars.NOTIFY_LIVE }}
           NOTIFY_CLICK: https://claude.ai/artifact/7EcXmHX4DBkRGuhuuiZw3y
           NOTIFY_STATE_EXTRA: ${{ runner.temp }}/notify_state.json
+          MY_POS: ${{ vars.MY_POS }}   # 自己的台指部位（tools/mypos.py）；沒設就讀 data/my_pos.json
         run: |
           git config user.name "taifex-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -57,8 +58,9 @@ jobs:
               python intraday.py || true
               python nq.py || true
               python tools/notify.py || echo "notify 失敗（不影響資料更新）"
+              python tools/mypos.py intraday || echo "部位提醒失敗（不影響資料更新）"
               git add data/intraday.json data/nq.json data/nq_bars
-              git add -f data/notify_state.json data/notify_log.jsonl 2>/dev/null || true
+              git add -f data/notify_state.json data/notify_log.jsonl data/mypos_state.json 2>/dev/null || true
               if ! git diff --cached --quiet; then
                 git commit -qm "intraday: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
                 git push -q origin HEAD:main || echo "推送失敗，下一輪重抓"

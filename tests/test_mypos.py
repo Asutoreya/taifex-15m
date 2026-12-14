@@ -1,0 +1,78 @@
+"""tools/mypos.py 的假資料測試：python tests/test_mypos.py"""
+import json
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+import mypos  # noqa: E402
+
+fails = 0
+
+
+def check(name, cond):
+    global fails
+    print(("OK  " if cond else "FAIL"), name)
+    fails += 0 if cond else 1
+
+
+os.environ.pop("MY_POS", None)
+os.environ.pop("NOTIFY_LIVE", None)
+os.environ.pop("SWING_LIVE", None)
+bars = [["2026-12-10", 39736, 38668, 38930, 1932.0], ["2026-12-11", 37584, 36480, 36554, 2000.0],
+        ["2026-12-14", 38000, 36600, 37900, 2000.0], ["2026-12-15", 39000, 37800, 38800, 2000.0]]
+m = {"dir": 1, "mul": 10, "qty": 1, "px": 30000.0, "date": "2026-12-11"}
+
+# 1. 停損：初始 30000−2×2000＝26000；之後最高 39000−3×2000＝33000
+c = mypos.calc(m, bars, z=0.5)
+check("移動停損＝最高−3ATR", c["stop"] == 33000 and c["hit"] is None)
+check("損益與 R", c["pnl"] == (38800 - 30000) * 10 and abs(c["R"] - round(8800 / 4000, 2)) < 1e-9)
+check("z 中性不出場", not c["zExit"] and not c["zNear"])
+# 2. 碰停損
+c2 = mypos.calc(m, bars + [["2026-12-16", 38000, 32900, 33500, 2000.0]], z=0.5)
+check("碰到停損", c2["hit"] == "2026-12-16" and c2["stop"] == 33000)
+check("碰停損的推播", mypos.daily_msg(m, c2)[1] == "已碰到停損")
+# 3. z 出場
+c3 = mypos.calc(m, bars, z=-1.6)
+check("外資 z ≤ −1.5 明天出場", c3["zExit"] and mypos.daily_msg(m, c3)[1] == "明天開盤出場")
+check("z −1.2 接近", mypos.calc(m, bars, z=-1.2)["zNear"] and "注意" in mypos.daily_msg(m, mypos.calc(m, bars, z=-1.2))[1])
+# 4. 空單方向
+ms = dict(m, dir=-1)
+cs = mypos.calc(ms, bars, z=1.6)
+check("空單初始停損往上、z ≥ +1.5 出場", cs["stop"] == 34000 and cs["hit"] == "2026-12-14" and cs["zExit"])
+
+# 5. run：每日只推一次；盤中碰停損只推一次；換部位就重來
+d = tempfile.mkdtemp()
+json.dump({"txBars": bars}, open(os.path.join(d, "signals.json"), "w"))
+json.dump({"z": 0.3}, open(os.path.join(d, "foreign.json"), "w"))
+json.dump(m, open(os.path.join(d, "my_pos.json"), "w"))
+check("daily 第一次推", len(mypos.run("daily", d)) == 1)
+check("daily 同一天不重推", mypos.run("daily", d) == [])
+intra = {"session": {"name": "日盤", "high": 38900, "low": 33100}, "last": {"time": "2026-12-16 10:00", "c": 33500},
+         "foreign": {"date": "2026-12-15", "z": 0.3}}
+json.dump(intra, open(os.path.join(d, "intraday.json"), "w"))
+ev = mypos.run("intraday", d)
+check("盤中接近停損（<0.3ATR）", len(ev) == 1 and ev[0][2] == "接近停損")
+check("同一段不重推", mypos.run("intraday", d) == [])
+intra["session"]["low"] = 32990
+json.dump(intra, open(os.path.join(d, "intraday.json"), "w"))
+ev = mypos.run("intraday", d)
+check("盤中碰到停損", len(ev) == 1 and ev[0][2] == "碰到停損，出場")
+check("碰停損不重推", mypos.run("intraday", d) == [])
+intra["session"]["low"] = 37000; intra["last"]["c"] = 38000; intra["foreign"] = {"date": "2026-12-16", "z": -1.7}
+json.dump(intra, open(os.path.join(d, "intraday.json"), "w"))
+ev = mypos.run("intraday", d)
+check("盤中外資 z 轉空", len(ev) == 1 and ev[0][2].startswith("外資轉向"))
+json.dump(dict(m, px=31000), open(os.path.join(d, "my_pos.json"), "w"))
+check("換部位重新推 daily", len(mypos.run("daily", d)) == 1)
+# 6. 沒部位／MY_POS 優先
+os.remove(os.path.join(d, "my_pos.json"))
+check("沒部位不推", mypos.run("daily", d) == [])
+os.environ["MY_POS"] = json.dumps(m)
+check("MY_POS 環境變數", mypos.load_pos(d)["px"] == 30000.0)
+os.environ["MY_POS"] = "{}"
+check("MY_POS={} 視為沒部位", mypos.load_pos(d) is None)
+os.environ.pop("MY_POS")
+
+print("全部通過" if not fails else f"{fails} 項失敗")
+sys.exit(1 if fails else 0)
