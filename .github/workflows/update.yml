@@ -7,6 +7,10 @@ on:
     - cron: "55 21 * * 0-5"   # 台北 05:55
     - cron: "50 8 * * 1-5"    # 台北 16:50
     - cron: "15 9 * * 1-5"    # 台北 17:15
+    # GitHub 排程常延遲數小時或整個沒跑（12/15 16:50、17:15 兩次都沒啟動），多排幾次備援；重跑不會重複推播
+    - cron: "5 10 * * 1-5"    # 台北 18:05
+    - cron: "35 11 * * 1-5"   # 台北 19:35
+    - cron: "5 13 * * 1-5"    # 台北 21:05
   workflow_dispatch:
   push:
     paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", ".github/workflows/update.yml"]
