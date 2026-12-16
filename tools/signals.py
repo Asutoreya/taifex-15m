@@ -5,6 +5,9 @@
    選擇權進場（加季線條件）2018/8～2026/12 多 20 筆、平均 +0.88R；費半加這個進場反而大幅變差，所以只用在台指。
    美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則費半距 200 日線不到 +10% → 口數減半（size 0.5，
    追蹤的累積 R 以 R×size 計）。40 萬全台灣帳戶回測 3,864 萬→4,005 萬、回檔 −34.5%→−17.9%、Sharpe 1.85→2.22。
+   半倉補倉（2026/12 起）：減半的單，收盤時停損已移到成本以上且收盤賺到 +1R → 下一個開盤補到全倉（pos["top"]，只補一次）。
+   回測 10 次、補的部分平均 +0.75R；40 萬 3,931 萬→5,085 萬、Sharpe 2.22→2.25、回檔不變（算到 2026/12/15）。
+   開盤跳空監測（gap_watch）：訊號日收盤→進場開盤的跳空（ATR），近 8 筆平均明顯高於回測且進場後變差 → 可能被搶跑。
 2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
 3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
 4. 空手部位（etf）：台灣帳戶沒有微台多空單、美國帳戶沒有費半時，0050 收盤（還原）在自己的 60 日均線上
@@ -274,10 +277,24 @@ def add_ma(bars, n=60):
     return bars
 
 
+def load_fair(data_dir):
+    """tools/fair.py 的每日公道價（給頁面）；只帶最近 20 天走勢。"""
+    try:
+        f = json.load(open(os.path.join(data_dir, "fair.json"), encoding="utf-8"))
+    except Exception:  # noqa
+        return None
+    f.pop("log", None)
+    for k in ("hist", "y10Hist"):
+        if k in f:
+            f[k] = f[k][-20:]
+    return f
+
+
 # ---------- 規則模擬 ----------
-def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None):
+def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None, topup=False):
     """events: {bar index: [(kind, why, signalDate)]}，kind=enter/exit，在該根開盤執行。
-    side=+1 做多／−1 做空。回傳 (pos, trades, pending, lastEvents)。"""
+    side=+1 做多／−1 做空。topup＝半倉單補倉規則（只用在台指做多）：收盤時停損已移到成本以上、
+    且收盤賺到 +1R（R＝2×ATR）、明天不出場 → 下一個開盤補到全倉（pos["top"]）。回傳 (pos, trades, pending)。"""
     pos, trades = None, []
     s = bisect.bisect_left([b["d"] for b in bars], start or LIVE_START)
     for j in range(max(s, 1), len(bars)):
@@ -289,7 +306,10 @@ def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None):
             if kind == "enter" and not pos and bars[j - 1]["atr"]:
                 a = bars[j - 1]["atr"]; e = b["o"]
                 pos = {"entryDate": b["d"], "entry": e, "atr0": round(a, 2), "stop": round(e - side * k0 * a, 2), "ext": e,
-                       "why": why, "signalDate": sd, "size": (sizes or {}).get(sd, 1.0)}
+                       "why": why, "signalDate": sd, "size": (sizes or {}).get(sd, 1.0),
+                       "gapA": round((e - bars[j - 1]["c"]) * side / a, 3)}   # 訊號日收盤 → 進場開盤的跳空（ATR）
+        if pos and pos.pop("topNext", None):
+            pos["top"] = {"date": b["d"], "px": b["o"], "size": round(1.0 - pos["size"], 2)}
         if pos:
             hit = b["l"] <= pos["stop"] if side > 0 else b["h"] >= pos["stop"]
             if hit:
@@ -300,15 +320,34 @@ def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None):
                     pos["ext"] = max(pos["ext"], b["h"]); pos["stop"] = max(pos["stop"], round(pos["ext"] - trail * b["atr"], 2))
                 else:
                     pos["ext"] = min(pos["ext"], b["l"]); pos["stop"] = min(pos["stop"], round(pos["ext"] + trail * b["atr"], 2))
-    pend = events.get(len(bars), [])   # 下一根（還沒發生）要執行的
+        if pos and topup and pos["size"] < 1 and "top" not in pos and (pos["stop"] - pos["entry"]) * side >= 0 \
+                and (b["c"] - pos["entry"]) * side >= 2 * pos["atr0"] and not any(k == "exit" for k, _, _ in events.get(j + 1, [])):
+            pos["topNext"] = b["d"]
+    pend = list(events.get(len(bars), []))   # 下一根（還沒發生）要執行的
+    if pos and pos.get("topNext"):
+        pend.append(("topup", f"半倉單停損已移到成本以上（{pos['stop']:,.0f} ≥ {pos['entry']:,.0f}）且收盤賺到 +{(bars[-1]['c'] - pos['entry']) * side / (2 * pos['atr0']):.1f}R → 補到全倉", pos["topNext"]))
     return pos, trades, pend
 
 
 def close(pos, d, px, why, side):
     pts = (px - pos["entry"]) * side
+    R = pts / (2 * pos["atr0"])
+    size = pos.get("size", 1.0)
+    top = pos.get("top")
+    addR = (px - top["px"]) * side / (2 * pos["atr0"]) if top else 0.0
     return {"entryDate": pos["entryDate"], "entry": pos["entry"], "exitDate": d, "exit": round(px, 2), "pts": round(pts, 2),
-            "pct": round(pts / pos["entry"] * 100, 2), "R": round(pts / (2 * pos["atr0"]), 2), "why": why, "entryWhy": pos["why"],
-            "size": pos.get("size", 1.0)}
+            "pct": round(pts / pos["entry"] * 100, 2), "R": round(R, 2), "why": why, "entryWhy": pos["why"],
+            "size": size, "top": top, "wR": round(R * size + addR * (top["size"] if top else 0), 2), "gapA": pos.get("gapA")}
+
+
+def wR_open(pos, price, side):
+    """持倉中的未實現 R（口數加權，含補倉那部分）。"""
+    if not pos:
+        return 0.0
+    r = (price - pos["entry"]) * side / (2 * pos["atr0"]) * pos.get("size", 1.0)
+    if pos.get("top"):
+        r += (price - pos["top"]["px"]) * side / (2 * pos["atr0"]) * pos["top"]["size"]
+    return round(r, 2)
 
 
 def map_events(D, items, rule):
@@ -354,7 +393,7 @@ def build(data_dir, offline=False):
                 x = (x[0], x[1], x[2] + "；費半弱，口數減半", x[3])
             kept.append(x)
     it = kept + [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
-    txL = simulate(tx, map_events(Dtx, it, "after"), +1, sizes=sizes)
+    txL = simulate(tx, map_events(Dtx, it, "after"), +1, sizes=sizes, topup=True)
     # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
     it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
     it += [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
@@ -400,6 +439,7 @@ def build(data_dir, offline=False):
         "usFilter": filt(t["d"]),
         "sleeves": {"tw": sleeve(es, [txL, txS] + ps_busy, tw_pend, t["d"]), "us": sleeve(es, [soxL], us_pend, s["d"])},
         "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
+        "fair": load_fair(data_dir),
     }
     for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
         out["systems"][key] = describe(key, pos, trades, pend, bars, side, out)
@@ -410,10 +450,15 @@ def build(data_dir, offline=False):
 
 
 # 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
-HIST = {"txLong": {"dd": 1.85, "streak": 5, "avgR": 0.8, "perYear": 8.2},   # 含美股濾網，R×口數倍數
+HIST = {"txLong": {"dd": 1.85, "streak": 5, "avgR": 0.87, "perYear": 8.1},   # 含美股濾網與半倉補倉，R×口數倍數
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.59, "perYear": 7.9},
         "txShort": {"dd": 1.37, "streak": 1, "avgR": 0.76, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
+# 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 67 筆
+# 平均 +0.13、標準差 0.64（前半 +0.18、後半 +0.07）。跳空大的單後來反而比較好（最大 1/3 平均 +1.6R、最小 1/3 +0.3R），
+# 所以單筆跳空大不是問題；要看的是「近幾筆平均跳空明顯變大、同時進場後報酬變差」＝訊號被別人先做了。
+GAP_HIST = {"txLong": {"mean": 0.13, "sd": 0.64, "n": 67}}
+GAP_MIN_N, GAP_LAST = 4, 8
 
 
 def track(key, pos, trades, bar, side):
@@ -424,10 +469,10 @@ def track(key, pos, trades, bar, side):
     cum = peak = dd = 0.0
     streak = maxst = 0
     for t in trades:
-        cum += t["R"] * t.get("size", 1.0); peak = max(peak, cum); dd = min(dd, cum - peak)
+        cum += t.get("wR", t["R"] * t.get("size", 1.0)); peak = max(peak, cum); dd = min(dd, cum - peak)
         streak = streak + 1 if t["R"] < 0 else 0
         maxst = max(maxst, streak)
-    openR = round((bar["c"] - pos["entry"]) * side / (2 * pos["atr0"]) * pos.get("size", 1.0), 2) if pos else 0.0
+    openR = wR_open(pos, bar["c"], side)
     now = cum + openR
     cur = now - max(peak, now)
     n = len(trades)
@@ -448,11 +493,37 @@ def track(key, pos, trades, bar, side):
             "hist": h}
 
 
+def gap_watch(key, pos, trades):
+    """開盤跳空監測（搶跑）：最近 GAP_LAST 筆實戰進場的平均跳空，和回測平均比。"""
+    h = GAP_HIST.get(key)
+    if not h:
+        return None
+    rows = [{"date": t["entryDate"], "gapA": t["gapA"], "wR": t.get("wR")} for t in trades if t.get("gapA") is not None]
+    if pos and pos.get("gapA") is not None:
+        rows.append({"date": pos["entryDate"], "gapA": pos["gapA"], "wR": None})
+    last = rows[-GAP_LAST:]
+    n = len(last)
+    avg = sum(r["gapA"] for r in last) / n if n else None
+    line = round(h["mean"] + 2 * h["sd"] / n ** 0.5, 2) if n else None
+    done = [r["wR"] for r in last if r["wR"] is not None]
+    if n < GAP_MIN_N:
+        level, text = "wait", f"實戰 {n} 筆，滿 {GAP_MIN_N} 筆才判斷（回測平均跳空 {h['mean']:+.2f} ATR）"
+    elif avg > line and done and sum(done) / len(done) < HIST[key]["avgR"] / 2:
+        level, text = "warn", f"近 {n} 筆平均跳空 {avg:+.2f} ATR，高於警戒 {line:+.2f}，且進場後平均只有 {sum(done) / len(done):+.2f}R：訊號可能被搶跑，先減半觀察"
+    elif avg > line:
+        level, text = "watch", f"近 {n} 筆平均跳空 {avg:+.2f} ATR，高於警戒 {line:+.2f}；進場後報酬還正常，繼續觀察"
+    else:
+        level, text = "ok", f"近 {n} 筆平均跳空 {avg:+.2f} ATR（回測 {h['mean']:+.2f}，警戒 {line:+.2f}）：沒有被搶跑的跡象"
+    return {"n": n, "avg": round(avg, 3) if avg is not None else None, "line": line, "hist": h, "level": level, "text": text,
+            "rows": last}
+
+
 def describe(key, pos, trades, pend, bars, side, o):
     b = bars[-1]
     zt, zu = o["foreign"]["z"], o["retail"]["z"]
     enter = next((p for p in pend if p[0] == "enter"), None) if not pos else None
     exit_ = next((p for p in pend if p[0] == "exit"), None) if pos else None
+    top = next((p for p in pend if p[0] == "topup"), None) if pos and not exit_ else None
     near = []
     if pos:
         dist = (b["c"] - pos["stop"]) * side
@@ -480,11 +551,12 @@ def describe(key, pos, trades, pend, bars, side, o):
                 near.append(f"美國散戶 z {zu:+.2f}、台指在季線下，接近做空條件（z ≥ +1.5）")
             elif zu >= 1.5 and not below and b["ma"]:
                 near.append(f"美國散戶 z {zu:+.2f} 已達標，但台指在季線上 {b['c'] - b['ma']:,.0f} 點；跌破季線才算")
-    status = "exit" if exit_ else "hold" if pos else "enter" if enter else "near" if near else "flat"
-    return {"status": status, "pos": pos, "pending": (enter or exit_) and {"action": (enter or exit_)[0], "why": (enter or exit_)[1],
-            "signalDate": (enter or exit_)[2]}, "near": near, "trades": trades[-10:],
+    status = "exit" if exit_ else "topup" if top else "hold" if pos else "enter" if enter else "near" if near else "flat"
+    pe = enter or exit_ or top
+    return {"status": status, "pos": pos, "pending": pe and {"action": pe[0], "why": pe[1], "signalDate": pe[2]},
+            "near": near, "trades": trades[-10:],
             "lastClosed": trades[-1] if trades and trades[-1]["exitDate"] == b["d"] else None,
-            "track": track(key, pos, trades, b, side)}
+            "track": track(key, pos, trades, b, side), "gap": gap_watch(key, pos, trades)}
 
 
 NAMES = {"txLong": "台指做多", "soxLong": "費半兩倍做多", "txShort": "台指做空"}
@@ -510,6 +582,14 @@ def notify(out, data_dir):
                 out.setdefault("push", {})[key] = r
                 if ok:
                     st[key] = k
+    g = out["systems"]["txLong"].get("gap")
+    if g and g["level"] in ("watch", "warn"):
+        k = f"gap|{g['level']}|{g['rows'][-1]['date']}"
+        if st.get("gap") != k:
+            ok, r = swing.send("台指做多｜開盤跳空監測" + ("：可能被搶跑" if g["level"] == "warn" else "：跳空偏大"), g["text"], 4 if g["level"] == "warn" else 3)
+            out.setdefault("push", {})["gap"] = r
+            if ok:
+                st["gap"] = k
     ps = out.get("postShort")
     if ps and ps["status"] in ("pending", "cover"):
         msg = ("台指｜明天 08:45 開盤放空 2 天", "外資轉空：多單出場的同一個開盤放空（微台；資金不夠用 00632R），第 2 天後開盤回補") \

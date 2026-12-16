@@ -8,6 +8,8 @@
 - 出場：日K最低價碰到停損（以停損價出場，開盤就跳空過停損用開盤價），或 z ≤ −1.5 → 下一個日盤開盤出場。
 - 口數：微台 = floor(資金 × min(2.5, 0.15 ÷ (2×ATR ÷ 價格)) × 濾網倍數 ÷ (價格×10))；正2 金額 = 資金 × min(2, 同上槓桿) ÷ 2。
   第二項是「停損一次最多虧資金 15%」的上限：波動大時自動減量。
+- 半倉補倉（2026/12 加入）：半倉的單，收盤時停損已移到成本以上、且收盤賺到 +1R（R＝2×ATR）、明天不出場
+  → 下一個日盤開盤補到全倉（補的那一半停損跟原本一樣）。只補一次；全倉單不加碼。
 - 美股濾網（tools/usmkt.py，2026/12 加入）：訊號日看台股日期之前最後一個美股收盤。
   標普 500 二十天跌超過 5% → 這次訊號不進場；否則費半距 200 日線不到 +10% → 口數減半。資料缺就不套用。
 
@@ -124,6 +126,10 @@ def step(state, bars, zmap, ozmap=None, filt=None):
             ev.append(close_pos(state, b["d"], b["o"], "外資 z ≤ −1.5"))
             pos = None
             state["pending"] = None
+        elif pend and pend["action"] == "topup" and pos and "top" not in pos:
+            pos["top"] = {"date": b["d"], "px": b["o"], "size": round(1.0 - pos.get("size", 1.0), 2)}
+            ev.append({"type": "topped", "date": b["d"], "price": b["o"]})
+            state["pending"] = None
         elif pend:
             state["pending"] = None
         # 2. 盤中：碰停損
@@ -149,6 +155,10 @@ def step(state, bars, zmap, ozmap=None, filt=None):
         if pos and z is not None and z <= EXIT_Z:
             state["pending"] = {"action": "exit", "signalDate": b["d"], "z": z}
             ev.append({"type": "exit_signal", "date": b["d"], "z": z})
+        elif pos and pos.get("size", 1.0) < 1 and "top" not in pos and pos["stop"] >= pos["entry"] \
+                and b["c"] - pos["entry"] >= INIT_K * pos["atr0"]:
+            state["pending"] = {"action": "topup", "signalDate": b["d"], "R": round((b["c"] - pos["entry"]) / (INIT_K * pos["atr0"]), 2)}
+            ev.append({"type": "topup_signal", "date": b["d"]})
         elif not pos and go and b["atr"]:
             f = filt(b["d"]) if filt else None
             if f and f["skip"]:
@@ -183,8 +193,12 @@ def close_pos(state, d, px, why):
     pos = state["pos"]
     pts = px - pos["entry"]
     risk = INIT_K * pos["atr0"]
+    top = pos.get("top")
+    R = pts / risk if risk else 0.0
+    addR = (px - top["px"]) / risk if top and risk else 0.0
     tr = {"entryDate": pos["entryDate"], "entry": pos["entry"], "exitDate": d, "exit": px, "pts": round(pts),
-          "R": round(pts / risk, 2) if risk else None, "why": why, "size": pos.get("size", 1.0)}
+          "R": round(R, 2) if risk else None, "why": why, "size": pos.get("size", 1.0), "top": top,
+          "wR": round(R * pos.get("size", 1.0) + addR * (top["size"] if top else 0), 2)}
     state.setdefault("trades", []).append(tr)
     state["trades"] = state["trades"][-50:]
     state["pos"] = None
@@ -204,7 +218,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
            "usFilter": fnow,
-           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上，隔天開盤做多（標普 500 二十天跌超過 5% 不進場；費半距 200 日線不到 +10% 口數減半）；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上，隔天開盤做多（標普 500 二十天跌超過 5% 不進場；費半距 200 日線不到 +10% 口數減半，半倉單停損過成本且賺 +1R 隔天補滿）；初始停損 −2×ATR20；移動停損＝進場後最高 −3×ATR20；z ≤ −1.5 隔天開盤出場",
            "sizing": {"micro": q, "etf2": etf, "levCap": round(lev_cap, 2), "lossPctPerStop": round(loss, 1),
                       "note": f"微台＝資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值；正2＝資金×min(2,同)÷2"}}
     stale = fdate != b["d"]
@@ -230,6 +244,16 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
         lines = [f"{e['why']}，本來明天要做多",
                  f"但 {e['filter']}",
                  "標普 500 二十天跌超過 5% 時，外資轉多常常只是搶反彈（回測這種單平均 −0.2R）"]
+    elif pend and pend["action"] == "topup" and pos:
+        lev0 = min(lev, risk / (INIT_K * pos["atr0"] / pos["entry"])) if pos["atr0"] else lev
+        full = int(capital * lev0 / (pos["entry"] * MULT))
+        half = int(capital * lev0 * pos.get("size", 1.0) / (pos["entry"] * MULT))
+        out["status"], out["title"] = "topup", "日線波段｜明天開盤補倉（半倉→全倉）"
+        out["sizing"].update({"topFrom": half, "topTo": full, "topAdd": full - half})
+        lines = [f"半倉單停損已移到 {pos['stop']:,}（≥ 進場價 {pos['entry']:,.0f}），今收 {b['c']:,.0f} 賺 {pend.get('R', 0):+.1f}R → 明天日盤 08:45 開盤補到全倉",
+                 f"建議：微台從 {half} 口補到 {full} 口（加 {full - half} 口）" + ("；資金不夠補 1 口就不用補" if full - half <= 0 else ""),
+                 f"補進來的口數停損一樣是 {pos['stop']:,}（之後照移動停損）；只補這一次",
+                 "回測 10 次，補的那部分平均 +0.75R、8 次賺錢"]
     elif pend and pend["action"] == "exit":
         out["status"], out["title"] = "exit", "日線波段｜明天開盤出場"
         lines = [f"外資期貨 z {pend['z']:+.2f}（≤−1.5）→ 明天日盤開盤出場",
@@ -237,7 +261,8 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
     elif pos:
         out["status"], out["title"] = "hold", "日線波段｜持有中"
         r = (b["c"] - pos["entry"]) / (INIT_K * pos["atr0"])
-        lines = [f"停損改到 {pos['stop']:,}（進場後最高 {pos['high']:,.0f} − 3×ATR）" + ("；這筆是半倉" if pos.get("size", 1.0) < 1 else ""),
+        lines = [f"停損改到 {pos['stop']:,}（進場後最高 {pos['high']:,.0f} − 3×ATR）"
+                 + (f"；{pos['top']['date'][5:]} 已補到全倉" if pos.get("top") else "；這筆是半倉（停損過成本且賺 +1R 時補滿）" if pos.get("size", 1.0) < 1 else ""),
                  f"進場 {pos['entryDate'][5:]} @ {pos['entry']:,.0f}，今收 {b['c']:,.0f}（{b['c'] - pos['entry']:+,.0f} 點，{r:+.1f}R）",
                  f"外資 z {z:+.2f}，≤−1.5 才出場" if z is not None else "外資資料缺"]
     else:
@@ -298,7 +323,7 @@ def run(data_dir):
     state.pop("_events", None)
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
-        prio = 4 if out["status"] in ("enter", "exit", "skip") or any(e["type"] == "closed" for e in ev) else 3
+        prio = 4 if out["status"] in ("enter", "exit", "skip", "topup") or any(e["type"] == "closed" for e in ev) else 3
         ok, msg = send(out["title"], out["message"], prio)
         out["push"] = msg
         if ok:

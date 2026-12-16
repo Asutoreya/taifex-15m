@@ -13,7 +13,7 @@ on:
     - cron: "5 13 * * 1-5"    # 台北 21:05
   workflow_dispatch:
   push:
-    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -46,6 +46,8 @@ jobs:
           SWING_CAPITAL: ${{ vars.SWING_CAPITAL || '400000' }}
           NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
         run: python tools/swing.py || echo "日線波段失敗"
+      - name: 台股每日公道價（加權指數、美國 10 年債、EPS 預估），失敗不影響K線
+        run: python tools/fair.py || echo "公道價失敗"
       - name: 日線三套規則狀態（台指多／費半多／台指空）給 artifact 與推播，失敗不影響K線
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

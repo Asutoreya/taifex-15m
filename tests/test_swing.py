@@ -88,4 +88,24 @@ assert q == 2 and lev == 2.5 and etf == 400000, (q, etf, lev)
 # 外資日期和日K不同 → stale，不推播
 o = run(tmp, base + [d31, d32, d33, d34, d35, d36, d37, (day(38), (10250, 10300, 10200, 10260))], zs, day(37))
 assert o["stale"] and "⚠" in o["message"]
+# 半倉補倉：停損過成本且收盤 ≥ +1R → 隔天開盤補滿，平倉 wR 含補的部分
+import swing as SW  # noqa: E402
+bb = []
+for i in range(40):
+    c = 1000 if i < 25 else 1000 + 60 * (i - 24)
+    o = bb[-1]["c"] if bb else c
+    bb.append({"d": f"2026-03-{i + 1:02d}" if i < 31 else f"2026-04-{i - 30:02d}", "o": o, "h": max(o, c) + 50, "l": min(o, c) - 50, "c": c})
+SW.add_atr(bb)
+st = {"lastBar": bb[23]["d"], "pos": None, "pending": None, "trades": []}
+ev = SW.step(st, bb[:30], {bb[24]["d"]: 2.0}, filt=lambda d: {"skip": False, "half": True, "size": 0.5, "text": "費半弱"})
+p0 = st["pos"]
+assert p0 and p0["size"] == 0.5 and p0["entryDate"] == bb[25]["d"], p0
+assert st["pending"]["action"] == "topup" and p0["stop"] >= p0["entry"] and bb[29]["c"] - p0["entry"] >= 2 * p0["atr0"], st
+o = SW.summary(dict(st, _events=ev), bb[:30], {"date": bb[29]["d"], "z": 0.5}, 400000, 2.5, 0.15)
+assert o["status"] == "topup" and "補倉" in o["title"], o["title"]
+SW.step(st, bb[:36], {bb[35]["d"]: -2.0})
+assert st["pos"]["top"]["date"] == bb[30]["d"] and st["pending"]["action"] == "exit", st
+SW.step(st, bb, {})
+t = st["trades"][-1]
+assert t["top"] and abs(t["wR"] - (t["R"] * 0.5 + (t["exit"] - bb[30]["o"]) / (2 * p0["atr0"]) * 0.5)) < 0.011, t
 print("test_swing OK")

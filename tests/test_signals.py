@@ -126,4 +126,36 @@ pos, tr, pend = S.simulate(bars, S.map_events(D, [(D[3], "enter", "x", D[3])], "
 assert pos and pos["size"] == 0.5, pos
 r = S.track("txLong", pos, [], bars[-1], 1)
 assert r["openR"] == round((bars[-1]["c"] - pos["entry"]) / (2 * pos["atr0"]) * 0.5, 2), r
+# 11 半倉補倉：停損移到成本以上且收盤 ≥ +1R → 隔天開盤補到全倉；全倉單不補
+bars = mk([1000] * 5 + [1000 + 50 * k for k in range(1, 16)])
+D = [b["d"] for b in bars]
+evs = S.map_events(D, [(D[3], "enter", "x", D[3])], "after")
+pos, tr, pend = S.simulate(bars[:13], evs, +1, sizes={D[3]: 0.5}, topup=True)
+assert pos["stop"] >= pos["entry"] and "top" not in pos and pend and pend[-1][0] == "topup", (pos, pend)
+o = {"foreign": {"z": 0.3}, "retail": {"z": 0.0}, "optForeign": {}}
+dsc = S.describe("txLong", pos, tr, pend, bars[:13], 1, o)
+assert dsc["status"] == "topup" and dsc["pending"]["action"] == "topup", dsc
+pos, tr, pend = S.simulate(bars, evs, +1, sizes={D[3]: 0.5}, topup=True)
+assert pos["top"] == {"date": D[13], "px": bars[13]["o"], "size": 0.5}, pos
+r = S.track("txLong", pos, [], bars[-1], 1)
+assert r["openR"] == round(((bars[-1]["c"] - 1000) * 0.5 + (bars[-1]["c"] - bars[13]["o"]) * 0.5) / (2 * pos["atr0"]), 2), r
+ev2 = S.map_events(D, [(D[3], "enter", "x", D[3]), (D[16], "exit", "z", D[16])], "after")
+pos, tr, pend = S.simulate(bars, ev2, +1, sizes={D[3]: 0.5}, topup=True)
+t = tr[0]
+a0 = 100.0                                                                # 前 5 根平盤：ATR＝高低差 100
+assert t["top"]["date"] == D[13] and t["wR"] == round((t["exit"] - 1000) / (2 * a0) * 0.5 + (t["exit"] - bars[13]["o"]) / (2 * a0) * 0.5, 2), t
+pos, tr, pend = S.simulate(bars, evs, +1, topup=True)                    # 全倉不補
+assert "top" not in pos and not pend, pos
+pos, tr, pend = S.simulate(bars, evs, +1, sizes={D[3]: 0.5})             # 沒開 topup 不補
+assert "top" not in pos, pos
+ev3 = S.map_events(D, [(D[3], "enter", "x", D[3]), (D[12], "exit", "z", D[12])], "after")
+pos, tr, pend = S.simulate(bars, ev3, +1, sizes={D[3]: 0.5}, topup=True)  # 隔天要出場就不補
+assert tr and tr[0]["top"] is None, tr
+# 12 開盤跳空監測
+assert S.gap_watch("txLong", None, [])["level"] == "wait"
+mkt = lambda g, w: {"entryDate": "2026-01-01", "gapA": g, "wR": w}
+assert S.gap_watch("txLong", None, [mkt(0.1, 1.0)] * 5)["level"] == "ok"
+assert S.gap_watch("txLong", None, [mkt(1.0, 1.0)] * 5)["level"] == "watch"
+assert S.gap_watch("txLong", None, [mkt(1.0, -0.2)] * 5)["level"] == "warn"
+assert S.gap_watch("soxLong", None, []) is None
 print("test_signals OK")
