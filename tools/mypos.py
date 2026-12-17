@@ -46,30 +46,70 @@ def load_pos(data_dir):
 
 
 def calc(m, bars, z=None):
-    """bars: [[date, high, low, close, atr], ...]（日盤，舊到新）。回傳停損、是否碰到、R 等。"""
+    """bars: [[date, high, low, close, atr], ...]（日盤，舊到新）。回傳停損、是否碰到、R、逐日紀錄（rows）等。"""
     B = [{"d": b[0], "h": b[1], "l": b[2], "c": b[3], "a": b[4]} for b in bars]
     if not B:
         return None
     side = m["dir"]
     prior = [b for b in B if b["d"] <= m["date"]]
     a0 = (prior[-1] if prior else B[0])["a"]
-    stop = m["px"] - side * 2 * a0
+    stop0 = stop = m["px"] - side * 2 * a0
     ext, hit = m["px"], None
-    for b in (b for b in B if b["d"] > m["date"]):
-        if (b["l"] <= stop) if side > 0 else (b["h"] >= stop):
+    unit = m["mul"] * m["qty"]
+    rows = []
+    for b in (b for b in B if b["d"] >= m["date"]):
+        first = b["d"] == m["date"]
+        prev = stop
+        if not first and ((b["l"] <= stop) if side > 0 else (b["h"] >= stop)):
             hit = b
+            rows.append({"d": b["d"], "h": b["h"], "l": b["l"], "c": b["c"], "atr": b["a"], "ext": ext, "trail": None,
+                         "stop": round(stop), "moved": 0, "hit": True, "pnl": round((stop - m["px"]) * side * unit)})
             break
-        if side > 0:
-            ext = max(ext, b["h"]); stop = max(stop, ext - 3 * b["a"])
-        else:
-            ext = min(ext, b["l"]); stop = min(stop, ext + 3 * b["a"])
+        trail = None
+        if not first:
+            if side > 0:
+                ext = max(ext, b["h"]); trail = ext - 3 * b["a"]; stop = max(stop, trail)
+            else:
+                ext = min(ext, b["l"]); trail = ext + 3 * b["a"]; stop = min(stop, trail)
+        rows.append({"d": b["d"], "h": b["h"], "l": b["l"], "c": b["c"], "atr": b["a"], "ext": ext,
+                     "trail": round(trail) if trail is not None else None, "stop": round(stop), "moved": round(stop - prev),
+                     "hit": False, "pnl": round((b["c"] - m["px"]) * side * unit)})
     last = B[-1]
     px = last["c"]
     zx = z is not None and (z <= -EXIT_Z if side > 0 else z >= EXIT_Z)
     zn = z is not None and not zx and (z <= -NEAR_Z if side > 0 else z >= NEAR_Z)
-    return {"stop": round(stop), "hit": hit["d"] if hit else None, "close": px, "date": last["d"], "atr": last["a"],
-            "a0": a0, "dist": round((px - stop) * side), "pnl": round((px - m["px"]) * side * m["mul"] * m["qty"]),
+    # 停損要開始移動，進場後最高（最低）價要到哪裡（用最新 ATR 估）
+    move_at = round(stop + side * 3 * last["a"])
+    return {"stop": round(stop), "stop0": round(stop0), "hit": hit["d"] if hit else None, "close": px, "date": last["d"],
+            "atr": last["a"], "a0": a0, "ext": ext, "moveAt": move_at, "rows": rows,
+            "dist": round((px - stop) * side), "pnl": round((px - m["px"]) * side * unit),
             "R": round((px - m["px"]) * side / (2 * a0), 2), "z": z, "zExit": zx, "zNear": zn}
+
+
+def change_lines(m, c):
+    """今天和上一個交易日比：收盤、損益、ATR、停損怎麼變，以及停損為什麼動／不動。"""
+    side = m["dir"]
+    rows = [r for r in c["rows"] if not r["hit"]]
+    out = []
+    if not rows:
+        return out
+    t = rows[-1]
+    if len(rows) >= 2:
+        y = rows[-2]
+        out.append(f"和 {y['d'][5:]} 比：收盤 {t['c'] - y['c']:+,.0f} 點、損益 {t['pnl'] - y['pnl']:+,} 元、"
+                   f"ATR {y['atr']:,.0f}→{t['atr']:,.0f}、停損 {y['stop']:,}→{t['stop']:,}"
+                   + ("（沒動）" if t["stop"] == y["stop"] else f"（{t['stop'] - y['stop']:+,}）"))
+    hl = "最高" if side > 0 else "最低"
+    if t["trail"] is not None:
+        calc_s = f"進場後{hl} {t['ext']:,.0f} {'−' if side > 0 else '+'} 3×ATR {t['atr']:,.0f} ＝ {t['trail']:,}"
+        if t["moved"]:
+            out.append(f"停損上移：{calc_s}" if side > 0 else f"停損下移：{calc_s}")
+        elif t["stop"] == c["stop0"]:
+            out.append(f"停損沒動：{calc_s}，還{'低' if side > 0 else '高'}於初始停損 {c['stop0']:,}（進場價 {'−' if side > 0 else '+'} 2×ATR {c['a0']:,.0f}）")
+        else:
+            out.append(f"停損沒動：{calc_s}，沒有比現在的停損{'高' if side > 0 else '低'}（只往有利方向移）")
+    out.append(f"進場後{hl}要{'超過' if side > 0 else '低於'} {c['moveAt']:,}（停損 {c['stop']:,} {'+' if side > 0 else '−'} 3×ATR），停損才會再{'往上' if side > 0 else '往下'}移")
+    return out
 
 
 def name(m):
@@ -88,7 +128,8 @@ def daily_msg(m, c):
         return 5, "明天開盤出場", [f"外資期貨 z {zs}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 明天 08:45 日盤開盤出場。",
                                   "規則的多單這時會同一個開盤放空 2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
                                   head, f"停損 {c['stop']:,}（今晚夜盤還是要掛著）"]
-    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR {c['atr']:,.0f}）：盤中碰到就出，停損單掛在券商。",
+    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR20 {c['atr']:,.0f}）：盤中碰到就出，停損單掛在券商。",
+             *change_lines(m, c),
              f"外資期貨 z {zs}：{'≤ −1.5' if side > 0 else '≥ +1.5'} 才出場。"]
     warn = []
     if c["dist"] < NEAR_ATR_DAILY * c["atr"]:

@@ -74,5 +74,13 @@ os.environ["MY_POS"] = "{}"
 check("MY_POS={} 視為沒部位", mypos.load_pos(d) is None)
 os.environ.pop("MY_POS")
 
+
+# 每日明細與變化說明
+c = mypos.calc(m, bars, z=0.5)
+check("每日明細從進場日開始", [r["d"] for r in c["rows"]] == ["2026-12-11", "2026-12-14", "2026-12-15"])
+check("初始停損與上移門檻", c["stop0"] == 26000 and c["moveAt"] == 33000 + 3 * 2000)
+cl = mypos.change_lines(m, c)
+check("變化說明有 ATR 與停損", any("ATR" in x and "停損" in x for x in cl) and any("超過 39,000" in x for x in cl))
+
 print("全部通過" if not fails else f"{fails} 項失敗")
 sys.exit(1 if fails else 0)
