@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-17T12:52:06Z",
+ "updated": "2026-12-17T13:13:58Z",
  "liveStart": "2026-12-10",
  "log": {
   "sox": "ok",
@@ -155,6 +155,7 @@
   "txLong": {
    "status": "flat",
    "pos": null,
+   "lev": null,
    "pending": null,
    "near": [],
    "trades": [],
@@ -175,10 +176,10 @@
     "level": "ok",
     "text": "正常，照規則做",
     "hist": {
-     "dd": 1.85,
+     "dd": 1.83,
      "streak": 5,
-     "avgR": 0.87,
-     "perYear": 8.1
+     "avgR": 0.9,
+     "perYear": 8.0
     }
    },
    "gap": {
@@ -186,12 +187,12 @@
     "avg": null,
     "line": null,
     "hist": {
-     "mean": 0.13,
+     "mean": 0.11,
      "sd": 0.64,
      "n": 67
     },
     "level": "wait",
-    "text": "實戰 0 筆，滿 4 筆才判斷（回測平均跳空 +0.13 ATR）",
+    "text": "實戰 0 筆，滿 4 筆才判斷（回測平均跳空 +0.11 ATR）",
     "rows": []
    },
    "skipped": []
@@ -199,6 +200,7 @@
   "soxLong": {
    "status": "flat",
    "pos": null,
+   "lev": null,
    "pending": null,
    "near": [],
    "trades": [],
@@ -221,8 +223,8 @@
     "hist": {
      "dd": 4.35,
      "streak": 7,
-     "avgR": 0.59,
-     "perYear": 7.9
+     "avgR": 0.54,
+     "perYear": 8.4
     }
    },
    "gap": null
@@ -230,6 +232,7 @@
   "txShort": {
    "status": "flat",
    "pos": null,
+   "lev": null,
    "pending": null,
    "near": [],
    "trades": [],
@@ -250,9 +253,9 @@
     "level": "ok",
     "text": "正常，照規則做",
     "hist": {
-     "dd": 1.37,
-     "streak": 1,
-     "avgR": 0.76,
+     "dd": 2.0,
+     "streak": 2,
+     "avgR": 0.67,
      "perYear": 0.8
     }
    },
@@ -282,6 +285,9 @@
    "date": "2026-12-17",
    "want": false,
    "had": false,
+   "held": 0.0,
+   "weight": 0.0,
+   "weightIf": 0.21,
    "action": "cash",
    "why": "0050 在季線下（-11.3%）",
    "near": null
@@ -290,6 +296,9 @@
    "date": "2026-12-17",
    "want": false,
    "had": false,
+   "held": 0.0,
+   "weight": 0.0,
+   "weightIf": 0.21,
    "action": "cash",
    "why": "0050 在季線下（-11.3%）",
    "near": null
@@ -1153,6 +1162,6 @@
    "統一投顧 2026/12 上旬：2027 獲利成長 25～29%（換算約 2,588～2,670 元，提示有下修 10% 風險）",
    "凱基投顧 2026/12 中旬：2027 獲利成長約 27%（換算約 2,629 元）"
   ],
-  "updated": "2026-12-17T12:52:05Z"
+  "updated": "2026-12-17T13:13:57Z"
  }
 }
