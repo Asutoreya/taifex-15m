@@ -8,7 +8,7 @@ def _unpack(g):
     d=W+g
     if not os.path.isdir(d):
         os.makedirs(d); tarfile.open(R+f'data/research/world/{g}.tar.gz').extractall(d,filter='data')
-for _g in ('fm_txd','yahoo_us'): _unpack(_g)
+for _g in ('fm_txd','yahoo_us','fm_spot','treasury'): _unpack(_g)
 sys.path.insert(0,R); sys.path.insert(0,R+'tools')
 import foreign, opt_foreign, usmkt, signals, swing
 def rd(p,key='time'):
