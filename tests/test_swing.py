@@ -108,4 +108,14 @@ assert st["pos"]["top"]["date"] == bb[30]["d"] and st["pending"]["action"] == "e
 SW.step(st, bb, {})
 t = st["trades"][-1]
 assert t["top"] and abs(t["wR"] - (t["R"] * 0.5 + (t["exit"] - bb[30]["o"]) / (2 * p0["atr0"]) * 0.5)) < 0.011, t
+# 選擇權 z 達標：外資期貨 z ≤ −1.5 的同一天不進場（和 signals.py 一致）；期貨 z 中性就進場
+for fz, want in ((-1.5, None), (-2.1, None), (-1.49, "enter"), (0.3, "enter"), (None, "enter")):
+    bc = [dict(b, ma60=900) for b in bb[:26]]
+    st = {"lastBar": bc[24]["d"], "pos": None, "pending": None, "trades": []}
+    d = bc[25]["d"]
+    ev = SW.step(st, bc, {d: fz} if fz is not None else {}, {d: 2.5})
+    assert (st["pending"] or {}).get("action") == want, (fz, st)
+    if want is None:
+        o = SW.summary(dict(st, _events=ev), bc, {"date": d, "z": fz}, 400000, 2.5, 0.15, {"date": d, "z": 2.5})
+        assert o["status"] == "flat" and "外資轉空" in o["message"], o["message"]
 print("test_swing OK")

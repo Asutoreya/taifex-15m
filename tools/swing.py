@@ -3,6 +3,7 @@
 規則（tools/trend_flow.py／flow_robust.py 的研究，2018/8～2026/12 回測）：
 - 進場：外資期貨 z ≥ +1.5（data/foreign.json），或外資選擇權 z ≥ +1.5 且台指收盤在 60 日均線上
   （data/opt_foreign.json，opt_foreign.py），手上沒部位 → 下一個日盤開盤做多。
+  外資期貨 z ≤ −1.5（轉空）的日子，選擇權 z 達標也不進場（和 signals.py 一致，2026/12/17 修正）。
 - 初始停損：進場價 − 2×ATR20（訊號那天的日K ATR）。
 - 移動停損：每天收盤後改成「進場以來最高價 − 3×ATR20」，只往上移。
 - 出場：日K最低價碰到停損（以停損價出場，開盤就跳空過停損用開盤價），或 z ≤ −1.5 → 下一個日盤開盤出場。
@@ -151,6 +152,8 @@ def step(state, bars, zmap, ozmap=None, filt=None):
         ma = b.get("ma60") or (sum(x["c"] for x in bars[i - OPT_MA + 1:i + 1]) / OPT_MA if i >= OPT_MA - 1 else None)
         if oz is not None and oz >= ENTER_Z and not (ma and b["c"] > ma):
             oz = None   # 選擇權訊號只在台指收盤 > 60 日線時算
+        if z is not None and z <= EXIT_Z:
+            oz = None   # 外資期貨轉空的日子不看選擇權訊號（signals.py 同樣條件）
         go = (z is not None and z >= ENTER_Z) or (oz is not None and oz >= ENTER_Z)
         if pos and z is not None and z <= EXIT_Z:
             state["pending"] = {"action": "exit", "signalDate": b["d"], "z": z}
@@ -269,6 +272,8 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
         out["status"], out["title"] = "flat", "日線波段｜今天沒訊號"
         lines = [(f"外資期貨 z {z:+.2f}" + (f"、選擇權 z {oz:+.2f}" if oz is not None else "") + "（期貨 z ≥+1.5，或選擇權 z ≥+1.5 且台指在季線上，才進場）") if z is not None else "外資資料缺",
                  f"空手，資金放貨幣基金；現在若有訊號：微台 {q} 口／正2 約 {etf:,} 元"]
+        if z is not None and z <= EXIT_Z and oz is not None and oz >= ENTER_Z:
+            lines.append("選擇權 z 達標，但外資期貨 z ≤ −1.5（外資轉空）→ 不進場")
         if fnow:
             lines.append("美股濾網：" + fnow["text"])
     if stale:
