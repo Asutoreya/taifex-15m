@@ -157,8 +157,8 @@ def label(z):
     return "中性", "neutral"
 
 
-def compute(rows):
-    """回傳 foreign.json 內容。z 用前 60 個交易日的 5 日變化算標準差（不含今天）。"""
+def z_hist(rows):
+    """每天的淨部位、5 日變化、z。z 用前 60 個交易日的 5 日變化算標準差（不含今天）。"""
     ds = sorted(rows)
     nv = [rows[d]["net"] for d in ds]
     hist = []
@@ -172,6 +172,17 @@ def compute(rows):
                 sd = (sum((x - m) ** 2 for x in ch) / len(ch)) ** 0.5
                 z = round(chg / sd, 2) if sd else None
         hist.append({"date": ds[i], "net": round(nv[i]), "chg5": None if chg is None else round(chg), "sd60": None if sd is None else round(sd), "z": z})
+    return hist
+
+
+def z_all(p=CSV_P):
+    """全部日期的 z（signals.py 從 LIVE_START 重跑規則要用；foreign.json 的 history 只有 20 天）。"""
+    return {h["date"]: h["z"] for h in z_hist(load(p)) if h["z"] is not None}
+
+
+def compute(rows):
+    """回傳 foreign.json 內容。"""
+    hist = z_hist(rows)
     if not hist:
         return {"error": "沒有外資資料"}
     last = hist[-1]

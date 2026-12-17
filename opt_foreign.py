@@ -68,7 +68,7 @@ def fetch_finmind(start):
     return from_rows(j.get("data", []))
 
 
-def compute(rows):
+def z_hist(rows):
     ds = sorted(rows)
     nv = [rows[d]["net"] for d in ds]
     hist = []
@@ -82,6 +82,16 @@ def compute(rows):
                 sd = (sum((x - m) ** 2 for x in ch) / len(ch)) ** 0.5
                 z = round(chg / sd, 2) if sd else None
         hist.append({"date": ds[i], "net": round(nv[i]), "chg5": None if chg is None else round(chg), "z": z})
+    return hist
+
+
+def z_all(p):
+    """全部日期的 z（signals.py 從 LIVE_START 重跑規則要用；opt_foreign.json 的 history 只有 30 天）。"""
+    return {h["date"]: h["z"] for h in z_hist(load(p)) if h["z"] is not None}
+
+
+def compute(rows):
+    hist = z_hist(rows)
     if not hist:
         return {"error": "沒有外資選擇權資料"}
     last = hist[-1]

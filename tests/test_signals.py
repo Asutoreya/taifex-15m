@@ -89,20 +89,29 @@ assert r["level"] == "fail", r
 etf = [{"d": f"2026-01-{i + 1:02d}", "c": 100.0, "a": 100.0} for i in range(3)] + [{"d": "2026-01-04", "c": 106.0, "a": 106.0}]
 es = S.etf_state(etf, n=3)
 assert es[1]["ma"] is None and es[2]["above"] is False and es[3]["above"] is True, es
-sl = S.sleeve(es, [(None, [], [])], False, "2026-01-04")
-assert sl["action"] == "buy" and sl["want"], sl                                  # 剛站上 → 買
+NONE = [(None, [])]
+sl = S.sleeve(es, NONE, False, False)
+assert sl["action"] == "buy" and sl["want"] and sl["weight"] == 1.0, sl          # 剛站上 → 買（沒有台指日K時權重 1）
 es2 = S.etf_state(etf + [{"d": "2026-01-05", "c": 107.0, "a": 107.0}], n=3)
-assert S.sleeve(es2, [(None, [], [])], False, "2026-01-05")["action"] == "hold"
+assert S.sleeve(es2, NONE, False, False)["action"] == "hold"
 es3 = S.etf_state(etf + [{"d": "2026-01-05", "c": 90.0, "a": 90.0}], n=3)
-assert S.sleeve(es3, [(None, [], [])], False, "2026-01-05")["action"] == "sell"  # 跌破 → 賣
-sl = S.sleeve(es2, [(None, [], [])], True, "2026-01-05")
+assert S.sleeve(es3, NONE, False, False)["action"] == "sell"                     # 跌破 → 賣
+sl = S.sleeve(es2, NONE, True, False)
 assert sl["action"] == "sell" and not sl["want"], sl                             # 期貨明天進場 → 先賣
-pos = {"entryDate": "2026-01-05"}
-sl = S.sleeve(es2, [(pos, [], [])], False, "2026-01-05")
+sl = S.sleeve(es2, [({"entryDate": "2026-01-05"}, [])], False, True)
 assert sl["action"] == "cash" and not sl["want"], sl                             # 期貨持有中 → 不抱
-tr = [{"entryDate": "2026-01-02", "exitDate": "2026-01-05"}]
-sl = S.sleeve(es2, [(None, tr, [])], False, "2026-01-05")
-assert sl["action"] == "buy", sl                                                 # 期貨今天出場、0050 在季線上 → 買回
+tr = [{"entryDate": "2026-01-02", "exitDate": "2026-01-05", "why": "外資 z ≤ −1.5"}]
+assert S.sleeve(es, [(None, tr)], False, False)["held"] == 0                     # 期貨還沒出場
+assert S.sleeve(es2, [(None, tr)], False, False)["action"] == "hold"             # 期貨今天開盤出場、0050 昨天收盤在季線上 → 同一開盤買回
+tr[0]["why"] = "碰到停損"
+assert S.sleeve(es2, [(None, tr)], False, False)["action"] == "buy"              # 盤中停損：當天開盤還有部位 → 明天才買
+# 波動越大買越少：權重＝1% ÷ (ATR÷收盤)，差 2 成以上才調
+txv = lambda a4, a5: [{"d": "2026-01-03", "c": 1000, "atr": 20}, {"d": "2026-01-04", "c": 1000, "atr": a4}, {"d": "2026-01-05", "c": 1000, "atr": a5}]
+assert S.etf_weight(txv(20, 8), "2026-01-04") == 0.5 and S.etf_weight(txv(20, 8), "2026-01-05") == 1.0
+sl = S.sleeve(es2, NONE, False, False, txv(20, 22))
+assert sl["action"] == "hold" and sl["held"] == 0.5 and sl["weight"] == 0.5 and sl["weightIf"] == 0.45, sl
+sl = S.sleeve(es2, NONE, False, False, txv(20, 40))
+assert sl["action"] == "adjust" and sl["held"] == 0.5 and sl["weight"] == 0.25 and "變大" in sl["why"], sl
 # 9 外資轉空後放空 2 天
 bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0 + i, "h": 101.0 + i, "l": 99.0 + i, "c": 100.5 + i} for i in range(10)]
 zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
@@ -137,13 +146,16 @@ dsc = S.describe("txLong", pos, tr, pend, bars[:13], 1, o)
 assert dsc["status"] == "topup" and dsc["pending"]["action"] == "topup", dsc
 pos, tr, pend = S.simulate(bars, evs, +1, sizes={D[3]: 0.5}, topup=True)
 assert pos["top"] == {"date": D[13], "px": bars[13]["o"], "size": 0.5}, pos
+L, A0 = pos["lev"], pos["atr0"]                                                            # 進場時淨值＝1，補倉照當下淨值補到全倉
+def wr(px, x=bars[13]["o"], e=1000, half=0.5):
+    n = L * half / e; eq = 1 + n * (x - e); n2 = max(n, eq * L / x)
+    return round((eq + n2 * (px - x) - 1) / (L * 2 * A0 / e), 2)
 r = S.track("txLong", pos, [], bars[-1], 1)
-assert r["openR"] == round(((bars[-1]["c"] - 1000) * 0.5 + (bars[-1]["c"] - bars[13]["o"]) * 0.5) / (2 * pos["atr0"]), 2), r
+assert abs(r["openR"] - wr(bars[-1]["c"])) < 0.011 and [a["kind"] for a in pos["adds"]] == ["topup"], (r, wr(bars[-1]["c"]))
 ev2 = S.map_events(D, [(D[3], "enter", "x", D[3]), (D[16], "exit", "z", D[16])], "after")
 pos, tr, pend = S.simulate(bars, ev2, +1, sizes={D[3]: 0.5}, topup=True)
 t = tr[0]
-a0 = 100.0                                                                # 前 5 根平盤：ATR＝高低差 100
-assert t["top"]["date"] == D[13] and t["wR"] == round((t["exit"] - 1000) / (2 * a0) * 0.5 + (t["exit"] - bars[13]["o"]) / (2 * a0) * 0.5, 2), t
+assert t["top"]["date"] == D[13] and abs(t["wR"] - wr(t["exit"])) < 0.011 and t["lev"] == round(L * 0.5, 2), (t, wr(t["exit"]))
 pos, tr, pend = S.simulate(bars, evs, +1, topup=True)                    # 全倉不補
 assert "top" not in pos and not pend, pos
 pos, tr, pend = S.simulate(bars, evs, +1, sizes={D[3]: 0.5})             # 沒開 topup 不補
@@ -158,4 +170,53 @@ assert S.gap_watch("txLong", None, [mkt(0.1, 1.0)] * 5)["level"] == "ok"
 assert S.gap_watch("txLong", None, [mkt(1.0, 1.0)] * 5)["level"] == "watch"
 assert S.gap_watch("txLong", None, [mkt(1.0, -0.2)] * 5)["level"] == "warn"
 assert S.gap_watch("soxLong", None, []) is None
+# 13 補槓桿：低波動 2.5 倍進場，賺到實際槓桿 <2.25 倍 → 隔天開盤補回；停損不因此改變；和 swing.py 逐日狀態一致
+cl = [10000] * 25 + [10000 + 100 * k for k in range(1, 36)] + [13500 - 150 * k for k in range(1, 12)]
+bars = swing.add_atr([{"d": f"2026-{3 + i // 28:02d}-{i % 28 + 1:02d}", "o": (cl[i - 1] if i else c), "h": max(cl[i - 1] if i else c, c) + 30,
+                      "l": min(cl[i - 1] if i else c, c) - 30, "c": c} for i, c in enumerate(cl)])
+D = [b["d"] for b in bars]
+evs = S.map_events(D, [(D[24], "enter", "x", D[24])], "after")
+hit = None
+for n in range(26, len(bars) + 1):
+    pos, tr, pend = S.simulate(bars[:n], evs, +1, topup=True, add=True)
+    if pend and pend[-1][0] == "add" and not hit:
+        hit = n
+        dsc = S.describe("txLong", pos, tr, pend, bars[:n], 1, {"foreign": {"z": 0.3}, "retail": {"z": 0.0}, "optForeign": {}})
+        assert dsc["status"] == "add" and dsc["lev"]["eff"] < 2.25 and dsc["lev"]["target"] == 2.5, dsc
+        before = pos["stop"]
+        p2, _, _ = S.simulate(bars[:n + 1], evs, +1, topup=True, add=True)
+        assert p2["adds"][0] == {"date": D[n], "px": bars[n]["o"], "kind": "add", "from": p2["adds"][0]["from"], "to": 2.5} and p2["stop"] >= before, p2
+assert hit and tr and tr[0]["why"] == "碰到停損" and len(tr[0]["adds"]) >= 1, (hit, tr)
+p0, t0, _ = S.simulate(bars, evs, +1)
+assert t0[0]["exit"] == tr[0]["exit"] and tr[0]["wR"] > t0[0]["wR"], (t0, tr)          # 出場價一樣，只有口數不同
+st = {"lastBar": D[23], "pos": None, "pending": None, "trades": []}
+swing.step(st, bars, {D[24]: 2.0})
+w = st["trades"][0]
+assert w["exitDate"] == tr[0]["exitDate"] and abs(w["wR"] - tr[0]["wR"]) < 0.03 and [a["date"] for a in w["adds"]] == [a["date"] for a in tr[0]["adds"]], (w, tr[0])
+# 14 放空 2 天的停損：進場價＋2×ATR20，盤中碰到就回補；跳空用開盤價
+bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0, "atr": 2.0} for i in range(8)]
+zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
+ps = S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")])
+assert ps["status"] == "pending" and ps["stopDist"] == 4, ps
+assert S.post_short(bb[:5], None, [zt], [])["stop"] == 104.0
+b5 = bb[:5] + [dict(bb[5], h=105.0)]
+ps = S.post_short(b5, None, [zt], [])
+assert ps["status"] == "stopped" and ps["exit"] == 104.0 and ps["pct"] == -4.0, ps
+b5 = bb[:5] + [dict(bb[5], o=106.0, h=107.0)]
+assert S.post_short(b5, None, [zt], [])["exit"] == 106.0
+assert S.post_short(b5 + bb[6:7], None, [zt], []) is None                # 停損回補的隔天就沒有這個部位了
+# 15 整套規則：台指做空和多單／放空 2 天不同時持有
+n = 130
+px = [20000 - 20 * i for i in range(n)]
+tx = S.add_ma(swing.add_atr([{"d": (__import__("datetime").date(2026, 1, 1) + __import__("datetime").timedelta(days=i)).isoformat(),
+                             "o": p, "h": p + 40, "l": p - 40, "c": p} for i, p in enumerate(px)]))
+D = [b["d"] for b in tx]
+ok = lambda d: {"skip": False, "half": False, "size": 1.0, "text": ""}
+R_ = S.run_rules(tx, tx, {D[110]: 2.0, D[114]: -2.0}, {}, {D[95]: 2.0}, ok)
+sh = R_["txS"][1]
+assert sh and sh[0]["why"] in ("台指做多進場", "外資期貨 z +2.00 ≥ +1.5") and sh[0]["exitDate"] == D[111] == R_["txL"][1][0]["entryDate"], (sh, R_["txL"])
+assert R_["runs"][0]["entryDate"] == D[115] and R_["runs"][0]["exitDate"] == D[117], R_["runs"]
+R_ = S.run_rules(tx, tx, {D[110]: 2.0}, {}, {D[107]: 2.0}, ok)           # 散戶訊號公布日落在多單持有期間 → 不放空
+assert R_["txL"][0] or R_["txL"][1]
+assert all(not (t["entryDate"] >= D[111] and t["entryDate"] <= (R_["txL"][1][0]["exitDate"] if R_["txL"][1] else D[-1])) for t in R_["txS"][1] + ([R_["txS"][0]] if R_["txS"][0] else [])), R_["txS"]
 print("test_signals OK")

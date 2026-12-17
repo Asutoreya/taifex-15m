@@ -85,7 +85,7 @@ for case, spxf, soxf, want in (("skip", lambda i: 100.0 if i < 299 else 90.0, la
     else:
         assert o["status"] == "enter" and o["pending"]["size"] == want and o["sizing"]["size"] == want, o
         if want == 0.5:
-            assert "減半" in o["message"] and o["sizing"]["microAdj"] <= o["sizing"]["micro"], o["message"]
+            assert "減半" in o["message"] and o["sizing"]["microAdj"] <= o["sizing"]["micro"] and abs(o["sizing"]["target"] * 2 - o["sizing"]["levCap"]) < 0.02, o["message"]
         o = run(tmp, 32, {day(30): 1.8})
         assert o["pos"]["size"] == want, o["pos"]
 print("test_usmkt OK")

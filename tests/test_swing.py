@@ -78,12 +78,19 @@ o = run(tmp, base + [d31, d32, d33, d34, d35, d36, d37], zs, day(37))
 t = o["trades"][-1]
 assert t["entry"] == 11060 and t["exit"] == 10300 and "跳空" in t["why"], t
 
-# 口數：40 萬、價格 39000、ATR 1930 → 停損 9.9% → 槓桿上限 1.51 → 微台 1 口
-q, etf, lev, loss = S.size(400000, 39000, 1930)
-assert q == 1 and 1.5 < lev < 1.6 and 290000 <= etf <= 310000, (q, etf, lev)
-# 低波動：ATR 1.3% → 2.5 倍 → 2 口
-q, etf, lev, loss = S.size(400000, 39000, 507)
-assert q == 2 and lev == 2.5 and etf == 400000, (q, etf, lev)
+# 口數：40 萬、價格 39000、ATR 1930 → 停損 9.9% → 目標槓桿 1.52 → 微台 1 口＋正2 約 10.8 萬
+L = S.lev_cap(39000, 1930)
+sp = S.split(400000, 39000, L)
+assert 1.5 < L < 1.53 and sp["micro"] == 1 and sp["etf2"] == 108000 and abs(sp["lev"] - L) < 0.01, (L, sp)
+# 低波動：ATR 1.3% → 2.5 倍 → 2 口＋正2 11 萬；停損一次虧的錢不超過 15%
+L = S.lev_cap(39000, 507); sp = S.split(400000, 39000, L)
+assert L == 2.5 and sp["micro"] == 2 and sp["etf2"] == 110000 and sp["lev"] * 2 * 507 / 39000 < 0.15, (L, sp)
+# 資金不夠 1 口：全部用正2；零頭不到 1 萬不買；正2 不會把期貨保證金也用掉
+assert S.split(200000, 39000, 1.5) == {"micro": 0, "etf2": 150000, "lev": 1.5, "target": 1.5}
+assert S.split(400000, 39000, 1.0)["etf2"] == 0 and S.split(400000, 39000, 1.0)["micro"] == 1
+sp = S.split(100000, 39000, 2.5)
+assert sp["micro"] == 0 and sp["etf2"] == 90000, sp
+assert S.lots_text({"micro": 0, "etf2": 0}) == "資金太少，買不到"
 
 # 外資日期和日K不同 → stale，不推播
 o = run(tmp, base + [d31, d32, d33, d34, d35, d36, d37, (day(38), (10250, 10300, 10200, 10260))], zs, day(37))
@@ -107,7 +114,38 @@ SW.step(st, bb[:36], {bb[35]["d"]: -2.0})
 assert st["pos"]["top"]["date"] == bb[30]["d"] and st["pending"]["action"] == "exit", st
 SW.step(st, bb, {})
 t = st["trades"][-1]
-assert t["top"] and abs(t["wR"] - (t["R"] * 0.5 + (t["exit"] - bb[30]["o"]) / (2 * p0["atr0"]) * 0.5)) < 0.011, t
+# 補倉照補的當下淨值補到全倉：用淨值重算 wR（進場時淨值＝1、1R＝全倉停損一次）
+L, e, x, y = p0["lev"], p0["entry"], bb[30]["o"], t["exit"]
+eq = 1 + L * 0.5 / e * (x - e)
+eq2 = eq + max(L * 0.5 / e, eq * L / x) * (y - x)
+assert t["top"] and [a["kind"] for a in t["adds"]][0] == "topup", t
+if len(t["adds"]) == 1:
+    assert abs(t["wR"] - (eq2 - 1) / (L * 2 * p0["atr0"] / e)) < 0.011, t
+# 補槓桿：2.5 倍進場，收盤漲過 add_price 才觸發，隔天開盤補回 2.5 倍；停損不變；只加不減
+bq = []
+for i in range(60):
+    c = 10000 if i < 25 else 10000 + 100 * (i - 24)
+    o = bq[-1]["c"] if bq else c
+    bq.append({"d": f"2026-{5 + i // 30:02d}-{i % 30 + 1:02d}", "o": o, "h": max(o, c) + 30, "l": min(o, c) - 30, "c": c})
+SW.add_atr(bq)
+st = {"lastBar": bq[23]["d"], "pos": None, "pending": None, "trades": []}
+seen = None
+for i in range(25, 60):
+    SW.step(st, bq[:i + 1], {bq[24]["d"]: 2.0})
+    p = st["pos"]
+    if i == 26:
+        ap = SW.add_price(p); assert abs(SW.eff_lev(dict(p), ap) - 2.25) < 1e-6 and 1.07 < ap / p["entry"] < 1.09, ap
+    if st["pending"] and st["pending"]["action"] == "add" and not seen:
+        seen = i; assert bq[i]["c"] >= ap > bq[i - 1]["c"], (i, ap)
+        o = SW.summary(dict(st, _events=[]), bq[:i + 1], {"date": bq[i]["d"], "z": 0.2}, 400000, 2.5, 0.15)
+        assert o["status"] == "add" and "補口數" in o["title"] and "停損不變" in o["message"] and o["sizing"]["to"]["lev"] > o["sizing"]["from"]["lev"], o
+        stop = p["stop"]
+    if seen and i == seen + 1:
+        assert p["adds"][0]["date"] == bq[i]["d"] and p["adds"][0]["kind"] == "add" and p["adds"][0]["to"] == 2.5, p
+        n1 = p["n"]
+assert seen and st["pos"]["n"] >= n1, seen
+# 虧錢時（收盤低於進場價）就算槓桿變化也不補
+assert not SW.want_add(dict(st["pos"], entry=99999), 12000)
 # 選擇權 z 達標：外資期貨 z ≤ −1.5 的同一天不進場（和 signals.py 一致）；期貨 z 中性就進場
 for fz, want in ((-1.5, None), (-2.1, None), (-1.49, "enter"), (0.3, "enter"), (None, "enter")):
     bc = [dict(b, ma60=900) for b in bb[:26]]
