@@ -32,6 +32,9 @@ page/：頁面原始檔。`python build.py` 組成 index.html；`shot.py`、`sce
 ## 放空能不能抱超過 2 天（2026-12-17，結論：不行，沒加進規則）
 ps1.py（回補後逐筆走勢）→ ps2.py（條件與出場的定義）→ ps3.py（2004～2018 樣本外，用現貨外資 z 代替）→ ps4.py（收緊停損；28 年全部交易日）→ ps5.py（兩條件組合、打亂檢定、整個帳戶）→ ps6.py（大波段次數與核對）。
 
+## 進場 z 越大、槓桿越大？（2026-12-18，還沒加進規則）
+zl.py（z 分組的 R、加大 vs 同平均槓桿）→ zl2.py（去極端值、81 組鄰近參數、隨機加大對照）→ zl3.py（期貨 z≥2 就不減半）。
+
 ## 檔案
 - 資料與引擎：data.py（讀資料）、base.py（Python 參考版，逐日照規則做）、eng.py（numba 快速引擎，和 base.py 逐日相同）、roll.py → rolls.json（換月價差）、sl.py（0050 部位的各種權重）、zvar.py（z 參數變化，81 組鄰居）
 - 診斷：trades_vs_compounding.py（固定口數 vs 複利 vs 正2）、dd_source.py（回檔來源）、etf2.py（用 00631L 實際價格比較微台、正2、混搭）、small.py（小資金的整數口數問題）
