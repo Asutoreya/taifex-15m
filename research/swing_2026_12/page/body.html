@@ -1,0 +1,124 @@
+<header class="hero" id="hero" data-lv="calm"><div class="in">
+<div class="bar"><h1>日線波段規則</h1><button id="refresh" type="button" hidden>更新資料</button></div>
+<div aria-live="polite"><p id="vHead">讀取中…</p><p id="vSub"></p><ol id="vSteps"></ol></div>
+<p id="stale" hidden></p>
+<p id="vMeta"></p>
+</div></header>
+<nav class="tabs" aria-label="分頁"><div class="in"><a href="#today" id="t-today">今天</a><a href="#rules" id="t-rules">規則</a><a href="#results" id="t-results">績效</a></div></nav>
+<main class="in">
+
+<div class="tab" id="p-today">
+<section class="card"><div class="acct"><label for="capTW">台灣帳戶淨值</label><span class="fld"><input id="capTW" type="text" inputmode="numeric" autocomplete="off" value="400,000"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">口數和金額都用這個數字算。填現在的總值（含沒平倉的賺賠），賺賠多了就更新。</span></div></section>
+<div class="two">
+<section class="card" aria-labelledby="hPos"><div class="hd"><h2 id="hPos">我的部位</h2><button id="edit" type="button">填寫部位</button></div>
+<form id="form" hidden autocomplete="off"><div class="grid">
+<label>方向<select id="mDir"><option value="1">多單</option><option value="-1">空單</option></select></label>
+<label>契約<select id="mMul"><option value="10">微台</option><option value="50">小台</option><option value="200">大台</option></select></label>
+<label class="w2">這是哪一種單<select id="mMode"></select></label>
+<label>口數<input id="mQty" type="text" inputmode="numeric" value="1"></label>
+<label>進場價<input id="mPx" type="text" inputmode="decimal" placeholder="台指成交價"></label>
+<label>進場日<select id="mDate"></select></label>
+<label class="w2"><span id="lEtf">正2 買進金額（元，沒有就留空）</span><input id="mEtf" type="text" inputmode="numeric" placeholder="0"></label>
+<label class="w2">平均成本（補買過才填，台指點數）<input id="mAvg" type="text" inputmode="decimal" placeholder="沒補買就留空"></label>
+</div><p class="sm mut" style="margin-top:10px">夜盤進場，選隔天日盤的日期。只有你自己看得到這裡填的資料。</p><p class="sm neg" id="mErr" role="alert"></p>
+<div class="btns"><button type="submit" class="pri">儲存</button><button type="button" id="mCancel">取消</button><button type="button" id="mClear">已經出場，清除</button></div></form>
+<div id="pos"></div></section>
+<section class="card" aria-labelledby="hSig"><h2 id="hSig">下一個進場訊號</h2><div id="sig"></div></section>
+</div>
+<section class="card" id="usToday" hidden aria-labelledby="hUs"><h2 id="hUs">美國帳戶</h2><div id="usBox"></div></section>
+<details id="dFair"><summary>台股現在貴不貴<span class="x" id="fairX"></span></summary><div class="bd" id="fair"></div></details>
+</div>
+
+<div class="tab" id="p-rules" hidden>
+<section class="card"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:30 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。要下單時，微台早上 08:45 開盤下，正2 和 0050 早上 09:00 開盤下。</p><p class="mut sm" style="margin-top:6px">盤中只有一件事要處理：碰到停損。所以進場後一定要先在券商掛好停損觸價單。</p></section>
+<h2>現在手上是什麼，就看哪一張</h2>
+<details id="s-flat"><summary>空手的時候<span class="x"></span></summary><div class="bd"><ul class="rules">
+<li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 做多</div></li>
+<li><div class="c">外資<b>選擇權 z ≥ +1.5</b>，而且台指收盤在<b>季線上</b></div><div class="a">隔天 08:45 做多</div><div class="w">外資期貨 z ≤ −1.5 的那天不算</div></li>
+<li><div class="c">要做多之前，標普 500 <b>二十天跌超過 5%</b></div><div class="a">這次不進場</div></li>
+<li><div class="c">要做多之前，費半離 200 日線<b>不到 +10%</b></div><div class="a">只買一半（半倉）</div><div class="w">兩個都看訊號日之前最後一個美股收盤；只管進場，不管出場和放空</div></li>
+<li><div class="c">沒有台指部位，<b>0050 收盤在自己的季線上</b></div><div class="a">隔天 09:00 買 0050，買帳戶的 <span id="wNow">—</span></div><div class="w">比例＝1% ÷ 台指每天的波動（ATR ÷ 收盤），最多 100%。每天重算，和手上差 2 成以上才調</div></li>
+<li><div class="c">0050 收盤<b>跌破季線</b>，或台指要進場</div><div class="a">隔天開盤賣掉 0050</div></li>
+<li><div class="c">美國散戶 z ≥ +1.5，而且台指收盤在季線下</div><div class="a">下一個開盤放空（一年約 1 次）</div><div class="w">週五公布，台北時間週六早上看得到，所以是下週一 08:45</div></li>
+</ul></div></details>
+<details id="s-long"><summary>抱多單的時候<span class="x"></span></summary><div class="bd"><ul class="rules">
+<li><div class="c">盤中<b>碰到停損</b></div><div class="a">馬上全部賣出，微台和正2 都賣</div><div class="w">開盤就跳空跌破，就用開盤價賣。停損出場不放空</div></li>
+<li><div class="c">外資<b>期貨 z ≤ −1.5</b></div><div class="a">隔天 08:45 全部賣出，同一個開盤放空 2 天</div></li>
+<li><div class="c"><b>半倉</b>的單：停損已經移到進場價以上，而且收盤賺到 <b>+1R</b></div><div class="a">隔天開盤補到全倉</div><div class="w">+1R＝進場價 ＋ 2×ATR。只補一次，停損不變</div></li>
+<li><div class="c">收盤是賺的，而且<b>實際槓桿掉到目標的 9 成以下</b></div><div class="a">隔天開盤補口數，補回目標槓桿</div><div class="w">只加不減，停損不變。期貨賺錢時口數不會自己變多，這條就是把複利補回來；「今天」那頁會直接告訴你收盤到幾點要補</div></li>
+<li><div class="c">又出現一次做多訊號</div><div class="a">不加碼，繼續抱</div></li>
+<li><div class="c">以上都沒有</div><div class="a">繼續抱，只更新停損</div><div class="w">停損一開始＝進場價 − 2×ATR。之後每天收盤算「進場後最高價 − 3×ATR」，比較高就往上移，不往下移</div></li>
+</ul></div></details>
+<details id="s-post"><summary>放空 2 天的時候<span class="x"></span></summary><div class="bd"><p class="mut sm">只有「外資期貨 z ≤ −1.5 讓多單出場」時才做。停損出場的不做。</p><ul class="rules">
+<li><div class="c">盤中<b>漲到進場價 ＋ 2×ATR</b></div><div class="a">馬上回補</div></li>
+<li><div class="c"><b>第 2 個交易日收盤</b>了</div><div class="a">隔天 08:45 回補</div></li>
+<li><div class="c">中間又出現做多訊號</div><div class="a">隔天 08:45 回補，同時做多</div></li>
+<li><div class="c">錢不夠放空 1 口微台</div><div class="a">改買 00632R（台灣50反1）</div></li>
+</ul></div></details>
+<details id="s-short"><summary>抱空單的時候（美國散戶訊號）<span class="x"></span></summary><div class="bd"><ul class="rules">
+<li><div class="c">盤中<b>碰到停損</b></div><div class="a">馬上回補</div><div class="w">一開始＝進場價 ＋ 2×ATR；之後每天收盤算「進場後最低價 ＋ 3×ATR」，只往下移</div></li>
+<li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 回補，同時照做多規則進場</div></li>
+<li><div class="c">美國散戶 <b>z ≤ −1.5</b></div><div class="a">下週一 08:45 回補</div></li>
+</ul><p class="mut sm">口數是做多的一半：最多 1.25 倍，碰一次停損最多虧 7.5%。有多單或正在放空 2 天時不進場。</p></div></details>
+<h2>細節</h2>
+<details id="d-size"><summary>要買多少<span class="x" id="sizeX"></span></summary><div class="bd"><div id="sizeT"></div>
+<p><b>目標槓桿</b>＝ 2.5 倍，但碰一次停損最多只能虧淨值的 15%。波動大的時候會自動變小。半倉就再除以 2。</p>
+<p><b>先買微台整數口，不夠 1 口的零頭用正2（00631L）補。</b>正2 本身是 2 倍，所以金額是零頭的一半；不到 1 萬元就不買。期貨戶要留保證金，微台 1 口約 3.5 萬元（2026/12）。</p></div></details>
+<details><summary>訊號是什麼意思</summary><div class="bd"><dl>
+<div><dt>外資期貨 z</dt><dd>外資在台指期的淨部位，5 天變化比平常大多少。+1.5 以上是明顯轉多，−1.5 以下是明顯轉空。期交所每天約 15:00 公布。<span class="mut sm">（大台＋小台÷4 的淨未平倉，5 日變化 ÷ 近 60 日標準差）</span></dd></div>
+<div><dt>外資選擇權 z</dt><dd>同樣算法，看外資選擇權「買權 − 賣權」的淨金額。只拿來進場，出場只看期貨 z。</dd></div>
+<div><dt>美國散戶 z</dt><dd>美國小額交易人在那斯達克期貨的部位，2 週變化比平常大多少。週二的部位，週五才公布。散戶大買但台指已經走弱，常常是反彈失敗。</dd></div>
+<div><dt>季線、200 日線</dt><dd>最近 60 天、200 天收盤的平均。</dd></div>
+<div><dt>ATR</dt><dd>最近 20 天平均一天的波動點數。停損、口數、0050 的比例都用它算。</dd></div>
+<div><dt>R</dt><dd>1R＝全倉的單碰一次停損虧的錢。賺 +2R 就是賺了 2 次停損的錢。</dd></div>
+<div><dt>實際槓桿</dt><dd>手上部位的總值 ÷ 帳戶淨值。賺錢後淨值變大、口數沒變，這個數字就會變小。</dd></div>
+</dl></div></details>
+<details><summary>遇到這些情況怎麼辦</summary><div class="bd"><dl>
+<div><dt>錯過進場，晚了幾天</dt><dd>原本的單還沒出場，就照常進場，停損用自己的進場價算。回測晚 1～5 天進，平均還有 +0.65～+0.84R（準時是 +0.93R）。不要等跌回來才買：67 筆裡有 28 筆不會跌回來，而且那些平均賺 +1.03R。</dd></div>
+<div><dt>轉倉（換下個月的契約）</dt><dd>把進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」，停損會跟著移同樣的點數。</dd></div>
+<div><dt>正2 不能跟台指一起掛停損</dt><dd>微台掛觸價單；正2 在券商設到價提醒，台指碰到停損就手動賣。夜盤碰到停損時，正2 隔天 09:00 賣。</dd></div>
+<div><dt>休市、颱風假</dt><dd>頁面的「明天」是用星期推的，沒有扣國定假日。遇到休市就順延到下一個開盤日。</dd></div>
+</dl></div></details>
+<details id="d-us"><summary>美國帳戶（費半兩倍）<span class="x" id="usX"></span></summary><div class="bd">
+<div class="acct"><label for="capUS">美國帳戶淨值</label><span class="fld"><input id="capUS" type="text" inputmode="numeric" autocomplete="off" value="0"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">填 0 就不顯示。填了之後，「今天」那頁會多一張美國帳戶的卡。</span></div>
+<ul class="rules" style="margin-top:10px">
+<li><div class="c">外資期貨 z ≥ +1.5，或美國散戶 z ≤ −1.5</div><div class="a">下一個美股開盤，全部買 USD（2 倍半導體 ETF）</div></li>
+<li><div class="c">費半盤中碰到停損</div><div class="a">馬上賣出</div><div class="w">看費半指數，不是看 USD。一開始＝進場 − 2×ATR，之後＝最高 − 3×ATR</div></li>
+<li><div class="c">外資期貨 z ≤ −1.5</div><div class="a">下一個美股開盤賣出，不放空</div></li>
+<li><div class="c">空手，而且 0050 收盤在季線上</div><div class="a">當晚買 EWT，比例和台灣帳戶的 0050 一樣</div></li>
+</ul>
+<p class="mut sm">回測 40 萬全放美國帳戶，2018/8～2026/12 到約 <span class="num" id="usFin"></span> 萬，年化 <span class="num" id="usCagr"></span>%，但最大回檔 <span class="num" id="usDd"></span>%，比台灣帳戶難抱得多。</p></div></details>
+<details><summary>2026/12/17 改了什麼</summary><div class="bd"><ul>
+<li><b>零頭用正2 補滿。</b>以前不夠 1 口就放著，錢少的時候差很多。</li>
+<li><b>0050 看波動買。</b>波動大就買少一點，以前是一律買滿。</li>
+<li><b>賺錢後補口數。</b>實際槓桿掉到目標 9 成以下就補回來，把期貨少掉的複利補回來。</li>
+<li><b>兩支程式的進場條件統一。</b>手機推播和這個頁面現在用同一套規則。</li>
+<li><b>放空 2 天也掛停損。</b>進場價 ＋ 2×ATR，以前沒有。8 年 45 次都沒碰到過，是防意外用的。</li>
+</ul><p class="mut sm">另外修好一個錯誤：抱超過一個月的單，以前會從頁面上消失。</p></div></details>
+<details><summary>這套規則的弱點</summary><div class="bd"><ul>
+<li>規則是在同一段歷史裡挑出來的，實際成績會比回測差。「績效」頁有比較保守的期待值。</li>
+<li>賺的錢很集中：67 筆裡，最好的 5 筆就佔了 43% 的獲利。中間常常很久不賺錢。</li>
+<li>外資 z 用「5 天」變化效果最好，改成 6 天，年化就從約 88% 掉到約 37%。這是整套規則最脆弱的地方。</li>
+<li>這次的改動讓回測變好，但好的程度還在運氣範圍內，統計上不能證明一定比舊規則好。</li>
+<li>美股濾網主要靠躲掉 2020 年 3 月那種大跌。沒有濾網，回檔會從 −18% 變成 −35%。</li>
+<li>半倉補滿 8 年只有 10 次、補口數 8 次、美國散戶放空 12 次（15 年），樣本都很少。</li>
+</ul></div></details>
+</div>
+
+<div class="tab" id="p-results" hidden>
+<section class="card"><h2>實戰追蹤</h2><p class="mut sm">從 2026/12/10 起，照規則做的結果。只看燈號就好：正常＝照做，減半＝部位減半，暫停＝先停下來檢查。</p><div class="trk" id="trk" style="margin-top:12px"></div>
+<details class="in2"><summary>燈號怎麼判斷</summary><div class="bd sm"><p>看累積損益從高點掉了多少。掉超過回測最差的 1.25 倍（至少 3R）就減半，1.6 倍（至少 4R）就暫停。連虧超過回測最長（至少 4 筆）也減半。滿 25 筆平均還沒賺錢，就當作規則失效。</p><p>台指做多另外看「開盤跳空」：訊號出來後，隔天開盤如果越跳越高、進場後又賺得少，代表訊號可能被別人搶先做了。</p><p>這裡算的是規則的單，你自己晚進或另外下的單不算。一年約 8 筆，要 3～4 年才看得出好壞。</p></div></details></section>
+<section class="card"><h2>實際可以期待多少</h2><p class="mut sm">把規則的參數稍微改一改，跑 81 種版本。用中間那一種當期待，比用最好看的那一種實在。</p>
+<div class="kpi"><div><b id="nbC"></b><span>一年報酬（中間值）</span></div><div><b id="nbD"></b><span>最大回檔（中間值）</span></div><div><b id="nbW"></b><span>運氣差時的回檔（最差 5%）</span></div></div></section>
+<section class="card"><h2>回測：<span id="btH"></span></h2><p class="mut sm">2018/8～2026/12，40 萬全放台灣帳戶，已扣成本，口數照今天的指數高低換算。不含美國散戶放空。</p>
+<div class="kpi"><div><b id="btC"></b><span>一年報酬<br>0050 不動 <span id="b5C" style="display:inline"></span></span></div><div><b id="btD"></b><span>最大回檔<br>0050 不動 <span id="b5D" style="display:inline"></span></span></div><div><b id="btS"></b><span>Sharpe<br>0050 不動 <span id="b5S" style="display:inline"></span></span></div></div>
+<div class="lg" style="margin-top:14px"><span><i></i>這套規則</span><span><i class="e"></i>0050 買了不動</span><span class="mut">對數刻度，單位萬元</span></div>
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="2018 年 8 月到 2026 年 12 月的資金曲線，規則和 0050 買了不動比較"></svg><div id="tip" hidden></div></div>
+<details class="in2"><summary>每年報酬</summary><div class="bd"><div id="yrs"></div></div></details>
+<details class="in2"><summary>這次的改動各幫了多少</summary><div class="bd"><div class="scroll"><table id="steps"></table></div><p class="sm mut">一列一列往上加。放空 2 天的停損 8 年沒碰到過，所以不影響數字。</p></div></details>
+<details class="in2"><summary>最近 12 筆多單</summary><div class="bd"><div class="scroll"><table id="trL"></table></div><p class="sm mut" id="trN"></p></div></details>
+<details class="in2"><summary>最近 8 次放空 2 天</summary><div class="bd"><div class="scroll"><table id="trP"></table></div><p class="sm mut">8 年共 45 次，71% 賺錢，平均每次 +0.84%，最差 −2.7%。</p></div></details>
+<details class="in2"><summary>美國散戶放空，全部 12 筆（2011 年起）</summary><div class="bd"><div class="scroll"><table id="trS"></table></div><p class="sm mut">58% 賺錢，平均 +0.67R。加進台灣帳戶後，8 年回測從 <span class="num" id="rsA"></span> 萬變 <span class="num" id="rsB"></span> 萬，但只有 8 筆，當作加分就好。2018 年以前沒有外資資料。</p></div></details></section>
+</div>
+</main>
+<footer><div class="in"><p>資料：期交所（台指、外資）、Yahoo（費半、標普、0050、加權指數、美國 10 年債）、CFTC（美國散戶）、券商公開的 EPS 預估。每天收盤後自動計算，這頁約在 06:35、17:35、21:35 更新。</p><p style="margin-top:6px">這是規則整理和試算，不是投資建議。</p></div></footer>

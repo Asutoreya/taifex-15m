@@ -1,6 +1,7 @@
 # 日線波段規則改進研究（2026-12-17）
 
 只做研究，線上的 swing.py／signals.py／usmkt.py 不會用到這裡的程式。
+建議的 5 項已在 2026/12/17 全部上線（main）。上線後的回測改用「線上程式」那一節；下面的「基準」是改之前的規則。
 報告：https://claude.ai/artifact/XciEJ2yPHwng4mdU5fDTcp
 
 基準＝現行規則，40 萬全放台灣帳戶，2018/8/9～2026/12/15，整數口數，含成本：4,927 萬、Sharpe 2.24、最大回檔 −20.2%。
@@ -12,6 +13,21 @@
     python live_check.py   # 和線上程式逐筆核對
     python eng.py          # 基準與成本、換月的變化
     python boot.py         # 建議版：區塊重抽、81 組鄰近參數、成本壓力
+
+## 上線後：直接用線上程式回測（頁面「日線波段規則」的數字從這裡來）
+規則本體是 main 的 tools/signals.py `run_rules()`。這個分支已併入 2026/12/17 的 main；之後要用新資料，就再併一次 main。
+測試用的部位都是虛構的；repo 是公開的，不要把自己的部位或資金寫進來。
+
+    python live_backtest.py  # 舊規則→新規則逐項比較（account() 換算微台整數口、00631L 實際價格、0050 權重）
+    python live_us.py        # 費半兩倍＋EWT、台指做空 2011 起、實戰追蹤的警戒線基準（signals.HIST）
+    python page_data.py      # 產生 page_data.json（曲線、每年、最近交易、81 組鄰近參數）
+    python page_notes.py     # 頁面文字裡的其他數字
+    python late.py           # 晚幾天進場、等跌回再進
+    python z6.py             # z 用 4～7 天的差別
+    python agree.py          # swing.py（推播）和 signals.py（頁面）逐筆核對，含補倉、補口數
+
+新規則（40 萬、今天的指數級距、算到 2026/12/17）：6,507 萬、年化 87.9%、Sharpe 2.40、回檔 −17.9%；舊規則 4,313 萬、78.6%、2.25、−20.1%。
+page/：頁面原始檔。`python build.py` 組成 index.html；`shot.py`、`scen.py` 用假資料開 Chrome 測各種部位和訊號狀態（要 playwright）。
 
 ## 檔案
 - 資料與引擎：data.py（讀資料）、base.py（Python 參考版，逐日照規則做）、eng.py（numba 快速引擎，和 base.py 逐日相同）、roll.py → rolls.json（換月價差）、sl.py（0050 部位的各種權重）、zvar.py（z 參數變化，81 組鄰居）

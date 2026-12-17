@@ -1,0 +1,39 @@
+from live_us import *
+from zvar import zc
+import foreign, opt_foreign, itertools
+M=10*36915/10700
+R_,tx,sx=rules(end='2026-12-17'); A=account(R_,tx,mult=M); old=account(R_,tx,mult=M,etf2=False,volw=False,add=False); wr=account(R_,tx,mult=M,retail=True)
+sa=line('新規則',A); so=line('舊規則',old); sw_=line('含散戶空',wr)
+def weekly(v):
+    out=[];
+    for i,x in enumerate(v):
+        if i==len(v)-1 or datetime.date.fromisoformat(v[i+1][0]).isocalendar()[1]!=datetime.date.fromisoformat(x[0]).isocalendar()[1]: out.append([x[0],round(x[1],3)])
+    return out
+import datetime
+d0=[x[0] for x in A]; hold=lambda src: [(d,src[d][3]/src['2018-08-08'][3]) for d in d0 if d in src]
+h50=hold(e0); h2=hold(E2); s50=line('0050 不動',h50); s2=line('正2 不動',h2)
+yr={}
+for nm,v in(('new',A),('old',old),('h50',h50)):
+    m={}; 
+    for d,x in [(x[0],x[1]) for x in v]: m[d[:4]]=x
+    p=1.; yr[nm]={}
+    for y in sorted(m): yr[nm][y]=round((m[y]/p-1)*100,1); p=m[y]
+print(yr)
+# 81 組鄰近參數
+fr=foreign.load(data.R+'data/foreign.csv'); orr=opt_foreign.load(data.R+'data/opt_foreign.csv'); nb=[]
+for l,w,a,b in itertools.product((4,5,6),(40,60,90),(1.25,1.5,1.75),(-1.25,-1.5,-1.75)):
+    f=lambda z:{d:(1.5*np.sign(v)*(1 if v>0 else 1) if False else v) for d,v in z.items()}
+    # 門檻不同：把 z 依門檻縮放到 ±1.5
+    sc=lambda z:{d:(v*1.5/a if v>0 else v*1.5/-b) for d,v in z.items()}
+    Q,t2,_=rules(end='2026-12-17',ZT=sc(zc(fr,l,w)),ZO=sc(zc(orr,l,w))); nb.append(st(account(Q,t2,mult=M)))
+nm=lambda k:np.round(np.percentile([x[k] for x in nb],[5,25,50,75,95]),2); print('鄰居 年化',nm('cagr'),'Sharpe',nm('sh'),'回檔',nm('dd'))
+def tr_row(x,held=False):
+    a=[q for q in x.get('adds',[])]; return [x['entryDate'],('期貨' if '外資期貨' in x['entryWhy'] else '選擇權')+('（半倉）' if x['size']<1 else ''),x['exitDate'],x['pct'],x['wR'],x['why'][:4] if '停損' in x['why'] else '外資轉空',[q['kind'] for q in a]]
+t=R_['txL'][1]; rows=[tr_row(x) for x in t[-12:]]
+pr=[['放空',p['entryDate'],p['exitDate'],round((p['entry']-p['exit'])/p['entry']*100,2),p['why']] for p in R_['runs'] if p['exitDate']][-8:]
+p=R_['txL'][0]; print('持有中',p and (p['entryDate'],p['entry'],p['stop'],p['size'],swing.eff_lev(p),swing.target_lev(p)))
+gp=[x['gapA'] for x in t]; print('跳空',len(gp),np.mean(gp).round(3),np.std(gp,ddof=1).round(3))
+R0,tx0,sx0=rules(end='2026-12-10'); us_=us(R0,sx0,tx0,volw=True); su=line('美國帳戶',us_); usd=[(d,USD[d][1]*FX[FK[bisect.bisect_right(FK,d)-1]][1]/USD['2018-08-08'][1]/FX[FK[bisect.bisect_right(FK,'2018-08-08')-1]][1]) for d in [b['d'] for b in sx0] if d>='2018-08-09' and d in USD]; sud=line('USD 不動（台幣）',usd)
+json.dump(dict(asof=A[-1][0],eq=weekly(A),old=weekly(old),h50=weekly(h50),s=sa,so=so,sr=sw_,s50=s50,s2=s2,yr=yr,nb={k:list(map(float,nm(k))) for k in('cagr','sh','dd')},trades=rows,posts=pr,us=dict(s=su,hold=sud,eq=weekly(us_),n=len(R0['soxL'][1]),rows=[[x['entryDate'],'外資' if '外資' in x['entryWhy'] else '美國散戶',x['exitDate'],x['pct'],x['R']] for x in R0['soxL'][1][-8:]])),open('page_data.json','w'),ensure_ascii=False)
+for r in rows: print(r)
+print(pr)
