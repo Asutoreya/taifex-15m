@@ -9,6 +9,7 @@
 
 <div class="tab" id="p-today">
 <section class="card"><div class="acct"><label for="capTW">台灣帳戶淨值</label><span class="fld"><input id="capTW" type="text" inputmode="numeric" autocomplete="off" value="400,000"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">口數和金額都用這個數字算。填現在的總值（含沒平倉的賺賠），賺賠多了就更新。</span></div></section>
+<section class="card" aria-labelledby="hMk"><h2 id="hMk">規則現在的部位和進出場時間</h2><div class="two" id="mkBox" style="margin-top:8px"></div></section>
 <div class="two">
 <section class="card" aria-labelledby="hPos"><div class="hd"><h2 id="hPos">我的部位</h2><button id="edit" type="button">填寫部位</button></div>
 <form id="form" hidden autocomplete="off"><div class="grid">
@@ -26,11 +27,12 @@
 <section class="card" aria-labelledby="hSig"><h2 id="hSig">下一個進場訊號</h2><div id="sig"></div></section>
 </div>
 <section class="card" id="usToday" hidden aria-labelledby="hUs"><h2 id="hUs">美國帳戶</h2><div id="usBox"></div></section>
+<details id="dDates"><summary>每項資料的日期<span class="x" id="datesX"></span></summary><div class="bd"><div id="dates"></div><p class="sm mut">台指、外資：期交所每天約 16:40 公布，頁面約 17:13 更新（晚了會在 18:13、20:13、21:13 再試）。費半、標普：美股收盤是台北清晨 05:00（夏天 04:00），頁面約 06:13 更新。0050 用 Yahoo，有時晚一天。休市日不算晚。</p></div></details>
 <details id="dFair"><summary>台股現在貴不貴<span class="x" id="fairX"></span></summary><div class="bd" id="fair"></div></details>
 </div>
 
 <div class="tab" id="p-rules" hidden>
-<section class="card"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:30 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。要下單時，微台早上 08:45 開盤下，正2 和 0050 早上 09:00 開盤下。</p><p class="mut sm" style="margin-top:6px">盤中只有一件事要處理：碰到停損。所以進場後一定要先在券商掛好停損觸價單。</p></section>
+<section class="card"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:15 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。<b>台指</b>：微台 08:45 開盤下，正2 和 0050 09:00 開盤下。<b>費半（USD）和 EWT</b>：訊號隔天晚上美股開盤下，台北 22:30（夏天 21:30）。</p><p class="mut sm" style="margin-top:6px">盤中只有一件事要處理：碰到停損。所以進場後一定要先在券商掛好停損觸價單。</p></section>
 <h2>現在手上是什麼，就看哪一張</h2>
 <details id="s-flat"><summary>空手的時候<span class="x"></span></summary><div class="bd"><ul class="rules">
 <li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 做多</div></li>
@@ -67,7 +69,7 @@
 <details><summary>訊號是什麼意思</summary><div class="bd"><dl>
 <div><dt>外資期貨 z</dt><dd>外資在台指期的淨部位，5 天變化比平常大多少。+1.5 以上是明顯轉多，−1.5 以下是明顯轉空。期交所每天約 15:00 公布。<span class="mut sm">（大台＋小台÷4 的淨未平倉，5 日變化 ÷ 近 60 日標準差）</span></dd></div>
 <div><dt>外資選擇權 z</dt><dd>同樣算法，看外資選擇權「買權 − 賣權」的淨金額。只拿來進場，出場只看期貨 z。</dd></div>
-<div><dt>美國散戶 z</dt><dd>美國小額交易人在那斯達克期貨的部位，2 週變化比平常大多少。週二的部位，週五才公布。散戶大買但台指已經走弱，常常是反彈失敗。</dd></div>
+<div><dt>美國散戶 z</dt><dd>美國 CFTC 每週「交易人持倉報告」裡，那斯達克 100 期貨的「非報告部位」（部位小到不用申報的交易人，大多是散戶）。z＝淨多單 2 週變化 ÷ 過去 52 週「2 週變化」的標準差。通常是週二的部位，台北週六清晨 04:30（夏天 03:30）公布，遇到假期會提前或延後。用在兩條規則：z ≤ −1.5（散戶大賣）→ 下週一晚上美股開盤買費半兩倍（USD）；z ≥ +1.5（散戶大買）且台指在季線下 → 放空台指。</dd></div>
 <div><dt>季線、200 日線</dt><dd>最近 60 天、200 天收盤的平均。</dd></div>
 <div><dt>ATR</dt><dd>最近 20 天平均一天的波動點數。停損、口數、0050 的比例都用它算。</dd></div>
 <div><dt>R</dt><dd>1R＝全倉的單碰一次停損虧的錢。賺 +2R 就是賺了 2 次停損的錢。</dd></div>
@@ -121,4 +123,4 @@
 <details class="in2"><summary>美國散戶放空，全部 12 筆（2011 年起）</summary><div class="bd"><div class="scroll"><table id="trS"></table></div><p class="sm mut">58% 賺錢，平均 +0.67R。加進台灣帳戶後，8 年回測從 <span class="num" id="rsA"></span> 萬變 <span class="num" id="rsB"></span> 萬，但只有 8 筆，當作加分就好。2018 年以前沒有外資資料。</p></div></details></section>
 </div>
 </main>
-<footer><div class="in"><p>資料：期交所（台指、外資）、Yahoo（費半、標普、0050、加權指數、美國 10 年債）、CFTC（美國散戶）、券商公開的 EPS 預估。每天收盤後自動計算，這頁約在 06:35、17:35、21:35 更新。</p><p style="margin-top:6px">這是規則整理和試算，不是投資建議。</p></div></footer>
+<footer><div class="in"><p>資料：期交所（台指、外資）、Yahoo（費半、標普、0050、加權指數、美國 10 年債）、CFTC（美國散戶）、券商公開的 EPS 預估。每天收盤後自動計算，這頁在台北 06:13、17:13、18:13、20:13、21:13 自動更新；打開頁面時資料舊了也會自動更新一次。</p><p style="margin-top:6px">這是規則整理和試算，不是投資建議。</p></div></footer>

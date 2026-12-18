@@ -6,6 +6,6 @@ sh=[["2012-04-16","2012-06-18",5.19,1.64],["2013-06-24","2013-06-28",-2.68,-1.0]
 BT=dict(s=d['s'],s50=d['s50'],sr=d['sr'],nb=d['nb'],yr={k:d['yr'][k] for k in('new','h50')},eq=d['eq'],h50=d['h50'],trades=d['trades'],posts=d['posts'],shorts=sh,us=d['us']['s'],n=67,win=58,avgR='0.90',
  steps=[['舊規則（半倉補滿已含）',4313,78.6,-20.1,2.25],['＋零頭用正2 補滿',5496,84.0,-20.3,2.27],['＋0050 看波動買',5999,86.0,-17.9,2.39],['＋賺錢後補口數（現在）',6507,87.9,-17.9,2.40]])
 j=lambda x:json.dumps(x,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')
-js=open('app.js',encoding='utf-8').read().replace('__BT__',j(BT)).replace('__SNAP__',j(S))
+js=open('app.js',encoding='utf-8').read().replace('__BT__',j(BT)).replace('__SNAP__',j(S)).replace('__SYNC__',j(__import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')))
 open('index.html','w',encoding='utf-8').write(open('head.html',encoding='utf-8').read()+open('body.html',encoding='utf-8').read()+'<script>\n'+js+'</script></body></html>\n')
 print(len(js), len(open('index.html').read()))
