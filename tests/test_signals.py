@@ -220,3 +220,11 @@ R_ = S.run_rules(tx, tx, {D[110]: 2.0}, {}, {D[107]: 2.0}, ok)           # 散�
 assert R_["txL"][0] or R_["txL"][1]
 assert all(not (t["entryDate"] >= D[111] and t["entryDate"] <= (R_["txL"][1][0]["exitDate"] if R_["txL"][1] else D[-1])) for t in R_["txS"][1] + ([R_["txS"][0]] if R_["txS"][0] else [])), R_["txS"]
 print("test_signals OK")
+
+# 16 規則部位從 RULE_START 連續跑；實戰追蹤只算 LIVE_START 以後進場的單
+S.LIVE_START = "2026-12-10"
+p0 = {"entryDate": "2026-12-08"}; tr = [{"entryDate": "2026-12-01", "R": 1}, {"entryDate": "2026-12-11", "R": -1}]
+assert S.live_part(p0, tr) == (None, [tr[1]]) and S.live_part({"entryDate": "2026-12-10"}, [])[0]
+assert S.us_open_tpe("2026-12-18") == "22:30" and S.us_open_tpe("2026-07-01") == "21:30" and S.us_open_tpe("2026-03-09") == "21:30" and S.us_open_tpe("2026-03-06") == "22:30"
+assert S.us_when("2026-12-18") == "12/21（一）台北 22:30 美股開盤"
+print("test_signals 16 OK")

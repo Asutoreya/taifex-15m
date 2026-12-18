@@ -44,7 +44,10 @@ import foreign  # noqa: E402
 import opt_foreign  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LIVE_START = "2026-12-10"
+LIVE_START = "2026-12-10"   # 實戰追蹤（燈號、累積 R）從這天起算
+# 規則現在手上有什麼：從 RULE_START（空手）連續跑下來，才不會漏掉 LIVE_START 以前進場、還沒出場的單（例：2026/12/8 的台指與費半）。
+# 選在美股濾網（費半 200 日線）資料夠長、而且三套規則都空手的日子；和 research 分支從 2018 跑的結果逐筆相同。
+RULE_START = "2026-06-01"
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
 NQ_CODE = "20974+"
 NEAR = 1.0
@@ -511,7 +514,12 @@ def build(data_dir, offline=False):
     ZO = {**opt_foreign.z_all(os.path.join(data_dir, "opt_foreign.csv")), **opt_foreign.z_by_date(oj)}
     net = update_cftc(data_dir, offline, log)
     ZU = retail_z(net)
-    R_ = run_rules(tx, sox, ZT, ZO, ZU, filt)
+    global LIVE_START
+    live0, LIVE_START = LIVE_START, RULE_START
+    try:
+        R_ = run_rules(tx, sox, ZT, ZO, ZU, filt)
+    finally:
+        LIVE_START = live0
     txL, soxL, txS, longs, skipped = R_["txL"], R_["soxL"], R_["txS"], R_["longs"], R_["skipped"]
 
     zd = max(ZT) if ZT else None
@@ -526,7 +534,7 @@ def build(data_dir, offline=False):
     us_next = bool(soxL[0] and not leaving(soxL))
     t, s = tx[-1], sox[-1]
     out = {
-        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "log": log,
+        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "ruleStart": RULE_START, "log": log,
         "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1)},
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
         "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
@@ -664,11 +672,35 @@ def describe(key, pos, trades, pend, bars, side, o):
     return {"status": status, "pos": pos, "lev": lv, "pending": pe and {"action": pe[0], "why": pe[1], "signalDate": pe[2]},
             "near": near, "trades": trades[-10:],
             "lastClosed": trades[-1] if trades and trades[-1]["exitDate"] == b["d"] else None,
-            "track": track(key, pos, trades, b, side), "gap": gap_watch(key, pos, trades)}
+            "track": track(key, *live_part(pos, trades), b, side), "gap": gap_watch(key, *live_part(pos, trades))}
+
+
+def live_part(pos, trades):
+    """實戰追蹤只算 LIVE_START 以後進場的單。"""
+    return (pos if pos and pos["entryDate"] >= LIVE_START else None), [t for t in trades if t["entryDate"] >= LIVE_START]
 
 
 NAMES = {"txLong": "台指做多", "soxLong": "費半兩倍做多", "txShort": "台指做空"}
 WHEN = {"txLong": "明天日盤 08:45 開盤", "soxLong": "下一個美股交易日開盤（台北晚上）", "txShort": "下一個日盤 08:45 開盤"}
+
+
+def us_open_tpe(d):
+    """美股日期 d（YYYY-MM-DD）開盤的台北時間：夏令 21:30、冬令 22:30（3 月第 2 個週日～11 月第 1 個週日是夏令）。"""
+    y, m, dd = map(int, d.split("-"))
+    import datetime as _dt
+    def nth_sun(mo, n):
+        x = _dt.date(y, mo, 1); x += _dt.timedelta(days=(6 - x.weekday()) % 7); return x + _dt.timedelta(weeks=n - 1)
+    day = _dt.date(y, m, dd)
+    return "21:30" if nth_sun(3, 2) <= day < nth_sun(11, 1) else "22:30"
+
+
+def us_when(sig):
+    """訊號日（台股日期）→ 執行的美股日：訊號日之後的下一個平日；回傳「M/D（週）台北 HH:MM」。"""
+    import datetime as _dt
+    x = _dt.date.fromisoformat(sig) + _dt.timedelta(days=1)
+    while x.weekday() >= 5:
+        x += _dt.timedelta(days=1)
+    return f"{x.month}/{x.day}（{'一二三四五六日'[x.weekday()]}）台北 {us_open_tpe(x.isoformat())} 美股開盤"
 
 
 def notify(out, data_dir):
@@ -680,7 +712,8 @@ def notify(out, data_dir):
         msg = None
         if s["pending"]:
             act = "進場" if s["pending"]["action"] == "enter" else "出場"
-            msg = (f"{NAMES[key]}｜{WHEN[key]}{act}", s["pending"]["why"])
+            when = us_when(s["pending"]["signalDate"] if "散戶" not in s["pending"]["why"] else release(s["pending"]["signalDate"])) if key == "soxLong" else WHEN[key]
+            msg = (f"{NAMES[key]}｜{when}{act}", s["pending"]["why"] + (f"\n停損看費半：成交時指數 − 2×ATR（約 {2 * out['sox']['atr']:,.0f} 點）" if key == "soxLong" and act == "進場" else ""))
         elif s["lastClosed"]:
             c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
         if msg:
@@ -717,7 +750,7 @@ def notify(out, data_dir):
             out.setdefault("push", {})["post"] = r
             if ok:
                 st["post"] = k
-    for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天開盤", "0050"), "us": ("美國帳戶 EWT", "今晚美股開盤", "EWT")}.items():
+    for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天 09:00 開盤", "0050"), "us": ("美國帳戶 EWT", f"今晚台北 {us_open_tpe(out['tx']['date'])} 美股開盤", "EWT")}.items():
         sl = (out.get("sleeves") or {}).get(key)
         if sl and sl["action"] in ("buy", "sell", "adjust"):
             k = f"etf_{key}|{sl['action']}|{sl['date']}"
