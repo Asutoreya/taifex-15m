@@ -28,7 +28,7 @@ def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU):
 def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=False,add=True,top=True,start='2018-08-09',cost=2.,min_etf=1e4,swv=None,hard=True,post_k=1.25):
     """台灣帳戶：逐日算帳。回傳 (淨值/本金, 每日持有敘述)。"""
     ix={b['d']:i for i,b in enumerate(tx)}; s=bisect.bisect_left([b['d'] for b in tx],start)
-    L_=R_['txL'][1]+([dict(R_['txL'][0],exitDate=None,exit=None,why='',full=R_['txL'][0]['lev'],lev=R_['txL'][0]['lev']*R_['txL'][0]['size'])] if R_['txL'][0] else [])
+    L_=R_['txL'][1]+([dict(R_['txL'][0],exitDate=None,exit=None,why='',full=R_['txL'][0]['lev'],lev=swing.size_lev(R_['txL'][0]['lev'],R_['txL'][0]['size']))] if R_['txL'][0] else [])
     ent={t['entryDate']:t for t in L_}; shs={r['entryDate']:r for r in R_['runs']} if short else {}
     rs={t['entryDate']:t for t in R_['txS'][1]+([dict(R_['txS'][0],exitDate=None,exit=None,why='')] if R_['txS'][0] else [])} if retail else {}
     sysm=R_['longs']+([(R_['txS'][0],R_['txS'][1])] if retail else [])

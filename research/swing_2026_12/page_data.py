@@ -38,9 +38,10 @@ R0,tx0,sx0=rules(end='2026-12-10'); us_=us(R0,sx0,tx0,volw=True); su=line('美�
 import usmkt, live_backtest as LB
 def flags(vix,u200=False):
     usmkt.VIX_BOOST=25. if vix else 999.; LB.USE200=u200; LB._f.clear(); return rules(end=END)[0]
-R1=flags(False); RV=flags(True); RA=flags(True,True)
+swing.MAX_LEV=99.; R1=flags(False); RV=flags(True); RA=flags(True,True)
+swing.MAX_LEV=3.; RC=flags(True,True)   # 2026/12/20 起多單總槓桿上限 3 倍
 steps=[]
-for lab,RR,kw in (('舊規則（半倉補滿已含）',R1,dict(etf2=False,volw=False,add=False,post_k=1.)),('＋零頭用正2 補滿',R1,dict(volw=False,add=False,post_k=1.)),('＋0050 看波動買',R1,dict(add=False,post_k=1.)),('＋賺錢後補口數',R1,dict(post_k=1.)),('＋VIX 25 以上、台指在季線上加大 1.5 倍',RV,dict(post_k=1.)),('＋台指在 200 日線下最多半倉',RA,dict(post_k=1.)),('＋放空 2 天口數 ×1.25（現在）',RA,{})):
+for lab,RR,kw in (('舊規則（半倉補滿已含）',R1,dict(etf2=False,volw=False,add=False,post_k=1.)),('＋零頭用正2 補滿',R1,dict(volw=False,add=False,post_k=1.)),('＋0050 看波動買',R1,dict(add=False,post_k=1.)),('＋賺錢後補口數',R1,dict(post_k=1.)),('＋VIX 25 以上、台指在季線上加大 1.5 倍',RV,dict(post_k=1.)),('＋台指在 200 日線下最多半倉',RA,dict(post_k=1.)),('＋放空 2 天口數 ×1.25',RA,{}),('＋多單總槓桿上限 3 倍（現在）',RC,{})):
     x=st(account(RR,tx,mult=M,**kw)); steps.append([lab,round(x['fin']),round(x['cagr'],1),round(x['dd'],1),round(x['sh'],2)])
 print(steps)
 wr_=sorted([x['wR'] for x in t],reverse=True); bo=[x for x in t if x['size']>1]
