@@ -33,7 +33,7 @@ const showCaps=()=>{for(const k of ['TW','US'])if(document.activeElement!==$('ca
 const levCap=(p,a,l=LEV,r=RISK)=>a?Math.min(l,r/(2*a/p)):l;
 function split(C,p,L){const one=p*10,q=Math.floor(C*L/one+1e-9),cash=Math.max(0,C*.9-q*one*.1);let e=Math.min((C*L-q*one)/2,cash);e=e>=10000?Math.round(e/1000)*1000:0;return{q,e,lev:C?(q*one+2*e)/C:0}}
 const lots=s=>[s.q?`微台 <b class="nw">${f0(s.q)} 口</b>`:'',s.e?`正2 <b class="nw">約 ${wan(s.e)} 萬元</b>`:''].filter(Boolean).join('＋')||'資金太少，買不到';
-const shortQ=(C,p,a)=>Math.floor(C*levCap(p,a)/(p*10)+1e-9);
+const POSTK=()=>S.postK||1.25,shortQ=(C,p,a)=>Math.floor(C*levCap(p,a)*POSTK()/(p*10)+1e-9);
 const shortTxt=()=>{const q=shortQ(CAPS.TW,S.tx.close,S.tx.atr);return q?`微台 <b class="nw">${f0(q)} 口</b>`:`00632R <b class="nw">約 ${wan(CAPS.TW)} 萬元</b>（不夠 1 口微台）`};
 function retailQ(){const C=CAPS.TW,p=S.tx.close,a=S.tx.atr;let q=Math.floor(C*levCap(p,a,1.25,.075)/(p*10));if(!q&&2*a*10<=.15*C)q=1;return q}
 
@@ -94,7 +94,7 @@ function calc(){const m=MY;if(!m)return null;
   c.near=!hit&&c.dist<.5*atr;const z=S.foreign?.z,zu=S.retail?.z;
   c.zx=z!=null&&(side>0?z<=-1.5:z>=1.5);c.zn=z!=null&&!c.zx&&(side>0?z<=-1:z>=1);c.ux=m.mode==='retail'&&zu!=null&&zu<=-1.5&&S.retail.release>=m.date;
   c.cover=post&&!hit&&c.days>=2;
-  if(side>0&&!hit&&(m.mode==='half'||m.mode==='full')){const L=levCap(m.px,a0);c.full=L;c.target=L*(m.mode==='half'?.5:m.mode==='boost'?1.5:1);
+  if(side>0&&!hit&&(m.mode==='half'||m.mode==='full'||m.mode==='boost')){const L=levCap(m.px,a0);c.full=L;c.target=L*(m.mode==='half'?.5:m.mode==='boost'?1.5:1);
     if(m.mode==='half'){c.topP=m.px+2*a0;c.topStop=stop>=m.px;c.topClose=px>=c.topP;c.top=c.topStop&&c.topClose&&!c.zx}
     const T=c.target*.9,w=u+k*val(px)/px;                        // 收盤漲到 P 時：槓桿＝w×P ÷（C＋w×(P−px)）
     c.low=c.eff<T;c.add=!c.top&&!c.zx&&c.low&&px>m.px;
@@ -110,7 +110,7 @@ const modeName=m=>({half:'半倉，之後可以補滿',full:'全倉',boost:'VIX 
 const stopLine=(e,s=1)=>`成交價 ${s>0?'−':'+'} ${f0(2*S.tx.atr)} 點（照今天收盤估約 ${f0(e-s*2*S.tx.atr)}）`;
 function verdict(){const c=calc(),sy=S.systems||{},L=sy.txLong||{},H=sy.txShort||{},ps=S.postShort,tw=S.sleeves?.tw,p=S.tx.close,C=CAPS.TW;
   const W=whenOf(S.tx.date),T=`${W.day} 08:45`,T9=`${W.day} 09:00`,pe=L.pending,ent=pe?.action==='enter',z=S.foreign?.z;
-  const enterSteps=()=>{const half=/減半/.test(pe.why),big=/×1\.5/.test(pe.why),s=split(C,p,levCap(p,S.tx.atr)*(half?.5:big?1.5:1)),st=[];
+  const enterSteps=()=>{const half=/減半|最多半倉/.test(pe.why),big=/×1\.5/.test(pe.why),s=split(C,p,levCap(p,S.tx.atr)*(half?.5:big?1.5:1)),st=[];
     if(tw&&+tw.held>0)st.push(['先賣掉 0050','09:00 開盤賣。期貨戶要先有足夠的保證金']);
     if(s.q)st.push([`${T} 買進微台 <b>${f0(s.q)} 口</b>`,'開盤就買，不用等價位']);
     if(s.e)st.push([`${T9} 買進正2（00631L）<b>約 ${wan(s.e)} 萬元</b>`,s.q?'補不夠 1 口的零頭':'資金不夠 1 口微台，全部用正2']);
@@ -172,10 +172,11 @@ function sigHtml(){const z=S.foreign?.z,o=S.optForeign?.z,f=S.usFilter||{},tx=S.
   h.push(`<p class="sm mut">${c&&c.side>0?'你已經有多單，新訊號不加碼。這裡先看看就好。':'兩個訊號，任何一個成立就隔天 08:45 做多。'}</p>`);
   if(z!=null)h.push(sig('外資期貨 z',sg(z),z>=1.5?'go':z>=1||z<=-1?'near':'',z>=1.5?'成立':z<=-1.5?'轉空':z<0?`離出場線差 ${(z+1.5).toFixed(2)}`:`還差 ${(1.5-z).toFixed(2)}`,meter(z,-3,3,Z,zm,`外資期貨 z ${sg(z)}`),'到 +1.5 就做多，到 −1.5 就出場',`${md(S.foreign.date)} 收盤`));
   if(o!=null)h.push(sig('外資選擇權 z',sg(o),o>=1.5&&up&&!(z<=-1.5)?'go':o>=1&&up?'near':'',o>=1.5?(up?(z<=-1.5?'期貨轉空，不算':'成立'):'在季線下，不算'):!up?'在季線下，不算':`還差 ${(1.5-o).toFixed(2)}`,meter(o,-3,3,[[1.5,3,'g']],[[1.5,'+1.5']],`外資選擇權 z ${sg(o)}`),`到 +1.5，而且台指要在季線上。台指 ${f0(tx.close)}，季線 ${f0(tx.ma60)}（${up?'高':'低'} ${f0(Math.abs(tx.close-tx.ma60))} 點）`,`${md(S.optForeign.date)} 收盤`));
-  h.push(`<h3 style="margin-top:12px">進場前的美股檢查</h3><p class="sm mut">看訊號日前一晚的美股收盤。費半現在 ${md(S.sox?.date)} 收 ${f0(S.sox?.close)}</p>`);
+  h.push(`<h3 style="margin-top:12px">進場前的檢查</h3><p class="sm mut">美股看訊號日前一晚的收盤，台指看訊號日收盤。費半現在 ${md(S.sox?.date)} 收 ${f0(S.sox?.close)}</p>`);
   if(f.spx20!=null){const v=f.spx20*100;h.push(sig('標普 500 二十天',sg(v,v<-4.5&&v>-5.5?2:1)+'%',v<-5?'bad':v<-4?'near':'ok',v<-5?'擋住，不進場':v<-4?'快擋住了':'可以進場',meter(v,-12,12,[[-12,-5,'r']],[[-5,'−5%']],`標普 500 二十天 ${sg(v)}%`),'跌超過 5% 就不進場',`${md(f.usDate)} 美股收盤`))}
-  if(f.vix!=null){const v=f.vix,dn=f.twAbove===false;h.push(sig('VIX',v.toFixed(1),f.skip||dn?'':v>=25?'go':v>=22?'near':'ok',f.skip?'標普擋住，不看':dn?'季線下，不加大':v>=25?'加大 1.5 倍':`還差 ${(25-v).toFixed(1)}`,meter(v,10,45,[[25,45,'g']],[[25,'25']],`VIX ${v.toFixed(1)}`),`標普沒擋住、台指又在季線上時，25 以上就不減半、槓桿加大 1.5 倍${dn?`。台指 ${f0(tx.close)} 在季線 ${f0(tx.ma60)} 下，現在 VIX 再高也不加大`:''}`,`${md(f.vixDate)} 美股收盤`))}
-  if(f.soxGap!=null){const v=f.soxGap*100,ma=S.sox?.date===f.usDate?S.sox.close/(1+f.soxGap):0;h.push(sig('費半離 200 日線',pc(v),f.boost?'':v<10?'near':'ok',f.boost?'VIX 高，不看':v<10?'只買半倉':'可以買全倉',meter(v,-40,40,[[-40,10,'y'],[10,40,'g']],[[10,'+10%']],`費半離 200 日線 ${sg(v)}%`),`不到 +10% 就只買一半${ma&&v<10?`。費半要到約 ${f0(ma*1.1)}，現在 ${f0(S.sox.close)}`:''}`,`${md(f.usDate)} 美股收盤`))}
+  if(tx.ma200){const v=(tx.close/tx.ma200-1)*100,lo=v<0;h.push(sig('台指離 200 日線',pc(v),f.skip?'':lo?'near':'ok',f.skip?'標普擋住，不看':lo?'最多半倉':'沒擋',meter(v,-30,30,[[-30,0,'y'],[0,30,'g']],[[0,'0%']],`台指離 200 日線 ${sg(v)}%`),`在 200 日線下，做多最多半倉、也不加大。台指 ${f0(tx.close)}，200 日線 ${f0(tx.ma200)}`,`${md(tx.date)} 收盤`))}
+  if(f.vix!=null){const v=f.vix,dn=f.twAbove===false;h.push(sig('VIX',v.toFixed(1),f.skip||dn||f.below200?'':v>=25?'go':v>=22?'near':'ok',f.skip?'標普擋住，不看':f.below200?'200 日線下，不加大':dn?'季線下，不加大':v>=25?'加大 1.5 倍':`還差 ${(25-v).toFixed(1)}`,meter(v,10,45,[[25,45,'g']],[[25,'25']],`VIX ${v.toFixed(1)}`),`標普沒擋住、台指在 200 日線和季線上時，25 以上就不減半、槓桿加大 1.5 倍${dn?`。台指 ${f0(tx.close)} 在季線 ${f0(tx.ma60)} 下，現在 VIX 再高也不加大`:''}`,`${md(f.vixDate)} 美股收盤`))}
+  if(f.soxGap!=null){const v=f.soxGap*100,ma=S.sox?.date===f.usDate?S.sox.close/(1+f.soxGap):0;h.push(sig('費半離 200 日線',pc(v),f.boost||f.below200?'':v<10?'near':'ok',f.boost?'VIX 高，不看':f.below200?'台指已經半倉':v<10?'只買半倉':'可以買全倉',meter(v,-40,40,[[-40,10,'y'],[10,40,'g']],[[10,'+10%']],`費半離 200 日線 ${sg(v)}%`),`不到 +10% 就只買一半${ma&&v<10?`。費半要到約 ${f0(ma*1.1)}，現在 ${f0(S.sox.close)}`:''}`,`${md(f.usDate)} 美股收盤`))}
   if(f.spx20==null&&f.soxGap==null)h.push('<p class="sm mut">美股資料抓不到，這次不套用檢查。</p>');
   const L=levCap(tx.close,tx.atr),k=f.skip?0:f.boost?1.5:f.half?.5:1,s=split(CAPS.TW,tx.close,L*(k||1));
   h.push(k?`<div class="box"><b>如果現在出現訊號，要買：</b><br>${lots(s)}${k<1?'（半倉）':k>1?'（VIX 加大 1.5 倍）':''}<br><span class="sm mut">合計 ${s.lev.toFixed(2)} 倍，碰一次停損約虧 ${wan(s.lev*CAPS.TW*2*tx.atr/tx.close)} 萬元（${(s.lev*200*tx.atr/tx.close).toFixed(1)}%）</span></div>`:`<div class="box r"><b>現在就算有訊號也不進場。</b><br><span class="sm">標普 500 二十天跌超過 5%，先躲大跌。</span></div>`);
@@ -213,7 +214,7 @@ function fairShow(){const c=fair();if(!c){$('fairX').textContent='';$('fair').in
   <p class="sm">公道價＝合理本益比 × 未來一年 EPS。EPS 用市場預估 ${f0(c.m)} 元，現在的本益比是 ${c.pe.toFixed(1)} 倍；2016～2025 平均 ${c.bp} 倍。美國 10 年債 ${c.y.toFixed(2)}%，比那時的平均 ${c.by}% 高，所以合理本益比要往下調。</p><p class="sm mut">只看長期貴不貴，不影響進出場。EPS ${esc(c.upd||'')} 整理，景氣好時常常偏樂觀。</p>`}
 
 /* ---------- 規則、績效 ---------- */
-const LAMP={ok:['正常','ok'],half:['部位減半','near'],stop:['先暫停','bad'],fail:['規則失效','bad']},NAME={txLong:'台指做多',txShort:'台指放空（美國散戶）',soxLong:'費半兩倍做多'};
+const LAMP={ok:['正常','ok'],check:['要檢查','near'],half:['要檢查','near'],stop:['先暫停','bad'],fail:['規則失效','bad']},NAME={txLong:'台指做多',txShort:'台指放空（美國散戶）',soxLong:'費半兩倍做多'};
 function trkHtml(k){const s=S.systems?.[k],t=s?.track;if(!t)return'';const [n,c]=LAMP[t.level]||LAMP.ok,w=Math.min(100,Math.max(0,t.ddR/t.stopLine*100)),h=Math.min(100,t.halfLine/t.stopLine*100),hs=t.hist||{};
   return `<div><h3>${NAME[k]}<span class="pill ${c}">${n}</span></h3><p class="sm mut">${t.n?`${t.n} 筆，贏 ${t.wins} 筆，累積 <b>${sg(t.nowR)}R</b>，平均 ${sg(t.avgR??0)}R（回測 ${sg(hs.avgR??0)}R）`:`還沒有平倉的單${t.openR?`，持有中 ${sg(t.openR)}R`:''}。回測平均一筆 ${sg(hs.avgR??0)}R，一年約 ${hs.perYear<1?'1':Math.round(hs.perYear)} 筆`}</p><div class="dd" role="img" aria-label="目前回檔 ${sg(t.ddR,1)}R"><i class="${esc(t.level)}" style="width:${w}%"></i><u style="left:${h}%"></u></div><p class="sm mut">現在回檔 ${Math.abs(t.ddR).toFixed(1)}R。${Math.abs(t.halfLine)}R 減半，${Math.abs(t.stopLine)}R 暫停${t.level!=='ok'?`<br><b>${esc(t.text)}</b>`:''}${k==='txLong'&&s.gap&&['watch','warn'].includes(s.gap.level)?`<br>${esc(s.gap.text)}`:''}</p></div>`}
 function states(){const c=calc(),sy=S.systems||{},ps=S.postShort;const st=c?(c.side>0?'long':c.m.mode==='post2'?'post':'short'):'flat';
@@ -221,7 +222,7 @@ function states(){const c=calc(),sy=S.systems||{},ps=S.postShort;const st=c?(c.s
   $('wNow').textContent=S.sleeves?.tw?.weightIf!=null?`${Math.round(S.sleeves.tw.weightIf*100)}%（照現在的波動）`:'一部分'}
 function sizeShow(){const p=S.tx.close,a=S.tx.atr,L=levCap(p,a),r=k=>{const s=split(CAPS.TW,p,L*k);return `<tr><td>${k===1?'全倉':k>1?'VIX 加大':'半倉'}</td><td class="n">${s.q} 口</td><td class="n">${s.e?wan(s.e)+' 萬':'—'}</td><td class="n">${s.lev.toFixed(2)} 倍</td><td class="n">${f0(s.lev*CAPS.TW*2*a/p)}</td></tr>`},q=shortQ(CAPS.TW,p,a);
   $('sizeX').textContent=`淨值 ${wan(CAPS.TW)} 萬`;
-  $('sizeT').innerHTML=`<p class="sm mut">用淨值 ${f0(CAPS.TW)} 元、台指 ${f0(p)}、ATR ${f0(a)} 算：</p><div class="scroll"><table><tr><th>做多</th><th class="n">微台</th><th class="n">正2</th><th class="n">槓桿</th><th class="n">停損一次虧（元）</th></tr>${r(1)}${r(.5)}${r(1.5)}</table></div><p class="sm mut">放空 2 天：${q?`微台 ${q} 口`:`不夠 1 口，買 00632R 約 ${wan(CAPS.TW)} 萬元`}。美國散戶放空：${retailQ()?`微台 ${retailQ()} 口`:'不夠 1 口，不做'}。</p>`}
+  $('sizeT').innerHTML=`<p class="sm mut">用淨值 ${f0(CAPS.TW)} 元、台指 ${f0(p)}、ATR ${f0(a)} 算：</p><div class="scroll"><table><tr><th>做多</th><th class="n">微台</th><th class="n">正2</th><th class="n">槓桿</th><th class="n">停損一次虧（元）</th></tr>${r(1)}${r(.5)}${r(1.5)}</table></div><p class="sm mut">放空 2 天（做多全倉的 ${POSTK()} 倍）：${q?`微台 ${q} 口`:`不夠 1 口，買 00632R 約 ${wan(CAPS.TW)} 萬元`}。美國散戶放空：${retailQ()?`微台 ${retailQ()} 口`:'不夠 1 口，不做'}。</p>`}
 function results(){const b=BT,d=(x,n=0)=>Math.abs(x).toFixed(n);
   $('nbC').textContent=`約 ${d(b.nb.cagr[2])}%`;$('nbD').textContent=`−${d(b.nb.dd[2])}%`;$('nbW').textContent=`−${d(b.nb.dd[0])}%`;
   $('btH').textContent=`40 萬變 ${f0(b.s.fin)} 萬`;$('btC').textContent=d(b.s.cagr)+'%';$('btD').textContent='−'+d(b.s.dd)+'%';$('btS').textContent=b.s.sh.toFixed(2);$('b5C').textContent=d(b.s50.cagr)+'%';$('b5D').textContent='−'+d(b.s50.dd)+'%';$('b5S').textContent=b.s50.sh.toFixed(2);

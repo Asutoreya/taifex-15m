@@ -32,34 +32,35 @@
 </div>
 
 <div class="tab" id="p-rules" hidden>
-<section class="card"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:15 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。<b>台指</b>：微台 08:45 開盤下，正2 和 0050 09:00 開盤下。<b>費半（USD）和 EWT</b>：訊號隔天晚上美股開盤下，台北 22:30（夏天 21:30）。</p><p class="mut sm" style="margin-top:6px">盤中只有一件事要處理：碰到停損。所以進場後一定要先在券商掛好停損觸價單。</p></section>
+<section class="card"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:15 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。<b>台指</b>：微台 08:45 開盤下，正2 和 0050 09:00 開盤下。<b>費半（USD）和 EWT</b>：訊號隔天晚上美股開盤下，台北 22:30（夏天 21:30）。</p><p class="mut sm" style="margin-top:6px">日盤盤中只有一件事要處理：碰到停損。進場後在券商掛好停損觸價單，<b>只掛日盤</b>（08:45～13:45）。夜盤跌破不用動，隔天開盤還在停損外就開盤出。</p></section>
 <h2>現在手上是什麼，就看哪一張</h2>
 <details id="s-flat"><summary>空手的時候<span class="x"></span></summary><div class="bd"><ul class="rules">
 <li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 做多</div></li>
 <li><div class="c">外資<b>選擇權 z ≥ +1.5</b>，而且台指收盤在<b>季線上</b></div><div class="a">隔天 08:45 做多</div><div class="w">外資期貨 z ≤ −1.5 的那天不算</div></li>
 <li><div class="c">要做多之前，標普 500 <b>二十天跌超過 5%</b></div><div class="a">這次不進場</div><div class="w">最優先：VIX 再高也一樣不進場</div></li>
-<li><div class="c">標普沒擋住、<b>VIX 25 以上</b>，而且台指收盤在<b>季線上</b></div><div class="a">不減半，槓桿加大 1.5 倍</div><div class="w">市場剛恐慌過、外資又轉多，通常是落底後的反彈。台指在季線下（像 2022 年那種長空頭）就不加大。最多 3.75 倍，停損一樣是 2×ATR，所以碰一次停損會虧 1.5 倍（最多約淨值 22%）</div></li>
+<li><div class="c">標普沒擋住，台指收盤在 <b>200 日線下</b></div><div class="a">最多半倉，也不加大</div><div class="w">2022 年那種長空頭裡，外資訊號常常失靈。真實回測沒有少賺（那幾筆本來就半倉），但參數差一點的版本最差回檔從 −34% 降到 −30%</div></li>
+<li><div class="c">標普沒擋住、台指在 200 日線上、<b>VIX 25 以上</b>，而且台指收盤在<b>季線上</b></div><div class="a">不減半，槓桿加大 1.5 倍</div><div class="w">市場剛恐慌過、外資又轉多，通常是落底後的反彈。台指在季線下（像 2022 年那種長空頭）就不加大。最多 3.75 倍，停損一樣是 2×ATR，所以碰一次停損會虧 1.5 倍（最多約淨值 22%）</div></li>
 <li><div class="c">要做多之前，費半離 200 日線<b>不到 +10%</b></div><div class="a">只買一半（半倉）</div><div class="w">VIX 加大時不看這條。美股都看訊號日之前最後一個美股收盤；只管進場，不管出場和放空</div></li>
 <li><div class="c">沒有台指部位，<b>0050 收盤在自己的季線上</b></div><div class="a">隔天 09:00 買 0050，買帳戶的 <span id="wNow">—</span></div><div class="w">比例＝1% ÷ 台指每天的波動（ATR ÷ 收盤），最多 100%。每天重算，和手上差 2 成以上才調</div></li>
 <li><div class="c">0050 收盤<b>跌破季線</b>，或台指要進場</div><div class="a">隔天開盤賣掉 0050</div></li>
 <li><div class="c">美國散戶 z ≥ +1.5，而且台指收盤在季線下</div><div class="a">下一個開盤放空（一年約 1 次）</div><div class="w">週五公布，台北時間週六早上看得到，所以是下週一 08:45</div></li>
 </ul></div></details>
 <details id="s-long"><summary>抱多單的時候<span class="x"></span></summary><div class="bd"><ul class="rules">
-<li><div class="c">盤中<b>碰到停損</b></div><div class="a">馬上全部賣出，微台和正2 都賣</div><div class="w">開盤就跳空跌破，就用開盤價賣。停損出場不放空</div></li>
+<li><div class="c">日盤盤中<b>碰到停損</b></div><div class="a">馬上全部賣出，微台和正2 都賣</div><div class="w">停損只看日盤：夜盤跌破不用動，隔天開盤就跳空跌破，就用開盤價賣。回測一直是這樣算；夜盤也停損的話，8 年多 10 次停損、年化少約 5 個百分點。停損出場不放空</div></li>
 <li><div class="c">外資<b>期貨 z ≤ −1.5</b></div><div class="a">隔天 08:45 全部賣出，同一個開盤放空 2 天</div></li>
 <li><div class="c"><b>半倉</b>的單：停損已經移到進場價以上，而且收盤賺到 <b>+1R</b></div><div class="a">隔天開盤補到全倉</div><div class="w">+1R＝進場價 ＋ 2×ATR。只補一次，停損不變</div></li>
 <li><div class="c">收盤是賺的，而且<b>實際槓桿掉到目標的 9 成以下</b></div><div class="a">隔天開盤補口數，補回目標槓桿</div><div class="w">只加不減，停損不變。期貨賺錢時口數不會自己變多，這條就是把複利補回來；「今天」那頁會直接告訴你收盤到幾點要補</div></li>
 <li><div class="c">又出現一次做多訊號</div><div class="a">不加碼，繼續抱</div></li>
 <li><div class="c">以上都沒有</div><div class="a">繼續抱，只更新停損</div><div class="w">停損一開始＝進場價 − 2×ATR。之後每天收盤算「進場後最高價 − 3×ATR」，比較高就往上移，不往下移</div></li>
 </ul></div></details>
-<details id="s-post"><summary>放空 2 天的時候<span class="x"></span></summary><div class="bd"><p class="mut sm">只有「外資期貨 z ≤ −1.5 讓多單出場」時才做。停損出場的不做。</p><ul class="rules">
-<li><div class="c">盤中<b>漲到進場價 ＋ 2×ATR</b></div><div class="a">馬上回補</div></li>
+<details id="s-post"><summary>放空 2 天的時候<span class="x"></span></summary><div class="bd"><p class="mut sm">只有「外資期貨 z ≤ −1.5 讓多單出場」時才做。停損出場的不做。口數＝做多全倉目標槓桿的 1.25 倍（最多 3.1 倍，碰一次停損最多虧約 19%）。</p><ul class="rules">
+<li><div class="c">日盤盤中<b>漲到進場價 ＋ 2×ATR</b></div><div class="a">馬上回補</div><div class="w">一樣只看日盤</div></li>
 <li><div class="c"><b>第 2 個交易日收盤</b>了</div><div class="a">隔天 08:45 回補</div></li>
 <li><div class="c">中間又出現做多訊號</div><div class="a">隔天 08:45 回補，同時做多</div></li>
 <li><div class="c">錢不夠放空 1 口微台</div><div class="a">改買 00632R（台灣50反1）</div></li>
 </ul></div></details>
 <details id="s-short"><summary>抱空單的時候（美國散戶訊號）<span class="x"></span></summary><div class="bd"><ul class="rules">
-<li><div class="c">盤中<b>碰到停損</b></div><div class="a">馬上回補</div><div class="w">一開始＝進場價 ＋ 2×ATR；之後每天收盤算「進場後最低價 ＋ 3×ATR」，只往下移</div></li>
+<li><div class="c">日盤盤中<b>碰到停損</b></div><div class="a">馬上回補</div><div class="w">一開始＝進場價 ＋ 2×ATR；之後每天收盤算「進場後最低價 ＋ 3×ATR」，只往下移</div></li>
 <li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 回補，同時照做多規則進場</div></li>
 <li><div class="c">美國散戶 <b>z ≤ −1.5</b></div><div class="a">下週一 08:45 回補</div></li>
 </ul><p class="mut sm">口數是做多的一半：最多 1.25 倍，碰一次停損最多虧 7.5%。有多單或正在放空 2 天時不進場。</p></div></details>
@@ -79,7 +80,7 @@
 <details><summary>遇到這些情況怎麼辦</summary><div class="bd"><dl>
 <div><dt>錯過進場，晚了幾天</dt><dd>原本的單還沒出場，就照常進場，停損用自己的進場價算。回測晚 1～5 天進，平均還有 +0.65～+0.84R（準時是 +0.93R）。不要等跌回來才買：67 筆裡有 28 筆不會跌回來，而且那些平均賺 +1.03R。</dd></div>
 <div><dt>轉倉（換下個月的契約）</dt><dd>把進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」，停損會跟著移同樣的點數。</dd></div>
-<div><dt>正2 不能跟台指一起掛停損</dt><dd>微台掛觸價單；正2 在券商設到價提醒，台指碰到停損就手動賣。夜盤碰到停損時，正2 隔天 09:00 賣。</dd></div>
+<div><dt>正2 不能跟台指一起掛停損</dt><dd>停損只看日盤，所以兩個一起出：微台掛只在日盤有效的觸價單；正2 在券商設到價提醒，台指日盤碰到停損就手動賣。夜盤跌破不用動。</dd></div>
 <div><dt>休市、颱風假</dt><dd>頁面的「明天」是用星期推的，沒有扣國定假日。遇到休市就順延到下一個開盤日。</dd></div>
 </dl></div></details>
 <details id="d-us"><summary>美國帳戶（費半兩倍）<span class="x" id="usX"></span></summary><div class="bd">
@@ -93,6 +94,10 @@
 <p class="mut sm">回測 40 萬全放美國帳戶，2018/8～2026/12 到約 <span class="num" id="usFin"></span> 萬，年化 <span class="num" id="usCagr"></span>%，但最大回檔 <span class="num" id="usDd"></span>%，比台灣帳戶難抱得多。</p></div></details>
 <details><summary>2026/12/19 改了什麼</summary><div class="bd"><ul>
 <li><b>VIX 25 以上、台指又在季線上時，台指做多加大 1.5 倍。</b>市場剛恐慌過、外資又轉多，通常是落底後的反彈。標普 20 天跌超過 5% 還是不進場；台指在季線下（長空頭）就不加大。</li>
+<li><b>台指在 200 日線下最多半倉，也不加大。</b>針對 2022 年那種長空頭。</li>
+<li><b>放空 2 天口數加到做多全倉的 1.25 倍。</b>8 年 45 次、81 種參數版本每種都平均賺錢；再加大會多冒險換多賺。</li>
+<li><b>停損只看日盤。</b>回測一直是這樣算，現在說明和推播也統一。夜盤跌破不用動。</li>
+<li><b>實戰燈號的「減半」改成「要檢查」。</b></li>
 <li><b>手機推播補上 12/8 那張規則多單。</b>之前推播一直以為空手，外資轉空時不會提醒出場。</li>
 <li><b>0050 資料不再少一天。</b>Yahoo 的台股日K半夜常常少掉最新一天，以前會被刪掉，現在保留，並用收盤價補上。</li>
 </ul></div></details>
@@ -109,14 +114,15 @@
 <li>外資 z 用「5 天」變化效果最好，改成 6 天，年化就從約 {{Z5}}% 掉到約 {{Z6}}%（4 天 {{Z4}}%、7 天 {{Z7}}%）。這是整套規則最脆弱的地方。</li>
 <li>這次的改動讓回測變好，但好的程度還在運氣範圍內，統計上不能證明一定比舊規則好。</li>
 <li>美股濾網主要靠躲掉 2020 年 3 月那種大跌。舊規則拿掉濾網，回檔會從 −18% 變成 −35%。</li>
-<li>VIX 加大 8 年只有 {{BN}} 筆（{{BW}} 筆賺），最大回檔從 −18% 變 −26%，就發生在 2026/3 那筆加大的單中途。是多冒險換多賺，不是白賺。參數差一點的版本，最差 5% 回檔約 −34%；不看季線會到 −47%（2022 年在季線下加大一再停損），所以加了季線條件。</li>
+<li>VIX 加大 8 年只有 {{BN}} 筆（{{BW}} 筆賺），最大回檔從 −18% 變 −26%，就發生在 2026/3 那筆加大的單中途。是多冒險換多賺，不是白賺。參數差一點的版本，最差 5% 回檔約 −32%（加了 200 日線條件、放空 1.25 倍之後）；不看季線會到 −47%（2022 年在季線下加大一再停損），所以加了季線條件。</li>
+<li>2018 年後回檔小，主要靠外資訊號在空頭前轉空。用「沒有預測力的假訊號」跑 1998～2026，停損和濾網只能把金融海嘯的回檔從買了不動的 −61% 壓到約 −33%：訊號如果在長空頭失靈，回檔可能到 −40%～−60%。</li>
 <li>半倉補滿 8 年只有 10 次、補口數 8 次、美國散戶放空 12 次（15 年），樣本都很少。</li>
 </ul></div></details>
 </div>
 
 <div class="tab" id="p-results" hidden>
-<section class="card"><h2>實戰追蹤</h2><p class="mut sm">從 2026/12/10 起，照規則做的結果。只看燈號就好：正常＝照做，減半＝部位減半，暫停＝先停下來檢查。</p><div class="trk" id="trk" style="margin-top:12px"></div>
-<details class="in2"><summary>燈號怎麼判斷</summary><div class="bd sm"><p>看累積損益從高點掉了多少。掉超過回測最差的 1.25 倍（至少 3R）就減半，1.6 倍（至少 4R）就暫停。連虧超過回測最長（至少 4 筆）也減半。滿 25 筆平均還沒賺錢，就當作規則失效。</p><p>台指做多另外看「開盤跳空」：訊號出來後，隔天開盤如果越跳越高、進場後又賺得少，代表訊號可能被別人搶先做了。</p><p>這裡算的是規則的單，你自己晚進或另外下的單不算。一年約 8 筆，要 3～4 年才看得出好壞。</p></div></details></section>
+<section class="card"><h2>實戰追蹤</h2><p class="mut sm">從 2026/12/10 起，照規則做的結果。只看燈號就好：正常＝照做，要檢查＝照常做但看看最近幾筆有沒有照規則，暫停＝先停下來檢查。</p><div class="trk" id="trk" style="margin-top:12px"></div>
+<details class="in2"><summary>燈號怎麼判斷</summary><div class="bd sm"><p>看累積損益從高點掉了多少。掉超過回測最差的 1.25 倍（至少 3R）就要檢查，1.6 倍（至少 4R）就暫停。連虧超過回測最長（至少 4 筆）也要檢查。以前「要檢查」是自動減半，但 81 種參數版本裡自動減半有 40 種反而少賺（通常在空頭尾段減半、剛好錯過反彈），2026/12/19 起改成只提醒。滿 25 筆平均還沒賺錢，就當作規則失效。</p><p>台指做多另外看「開盤跳空」：訊號出來後，隔天開盤如果越跳越高、進場後又賺得少，代表訊號可能被別人搶先做了。</p><p>這裡算的是規則的單，你自己晚進或另外下的單不算。一年約 8 筆，要 3～4 年才看得出好壞。</p></div></details></section>
 <section class="card"><h2>實際可以期待多少</h2><p class="mut sm">把規則的參數稍微改一改，跑 81 種版本。用中間那一種當期待，比用最好看的那一種實在。</p>
 <div class="kpi"><div><b id="nbC"></b><span>一年報酬（中間值）</span></div><div><b id="nbD"></b><span>最大回檔（中間值）</span></div><div><b id="nbW"></b><span>運氣差時的回檔（最差 5%）</span></div></div></section>
 <section class="card"><h2>回測：<span id="btH"></span></h2><p class="mut sm">2018/8～2026/12，40 萬全放台灣帳戶，已扣成本，口數照今天的指數高低換算。不含美國散戶放空。</p>

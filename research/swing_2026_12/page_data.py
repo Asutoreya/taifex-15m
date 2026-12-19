@@ -36,11 +36,11 @@ gp=[x['gapA'] for x in t]; print('跳空',len(gp),np.mean(gp).round(3),np.std(gp
 R0,tx0,sx0=rules(end='2026-12-10'); us_=us(R0,sx0,tx0,volw=True); su=line('美國帳戶',us_); usd=[(d,USD[d][1]*FX[FK[bisect.bisect_right(FK,d)-1]][1]/USD['2018-08-08'][1]/FX[FK[bisect.bisect_right(FK,'2018-08-08')-1]][1]) for d in [b['d'] for b in sx0] if d>='2018-08-09' and d in USD]; sud=line('USD 不動（台幣）',usd)
 # 頁面上的其他數字（2026/12/19 起由這裡算，build.py 填進頁面）
 import usmkt, live_backtest as LB
-def flags(vix):
-    usmkt.VIX_BOOST=25. if vix else 999.; LB._f.clear(); return rules(end=END)[0]
-R1=flags(False)
+def flags(vix,u200=False):
+    usmkt.VIX_BOOST=25. if vix else 999.; LB.USE200=u200; LB._f.clear(); return rules(end=END)[0]
+R1=flags(False); RV=flags(True); RA=flags(True,True)
 steps=[]
-for lab,RR,kw in (('舊規則（半倉補滿已含）',R1,dict(etf2=False,volw=False,add=False)),('＋零頭用正2 補滿',R1,dict(volw=False,add=False)),('＋0050 看波動買',R1,dict(add=False)),('＋賺錢後補口數',R1,{}),('＋VIX 25 以上、台指在季線上加大 1.5 倍（現在）',flags(True),{})):
+for lab,RR,kw in (('舊規則（半倉補滿已含）',R1,dict(etf2=False,volw=False,add=False,post_k=1.)),('＋零頭用正2 補滿',R1,dict(volw=False,add=False,post_k=1.)),('＋0050 看波動買',R1,dict(add=False,post_k=1.)),('＋賺錢後補口數',R1,dict(post_k=1.)),('＋VIX 25 以上、台指在季線上加大 1.5 倍',RV,dict(post_k=1.)),('＋台指在 200 日線下最多半倉',RA,dict(post_k=1.)),('＋放空 2 天口數 ×1.25（現在）',RA,{})):
     x=st(account(RR,tx,mult=M,**kw)); steps.append([lab,round(x['fin']),round(x['cagr'],1),round(x['dd'],1),round(x['sh'],2)])
 print(steps)
 wr_=sorted([x['wR'] for x in t],reverse=True); bo=[x for x in t if x['size']>1]

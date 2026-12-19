@@ -16,15 +16,16 @@ TX=S.add_ma(swing.add_atr([{'d':d,'o':T[d][0],'h':T[d][1],'l':T[d][2],'c':T[d][3
 SX=swing.add_atr([{'d':d,'o':SOX[d][0],'h':SOX[d][1],'l':SOX[d][2],'c':SOX[d][3]} for d in sorted(SOX)])
 e0=etf_yahoo('0050'); ES=S.etf_state([{'d':d,'c':e0[d][3],'a':e0[d][3]} for d in sorted(e0)])
 E2=etf_yahoo('00631l'); USD=adj('us_usd'); EWT=adj('ewt'); FX=adj('usdtwd')
-_f={}; TXI={b['d']:b for b in TX}
+_f={}; TXI={b['d']:b for b in TX}; USE200=True
+_c200=np.array([b['c'] for b in TX]); _m200=np.r_[np.full(199,np.nan),np.convolve(_c200,np.ones(200)/200,'valid')]; LO200={b['d']:bool(_m200[i]==_m200[i] and b['c']<_m200[i]) for i,b in enumerate(TX)}
 def filt(d):
-    if d not in _f: b=TXI.get(d); _f[d]=usmkt.risk_filter(SPX,SOX,d,VIX,bool(b and b['ma'] and b['c']>b['ma']))
+    if d not in _f: b=TXI.get(d); _f[d]=usmkt.risk_filter(SPX,SOX,d,VIX,bool(b and b['ma'] and b['c']>b['ma']),LO200.get(d) if USE200 else None)
     return _f[d]
 NOF=lambda d:{'skip':False,'half':False,'size':1.,'text':''}
 def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU):
     S.LIVE_START=start; tx=[b for b in TX if b['d']<=end]; sx=[b for b in SX if b['d']<=end]
     return S.run_rules(tx,sx,ZT,ZO,ZU,f),tx,sx
-def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=False,add=True,top=True,start='2018-08-09',cost=2.,min_etf=1e4,swv=None,hard=True):
+def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=False,add=True,top=True,start='2018-08-09',cost=2.,min_etf=1e4,swv=None,hard=True,post_k=1.25):
     """台灣帳戶：逐日算帳。回傳 (淨值/本金, 每日持有敘述)。"""
     ix={b['d']:i for i,b in enumerate(tx)}; s=bisect.bisect_left([b['d'] for b in tx],start)
     L_=R_['txL'][1]+([dict(R_['txL'][0],exitDate=None,exit=None,why='',full=R_['txL'][0]['lev'],lev=R_['txL'][0]['lev']*R_['txL'][0]['size'])] if R_['txL'][0] else [])
@@ -68,7 +69,7 @@ def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=F
         for tab,kind in ((shs,'post'),(rs,'retail')):
             if d in tab and not sh:
                 sh=tab[d]; at=p['atr']
-                if kind=='post': sq=np.floor(eq*swing.lev_cap(o,at)/(o*mult)+1e-9)
+                if kind=='post': sq=np.floor(eq*swing.lev_cap(o,at)*post_k/(o*mult)+1e-9)
                 else:
                     sq=np.floor(eq*min(1.25,.075/(2*at/o))/(o*mult)); sq=1. if sq==0 and 2*at*mult<=.15*eq else sq
                 if sq==0 and kind=='post': sx_=eq; eq-=eq*.0005
