@@ -38,7 +38,7 @@ jobs:
         run: python opt_foreign.py || echo "外資選擇權資料更新失敗"
       - name: 下載期交所資料並合成K線
         run: python fetch.py
-      - name: 美股日K（標普、費半）給台指做多的濾網，失敗不影響K線
+      - name: 美股日K（標普、費半、VIX）給台指做多的濾網，失敗不影響K線
         run: python tools/usmkt.py || echo "美股資料更新失敗"
       - name: 日線波段（外資期貨方向）推播，失敗不影響K線
         env:
