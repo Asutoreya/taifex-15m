@@ -11,14 +11,14 @@ def adj(sym):
         c=float(r['close']); k=float(r['adjclose'])/c if c else 1
         out[r['date']]=(float(r['open'])*k,float(r['adjclose']))
     return out
-T=tx_rows(); END='2026-12-17'
+T=tx_rows(); END='2026-12-18'
 TX=S.add_ma(swing.add_atr([{'d':d,'o':T[d][0],'h':T[d][1],'l':T[d][2],'c':T[d][3]} for d in sorted(T)]))
 SX=swing.add_atr([{'d':d,'o':SOX[d][0],'h':SOX[d][1],'l':SOX[d][2],'c':SOX[d][3]} for d in sorted(SOX)])
 e0=etf_yahoo('0050'); ES=S.etf_state([{'d':d,'c':e0[d][3],'a':e0[d][3]} for d in sorted(e0)])
 E2=etf_yahoo('00631l'); USD=adj('us_usd'); EWT=adj('ewt'); FX=adj('usdtwd')
-_f={}
+_f={}; TXI={b['d']:b for b in TX}
 def filt(d):
-    if d not in _f: _f[d]=usmkt.risk_filter(SPX,SOX,d,VIX)
+    if d not in _f: b=TXI.get(d); _f[d]=usmkt.risk_filter(SPX,SOX,d,VIX,bool(b and b['ma'] and b['c']>b['ma']))
     return _f[d]
 NOF=lambda d:{'skip':False,'half':False,'size':1.,'text':''}
 def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU):
