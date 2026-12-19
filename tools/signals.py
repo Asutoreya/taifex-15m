@@ -3,7 +3,7 @@
 三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
 1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指收盤在 60 日線上（opt_foreign.py）→ 隔天日盤開盤做多微台。
    選擇權進場費半不用（反而大幅變差）。
-   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則 VIX ≥ 25 → 不減半、槓桿 ×1.5（size 1.5，2026/12/19 起）；
+   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則 VIX ≥ 25 且台指在季線上 → 不減半、槓桿 ×1.5（size 1.5，2026/12/19 起）；
    否則費半距 200 日線不到 +10% → 口數減半（size 0.5，追蹤的累積 R 以 R×size 計）。40 萬全台灣帳戶回測 3,864 萬→4,005 萬、回檔 −34.5%→−17.9%、Sharpe 1.85→2.22。
    半倉補倉（2026/12 起）：減半的單，收盤時停損已移到成本以上且收盤賺到 +1R → 下一個開盤補到全倉（pos["top"]，只補一次）。
    補槓桿（2026/12/17 起）：收盤賺錢、實際槓桿低於目標 9 成、明天不出場 → 下一個開盤補回目標槓桿，只加不減、停損不變
@@ -170,16 +170,11 @@ def update_etf(data_dir, offline, log, sym="0050.TW"):
             for i, ts in enumerate(res["timestamp"]):
                 if q["close"][i] is not None and adj[i] is not None:
                     fresh[datetime.fromtimestamp(ts + off, timezone.utc).strftime("%Y-%m-%d")] = [round(q["close"][i], 2), round(adj[i], 4)]
-            # 還原價會因新的配息整段重算：抓到的一年蓋掉舊的，更早的照比例接上
-            if fresh:
-                f0 = min(fresh)
-                if f0 in rows and rows[f0][1]:
-                    k = fresh[f0][1] / rows[f0][1]
-                    rows = {d: [v[0], round(v[1] * k, 4)] for d, v in rows.items() if d < f0}
-                else:
-                    rows = {d: v for d, v in rows.items() if d < f0}
-                rows.update(fresh)
-            log["etf"] = "ok"
+            meta = res.get("meta", {})
+            mt = meta.get("regularMarketTime")
+            mkt = (meta.get("regularMarketPrice"), datetime.fromtimestamp(mt + off, timezone.utc)) if mt else None
+            rows = merge_etf(rows, fresh, mkt)
+            log["etf"] = "ok " + (max(fresh) if fresh else "-") + (f"；meta {mkt[1]:%m-%d %H:%M} {mkt[0]}" if mkt else "")
         except Exception as e:  # noqa
             log["etf"] = "ERR " + repr(e)[:150]
     keep = sorted(rows)[-KEEP:]
@@ -188,6 +183,30 @@ def update_etf(data_dir, offline, log, sym="0050.TW"):
         for d in keep:
             w.writerow([d] + rows[d])
     return [{"d": d, "c": rows[d][0], "a": rows[d][1]} for d in keep]
+
+
+def merge_etf(rows, fresh, mkt=None):
+    """把 Yahoo 抓到的一年（fresh＝{日期: [收盤, 還原]}）併進舊資料 rows。
+    還原價會因新的配息整段重算：抓到的一年蓋掉舊的，更早的照比例接上。
+    Yahoo 的台股日K常常少最新一兩天（晚上抓有、半夜又不見）：fresh 沒有的日期保留舊的，不刪；
+    mkt＝(regularMarketPrice, 當地時間)：13:30 收盤後、而且比 fresh 最後一天新 → 用它補當天（還原價照前一天的比例）。"""
+    if fresh:
+        f0 = min(fresh)
+        if f0 in rows and rows[f0][1]:
+            k = fresh[f0][1] / rows[f0][1]
+            old = {d: [v[0], round(v[1] * k, 4)] for d, v in rows.items() if d < f0}
+        else:
+            old = {d: v for d, v in rows.items() if d < f0}
+        old.update({d: v for d, v in rows.items() if d >= f0 and d not in fresh})
+        old.update(fresh)
+        rows = old
+    if mkt and mkt[0] and rows:
+        px, t = mkt
+        d = t.strftime("%Y-%m-%d")
+        if (t.hour, t.minute) >= (13, 30) and t.weekday() < 5 and d > max(rows):
+            last = rows[max(rows)]
+            rows[d] = [round(px, 2), round(px * (last[1] / last[0] if last[0] else 1), 4)]
+    return rows
 
 
 def etf_state(etf, n=60):
@@ -509,7 +528,9 @@ def build(data_dir, offline=False):
     sox, sox_rows = update_sox(data_dir, offline, log)
     spx_rows = usmkt.update(data_dir, "^GSPC", "spx_1d.csv", offline, log)
     vix_rows = usmkt.update(data_dir, "^VIX", "vix_1d.csv", offline, log)
-    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d, vix_rows)
+    txm = {b["d"]: b for b in tx}
+    tw_above = lambda d: bool(d in txm and txm[d]["ma"] and txm[d]["c"] > txm[d]["ma"])   # VIX 加大要台指在季線上
+    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d, vix_rows, tw_above(d))
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
     # json 的 history 只有 20／30 天，進場超過一個月的單會找不到當初的訊號 → 用 csv 算全部日期
     ZT = {**foreign.z_all(os.path.join(data_dir, "foreign.csv")), **swing.z_by_date(fj)}
@@ -563,8 +584,8 @@ def build(data_dir, offline=False):
 
 
 # 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
-# （2026/12/19 用 run_rules 重跑（含 VIX 加大）：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、VIX 加大、補倉、補槓桿都算進去）
-HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 1.05, "perYear": 8.0},
+# （2026/12/19 用 run_rules 重跑（含 VIX 加大、季線條件）：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、VIX 加大、補倉、補槓桿都算進去）
+HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 1.00, "perYear": 8.0},
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.54, "perYear": 8.4},
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25

@@ -15,7 +15,7 @@
 - 補槓桿（2026/12/17 起，want_add()）：收盤賺錢、而且實際槓桿（持有契約值 ÷ 現在淨值）低於目標的 9 成、明天不出場
   → 下一個日盤開盤補回目標槓桿。只加不減，停損不變。實際槓桿用「不取整數」的理想部位算，所以哪天要補和資金大小無關。
 - 美股濾網（tools/usmkt.py，2026/12 加入）：訊號日看台股日期之前最後一個美股收盤。
-  標普 500 二十天跌超過 5% → 這次訊號不進場；否則 VIX ≥ 25 → 不減半、目標槓桿 ×1.5（2026/12/19 起，上限變 3.75 倍）；
+  標普 500 二十天跌超過 5% → 這次訊號不進場；否則 VIX ≥ 25 且台指收盤在季線上 → 不減半、目標槓桿 ×1.5（2026/12/19 起，上限變 3.75 倍）；
   否則費半距 200 日線不到 +10% → 口數減半。資料缺就不套用。
 
 日K用 data/tx_15m.csv 的日盤（session=day）合成，ATR20 用簡單平均的真實區間。
@@ -308,7 +308,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
            "usFilter": fnow,
-           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則 VIX ≥ 25 不減半且槓桿 ×1.5，否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場",
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則 VIX ≥ 25 且台指在季線上不減半且槓桿 ×1.5，否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場",
            "sizing": {"micro": full["micro"], "etf2": full["etf2"], "levCap": round(cap_lev, 2),
                       "lossPctPerStop": round(full["lev"] * stop_pct * 100, 1),
                       "note": f"微台＝floor(資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值)；正2＝剩下的金額÷2"}}
@@ -423,7 +423,8 @@ def run(data_dir):
     ozmap = {h["date"]: h["z"] for h in oj.get("history", []) if h.get("z") is not None}
     spx, sox = usmkt.load(data_dir)
     vix = usmkt.load_vix(data_dir)
-    filt = (lambda d: usmkt.risk_filter(spx, sox, d, vix)) if (spx or sox or vix) else None
+    ma = {b["d"]: b.get("ma60") and b["c"] > b["ma60"] for b in bars}   # VIX 加大要台指收盤在季線上
+    filt = (lambda d: usmkt.risk_filter(spx, sox, d, vix, bool(ma.get(d)))) if (spx or sox or vix) else None
     capital, lev, risk = env_f("SWING_CAPITAL", 400000), env_f("SWING_LEV", LEV), env_f("SWING_RISK", RISK)
     ev = step(state, bars, z_by_date(fj), ozmap, filt, lev, risk)
     state["_events"] = ev
