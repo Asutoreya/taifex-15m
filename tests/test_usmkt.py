@@ -1,5 +1,5 @@
-"""tools/usmkt.py 測試（假資料、不連網）：標普 20 天報酬、費半距 200 日線、只用台股日期之前的美股收盤、資料缺不套用；
-以及 swing.py 套用濾網（擋掉進場、口數減半）。"""
+"""tools/usmkt.py 測試（假資料、不連網）：標普 20 天報酬、費半距 200 日線、VIX 加大、只用台股日期之前的美股收盤、資料缺不套用；
+以及 swing.py 套用濾網（擋掉進場、口數減半、VIX 加大 1.5 倍）。"""
 import csv, json, os, sys, tempfile
 from datetime import date, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
@@ -33,6 +33,21 @@ f = U.risk_filter({}, {}, nxt)
 assert f["size"] == 1.0 and "資料缺" in f["text"], f
 f = U.risk_filter(spx, sox, (date.fromisoformat(last) + timedelta(days=30)).isoformat())
 assert f["size"] == 1.0 and f["spx20"] is None, f
+# VIX：標普沒擋時 VIX ≥ 25 → 不減半、×1.5；VIX 用台股日期之前的收盤；標普不進場優先；VIX 缺／太舊 → 照舊
+vix_hi = series(260, 0, lambda i: 30.0)
+vix_lo = series(260, 0, lambda i: 18.0 if i < 259 else 40.0)     # 只有最後一天（= last）高
+f = U.risk_filter(spx, sox, last, vix_hi)
+assert f["boost"] and not f["half"] and f["size"] == U.VIX_MULT == 1.5 and f["vix"] == 30.0 and "×1.5" in f["text"], f
+f = U.risk_filter(spx, sox, last, vix_lo)                          # 當天的 40 還不能用 → 18 → 回到費半減半
+assert not f["boost"] and f["half"] and f["size"] == 0.5 and f["vix"] == 18.0 and "VIX 18.0" in f["text"], f
+f = U.risk_filter(spx, sox, nxt, vix_hi)                           # 標普跌 8% → 不進場（VIX 高也一樣）
+assert f["skip"] and f["size"] == 0 and not f["boost"], f
+f = U.risk_filter(spx, sox, last, {})                             # VIX 缺 → 照費半減半
+assert f["half"] and f["size"] == 0.5 and "VIX 資料缺" in f["text"], f
+f = U.risk_filter(spx, sox, (date.fromisoformat(last) + timedelta(days=30)).isoformat(), vix_hi)
+assert not f["boost"] and f["vix"] is None and f["size"] == 1.0, f
+f = U.risk_filter(spx, sox, last, series(260, 0, lambda i: 25.0))  # 剛好 25 算
+assert f["boost"], f
 # 讀寫檔（offline 不連網）
 tmp = tempfile.mkdtemp()
 with open(os.path.join(tmp, "spx_1d.csv"), "w", newline="") as fh:
@@ -73,11 +88,16 @@ def us(n, f):   # 美股日期：台股日期的前一天
     return {(d0 + timedelta(days=i)).isoformat(): [f(i)] * 4 for i in range(n)}
 
 
-for case, spxf, soxf, want in (("skip", lambda i: 100.0 if i < 299 else 90.0, lambda i: 100.0, "skip"),
-                               ("half", lambda i: 100.0, lambda i: 100.0, 0.5),
-                               ("full", lambda i: 100.0, lambda i: 100.0 if i < 299 else 130.0, 1.0)):
+for case, spxf, soxf, want, vixf in (("skip", lambda i: 100.0 if i < 299 else 90.0, lambda i: 100.0, "skip", None),
+                                     ("skip+vix", lambda i: 100.0 if i < 299 else 90.0, lambda i: 100.0, "skip", lambda i: 35.0),
+                                     ("half", lambda i: 100.0, lambda i: 100.0, 0.5, None),
+                                     ("half+lowvix", lambda i: 100.0, lambda i: 100.0, 0.5, lambda i: 20.0),
+                                     ("boost", lambda i: 100.0, lambda i: 100.0, 1.5, lambda i: 30.0),
+                                     ("full", lambda i: 100.0, lambda i: 100.0 if i < 299 else 130.0, 1.0, None)):
     tmp = tempfile.mkdtemp()
     write(tmp, "spx_1d.csv", us(300, spxf)); write(tmp, "sox_1d.csv", us(300, soxf))
+    if vixf:
+        write(tmp, "vix_1d.csv", us(300, vixf))
     run(tmp, 30, {})                       # 第一次：建立狀態
     o = run(tmp, 31, {day(30): 1.8})       # 第 31 天外資 z 1.8
     if want == "skip":
@@ -86,6 +106,12 @@ for case, spxf, soxf, want in (("skip", lambda i: 100.0 if i < 299 else 90.0, la
         assert o["status"] == "enter" and o["pending"]["size"] == want and o["sizing"]["size"] == want, o
         if want == 0.5:
             assert "減半" in o["message"] and o["sizing"]["microAdj"] <= o["sizing"]["micro"] and abs(o["sizing"]["target"] * 2 - o["sizing"]["levCap"]) < 0.02, o["message"]
+        if want == 1.5:
+            assert "加大 1.5 倍" in o["title"] and "VIX" in o["message"] and abs(o["sizing"]["target"] - 1.5 * o["sizing"]["levCap"]) < 0.02, o["message"]
         o = run(tmp, 32, {day(30): 1.8})
         assert o["pos"]["size"] == want, o["pos"]
+        if want == 1.5:   # 目標槓桿 ×1.5（上限 2.5 → 3.75），1R 仍是「全倉停損一次」→ 損益是 1.5 倍 R
+            assert abs(swing.target_lev(o["pos"]) - 1.5 * o["pos"]["lev"]) < 1e-9 and "加大" in o["message"], o["message"]
+            p = o["pos"]; px = p["entry"] - 2 * p["atr0"]
+            assert abs(swing.weighted_R(p, px) + 1.5) < 0.02, swing.weighted_R(p, px)
 print("test_usmkt OK")

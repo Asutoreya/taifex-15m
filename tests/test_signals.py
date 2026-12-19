@@ -228,3 +228,18 @@ assert S.live_part(p0, tr) == (None, [tr[1]]) and S.live_part({"entryDate": "202
 assert S.us_open_tpe("2026-12-18") == "22:30" and S.us_open_tpe("2026-07-01") == "21:30" and S.us_open_tpe("2026-03-09") == "21:30" and S.us_open_tpe("2026-03-06") == "22:30"
 assert S.us_when("2026-12-18") == "12/21（一）台北 22:30 美股開盤"
 print("test_signals 16 OK")
+
+# 17 VIX 加大：濾網給 size 1.5 → 台指多單目標槓桿 ×1.5、進場理由註明、不會補倉（topup 只給半倉）
+S.LIVE_START = D[0]
+boost = lambda d: {"skip": False, "half": False, "boost": True, "vix": 31.2, "size": 1.5, "text": ""}
+R_ = S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, boost)
+p = R_["txL"][0] or R_["txL"][1][0]
+assert p["size"] == 1.5 and "VIX 31.2 ≥ 25，槓桿 ×1.5" in (p.get("entryWhy") or p.get("why")), p
+if R_["txL"][0]:
+    assert abs(swing.target_lev(p) - 1.5 * p["lev"]) < 1e-9 and not p.get("top"), p
+else:
+    assert p["lev"] == 3.75 and p["wR"] == -1.5 and not p["top"], p       # 停損一次＝−1.5R（1R＝正常全倉停損一次）
+half = lambda d: {"skip": False, "half": True, "size": 0.5, "text": ""}
+p = (lambda r: r["txL"][0] or r["txL"][1][0])(S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, half))
+assert p["size"] == 0.5 and "費半弱，口數減半" in (p.get("entryWhy") or p.get("why")), p
+print("test_signals 17 OK")

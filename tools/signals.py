@@ -3,8 +3,8 @@
 三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
 1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指收盤在 60 日線上（opt_foreign.py）→ 隔天日盤開盤做多微台。
    選擇權進場費半不用（反而大幅變差）。
-   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則費半距 200 日線不到 +10% → 口數減半（size 0.5，
-   追蹤的累積 R 以 R×size 計）。40 萬全台灣帳戶回測 3,864 萬→4,005 萬、回檔 −34.5%→−17.9%、Sharpe 1.85→2.22。
+   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則 VIX ≥ 25 → 不減半、槓桿 ×1.5（size 1.5，2026/12/19 起）；
+   否則費半距 200 日線不到 +10% → 口數減半（size 0.5，追蹤的累積 R 以 R×size 計）。40 萬全台灣帳戶回測 3,864 萬→4,005 萬、回檔 −34.5%→−17.9%、Sharpe 1.85→2.22。
    半倉補倉（2026/12 起）：減半的單，收盤時停損已移到成本以上且收盤賺到 +1R → 下一個開盤補到全倉（pos["top"]，只補一次）。
    補槓桿（2026/12/17 起）：收盤賺錢、實際槓桿低於目標 9 成、明天不出場 → 下一個開盤補回目標槓桿，只加不減、停損不變
    （swing.want_add／retarget；pos["adds"]、pending "add"）。2018/8～2026/12：67 筆裡補倉 10 次、補槓桿 8 次。
@@ -459,9 +459,11 @@ def run_rules(tx, sox, ZT, ZO, ZU, filt):
         if f["skip"]:
             skipped.append({"date": x[0], "why": x[2], "filter": f["text"]})
         else:
-            if f["half"]:
-                sizes[x[0]] = 0.5
-                x = (x[0], x[1], x[2] + "；費半弱，口數減半", x[3])
+            k = f.get("size", 0.5 if f["half"] else 1.0)
+            if k != 1.0:
+                sizes[x[0]] = k
+                note = f"；VIX {f['vix']:.1f} ≥ {usmkt.VIX_BOOST:g}，槓桿 ×{k:g}" if f.get("boost") else "；費半弱，口數減半"
+                x = (x[0], x[1], x[2] + note, x[3])
             kept.append(x)
     it = kept + [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
     txL = simulate(tx, map_events(Dtx, it, "after"), +1, sizes=sizes, topup=True, add=True)
@@ -506,7 +508,8 @@ def build(data_dir, offline=False):
     tx = add_ma(swing.add_atr(tx_daily(data_dir)))
     sox, sox_rows = update_sox(data_dir, offline, log)
     spx_rows = usmkt.update(data_dir, "^GSPC", "spx_1d.csv", offline, log)
-    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d)
+    vix_rows = usmkt.update(data_dir, "^VIX", "vix_1d.csv", offline, log)
+    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d, vix_rows)
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
     # json 的 history 只有 20／30 天，進場超過一個月的單會找不到當初的訊號 → 用 csv 算全部日期
     ZT = {**foreign.z_all(os.path.join(data_dir, "foreign.csv")), **swing.z_by_date(fj)}
@@ -560,8 +563,8 @@ def build(data_dir, offline=False):
 
 
 # 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
-# （2026/12/17 用 run_rules 重跑：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、補倉、補槓桿都算進去）
-HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.90, "perYear": 8.0},
+# （2026/12/19 用 run_rules 重跑（含 VIX 加大）：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、VIX 加大、補倉、補槓桿都算進去）
+HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 1.05, "perYear": 8.0},
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.54, "perYear": 8.4},
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25

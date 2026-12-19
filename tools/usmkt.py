@@ -1,13 +1,17 @@
-"""美股風險濾網（台指做多用）：標普 500 二十天報酬、費半距 200 日均線。
+"""美股風險濾網（台指做多用）：標普 500 二十天報酬、VIX、費半距 200 日均線。
 
 規則（研究：2026/12「波段規則總體檢」，2018/8～2026/12 回測，40 萬全放台灣帳戶）：
 - 訊號日（台股收盤）看「台股日期之前最後一個美股收盤」（台股開盤前就已知道，不偷看）。
 - 標普 500 二十個交易日報酬 < −5% → 這次做多訊號不進場。
 - 否則，費半收盤距自己的 200 日均線 < +10% → 這筆微台口數減半（停損距離不變）。
 - 兩個一起：Sharpe 1.85→2.22，最大回檔 −34.5%→−17.9%，40 萬 3,864 萬→4,005 萬。
+- VIX 加大（2026/12/19 加入，研究「大跌後加碼」research/swing_2026_12/crash/）：沒有被標普擋下、且 VIX 收盤 ≥ 25
+  → 不減半，目標槓桿 ×1.5（上限 2.5 倍變 3.75 倍）。先後：標普不進場 ＞ VIX 加大 ＞ 費半減半。
+  40 萬（現行規則、今天級距）6,507 萬→1.40 億、年化 87.9%→106.6%、Sharpe 2.40→2.35、回檔 −17.9%→−26.0%。
+  VIX 也蓋過標普不進場的話回檔 −48%，所以標普優先。費半兩倍不用（VIX 高時進場反而差）。
 - 資料缺（檔案沒有、太舊超過 10 天、不夠 200 根）就不套用該濾網（照原規則做），並在 text 註明。
 
-資料：data/spx_1d.csv（Yahoo ^GSPC）、data/sox_1d.csv（Yahoo ^SOX，signals.py 也寫同一個檔）。
+資料：data/spx_1d.csv（Yahoo ^GSPC）、data/sox_1d.csv（Yahoo ^SOX，signals.py 也寫同一個檔）、data/vix_1d.csv（Yahoo ^VIX）。
 用法：python tools/usmkt.py [--data DIR]   # 抓最新日K存檔（update.yml 在 swing.py 前跑）
 """
 import csv, json, os, sys, urllib.request
@@ -18,8 +22,10 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 KEEP = 400
 SPX_SKIP = -0.05     # 標普 20 天報酬低於這個 → 不進場
 SOX_HALF = 0.10      # 費半距 200 日線低於這個 → 口數減半
+VIX_BOOST = 25.0     # VIX 收盤 ≥ 這個 → 不減半、槓桿 ×VIX_MULT
+VIX_MULT = 1.5
 MAX_AGE = 10         # 美股資料最多舊幾天（日曆天）
-FILES = {"^GSPC": "spx_1d.csv", "^SOX": "sox_1d.csv"}
+FILES = {"^GSPC": "spx_1d.csv", "^SOX": "sox_1d.csv", "^VIX": "vix_1d.csv"}
 
 
 def _get(url, timeout=30):
@@ -82,9 +88,11 @@ def _fresh(last, d):
     return (date.fromisoformat(d) - date.fromisoformat(last)).days <= MAX_AGE
 
 
-def risk_filter(spx, sox, d):
-    """台股訊號日 d 的濾網：{usDate, spx20, soxGap, skip, half, size, text}。spx／sox＝{日期: [o,h,l,c]}。"""
-    out = {"date": d, "usDate": None, "spx20": None, "soxGap": None, "skip": False, "half": False, "size": 1.0}
+def risk_filter(spx, sox, d, vix=None):
+    """台股訊號日 d 的濾網：{usDate, spx20, soxGap, vix, skip, half, boost, size, text}。spx／sox／vix＝{日期: [o,h,l,c]}。
+    vix＝None（沒給）就不看 VIX（舊行為）；給了但資料缺／太舊 → 不加大。"""
+    out = {"date": d, "usDate": None, "spx20": None, "soxGap": None, "vix": None, "vixDate": None,
+           "skip": False, "half": False, "boost": False, "size": 1.0}
     notes = []
     ds, c = _closes_before(spx or {}, d)
     if len(c) >= 21 and _fresh(ds[-1], d):
@@ -96,9 +104,18 @@ def risk_filter(spx, sox, d):
         out["soxGap"] = round(c2[-1] / (sum(c2[-200:]) / 200) - 1, 4); out["usDate"] = out["usDate"] or ds2[-1]
     else:
         notes.append("費半資料缺，不套用")
+    if vix is not None:
+        ds3, c3 = _closes_before(vix, d)
+        if c3 and _fresh(ds3[-1], d):
+            out["vix"] = round(c3[-1], 2); out["vixDate"] = ds3[-1]
+        else:
+            notes.append("VIX 資料缺，不加大")
     if out["spx20"] is not None and out["spx20"] < SPX_SKIP:
         out["skip"] = True; out["size"] = 0.0
         notes.insert(0, f"標普 20 天 {out['spx20'] * 100:+.1f}%（跌超過 5%）→ 不進場")
+    elif out["vix"] is not None and out["vix"] >= VIX_BOOST:
+        out["boost"] = True; out["size"] = VIX_MULT
+        notes.insert(0, f"VIX {out['vix']:.1f}（≥ {VIX_BOOST:g}）→ 不減半、槓桿 ×{VIX_MULT:g}")
     elif out["soxGap"] is not None and out["soxGap"] < SOX_HALF:
         out["half"] = True; out["size"] = 0.5
         notes.insert(0, f"費半距 200 日線 {out['soxGap'] * 100:+.1f}%（不到 +10%）→ 口數減半")
@@ -108,6 +125,8 @@ def risk_filter(spx, sox, d):
         notes.append(f"標普 20 天 {out['spx20'] * 100:+.1f}%")
     if out["soxGap"] is not None and not out["half"]:
         notes.append(f"費半距 200 日線 {out['soxGap'] * 100:+.1f}%")
+    if out["vix"] is not None and not out["boost"]:
+        notes.append(f"VIX {out['vix']:.1f}")
     out["text"] = "；".join(notes)
     return out
 
@@ -117,6 +136,10 @@ def load(data_dir):
     return read(data_dir, FILES["^GSPC"]), read(data_dir, FILES["^SOX"])
 
 
+def load_vix(data_dir):
+    return read(data_dir, FILES["^VIX"])
+
+
 if __name__ == "__main__":
     d = os.path.join(ROOT, "data")
     if "--data" in sys.argv:
@@ -124,5 +147,6 @@ if __name__ == "__main__":
     log = {}
     spx = update(d, "^GSPC", FILES["^GSPC"], log=log)
     sox = update(d, "^SOX", FILES["^SOX"], log=log)
+    vix = update(d, "^VIX", FILES["^VIX"], log=log)
     nd = (date.fromisoformat(max(spx)) + timedelta(days=1)).isoformat() if spx else date.today().isoformat()
-    print(log, risk_filter(spx, sox, nd))
+    print(log, risk_filter(spx, sox, nd, vix))
