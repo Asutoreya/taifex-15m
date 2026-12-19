@@ -18,7 +18,7 @@ e0=etf_yahoo('0050'); ES=S.etf_state([{'d':d,'c':e0[d][3],'a':e0[d][3]} for d in
 E2=etf_yahoo('00631l'); USD=adj('us_usd'); EWT=adj('ewt'); FX=adj('usdtwd')
 _f={}
 def filt(d):
-    if d not in _f: _f[d]=usmkt.risk_filter(SPX,SOX,d)
+    if d not in _f: _f[d]=usmkt.risk_filter(SPX,SOX,d,VIX)
     return _f[d]
 NOF=lambda d:{'skip':False,'half':False,'size':1.,'text':''}
 def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU):

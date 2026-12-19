@@ -8,7 +8,7 @@ def _unpack(g):
     d=W+g
     if not os.path.isdir(d):
         os.makedirs(d); tarfile.open(R+f'data/research/world/{g}.tar.gz').extractall(d,filter='data')
-for _g in ('fm_txd','yahoo_us','fm_spot','treasury'): _unpack(_g)
+for _g in ('fm_txd','yahoo_us','fm_spot','treasury','cboe'): _unpack(_g)
 sys.path.insert(0,R); sys.path.insert(0,R+'tools')
 import foreign, opt_foreign, usmkt, signals, swing
 def rd(p,key='time'):
@@ -33,6 +33,10 @@ ZU=signals.retail_z(signals.load_cftc(R+'data/cftc_nq.csv') if len(signals.load_
 SPX=rd(W+'yahoo_us/y_us_spx.csv','date') if 'time' not in open(W+'yahoo_us/y_us_spx.csv').readline() else rd(W+'yahoo_us/y_us_spx.csv')
 SPX.update(rd(R+'data/spx_1d.csv'))
 SOX=rd(R+'data/hist/sox_1d.csv'); SOX.update(rd(R+'data/sox_1d.csv'))
+VIX={}   # VIX 收盤（CBOE 全部歷史＋repo 的 data/vix_1d.csv）：美股濾網的 VIX 加大用
+for _r in csv.DictReader(open(W+'cboe/cboe_VIX.csv')):
+    _m,_d,_y=_r['DATE'].split('/'); _c=float(_r['CLOSE']); VIX[f'{_y}-{_m}-{_d}']=[_c,_c,_c,_c]
+VIX.update(rd(R+'data/vix_1d.csv'))
 def etf_yahoo(sym='0050'):
     out={}
     for r in csv.DictReader(open(R+f'data/research/{sym}_1d.csv')):

@@ -28,7 +28,7 @@ for l,w,a,b in itertools.product((4,5,6),(40,60,90),(1.25,1.5,1.75),(-1.25,-1.5,
     Q,t2,_=rules(end='2026-12-17',ZT=sc(zc(fr,l,w)),ZO=sc(zc(orr,l,w))); nb.append(st(account(Q,t2,mult=M)))
 nm=lambda k:np.round(np.percentile([x[k] for x in nb],[5,25,50,75,95]),2); print('鄰居 年化',nm('cagr'),'Sharpe',nm('sh'),'回檔',nm('dd'))
 def tr_row(x,held=False):
-    a=[q for q in x.get('adds',[])]; return [x['entryDate'],('期貨' if '外資期貨' in x['entryWhy'] else '選擇權')+('（半倉）' if x['size']<1 else ''),x['exitDate'],x['pct'],x['wR'],x['why'][:4] if '停損' in x['why'] else '外資轉空',[q['kind'] for q in a]]
+    a=[q for q in x.get('adds',[])]; return [x['entryDate'],('期貨' if '外資期貨' in x['entryWhy'] else '選擇權')+('（半倉）' if x['size']<1 else '（VIX 加大）' if x['size']>1 else ''),x['exitDate'],x['pct'],x['wR'],x['why'][:4] if '停損' in x['why'] else '外資轉空',[q['kind'] for q in a]]
 t=R_['txL'][1]; rows=[tr_row(x) for x in t[-12:]]
 pr=[['放空',p['entryDate'],p['exitDate'],round((p['entry']-p['exit'])/p['entry']*100,2),p['why']] for p in R_['runs'] if p['exitDate']][-8:]
 p=R_['txL'][0]; print('持有中',p and (p['entryDate'],p['entry'],p['stop'],p['size'],swing.eff_lev(p),swing.target_lev(p)))
