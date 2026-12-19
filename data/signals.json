@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-19T07:29:51Z",
+ "updated": "2026-12-19T08:30:50Z",
  "liveStart": "2026-12-10",
  "ruleStart": "2026-06-01",
  "log": {
@@ -7,7 +7,7 @@
   "spx": "ok",
   "vix": "ok",
   "cftc": "ok 2026",
-  "etf": "ok"
+  "etf": "ok 2026-12-17；meta 12-18 13:30 90.0"
  },
  "tx": {
   "date": "2026-12-18",
@@ -238,7 +238,7 @@
     "hist": {
      "dd": 1.83,
      "streak": 5,
-     "avgR": 1.05,
+     "avgR": 1.0,
      "perYear": 8.0
     }
    },
@@ -370,10 +370,10 @@
   }
  },
  "etf": {
-  "date": "2026-12-17",
-  "close": 89.95,
-  "ma60": 101.43,
-  "gap": -11.32,
+  "date": "2026-12-18",
+  "close": 90.0,
+  "ma60": 101.07,
+  "gap": -10.96,
   "above": false
  },
  "postShort": null,
@@ -384,6 +384,7 @@
   "soxGap": -0.0765,
   "vix": 20.38,
   "vixDate": "2026-12-17",
+  "twAbove": false,
   "skip": false,
   "half": true,
   "boost": false,
@@ -392,23 +393,23 @@
  },
  "sleeves": {
   "tw": {
-   "date": "2026-12-17",
+   "date": "2026-12-18",
    "want": false,
    "had": false,
    "held": 0.0,
    "weight": 0.0,
-   "weightIf": 0.21,
+   "weightIf": 0.22,
    "action": "cash",
    "why": "期貨／費半持有中：不抱",
    "near": null
   },
   "us": {
-   "date": "2026-12-17",
+   "date": "2026-12-18",
    "want": false,
    "had": false,
    "held": 0.0,
    "weight": 0.0,
-   "weightIf": 0.21,
+   "weightIf": 0.22,
    "action": "cash",
    "why": "期貨／費半持有中：不抱",
    "near": null
@@ -1272,6 +1273,6 @@
    "統一投顧 2026/12 上旬：2027 獲利成長 25～29%（換算約 2,588～2,670 元，提示有下修 10% 風險）",
    "凱基投顧 2026/12 中旬：2027 獲利成長約 27%（換算約 2,629 元）"
   ],
-  "updated": "2026-12-19T07:29:50Z"
+  "updated": "2026-12-19T08:30:49Z"
  }
 }
