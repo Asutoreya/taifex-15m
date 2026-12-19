@@ -10,6 +10,8 @@
   日K與 ATR 取 data/signals.json 的 txBars（日盤）。
 出場：日盤盤中碰到停損；多單外資期貨 z ≤ −1.5（空單 ≥ +1.5）隔天開盤出場。
 停損只看日盤（2026/12/19 起，和規則回測一致）：夜盤碰到只提醒，隔天 08:45 開盤還過停損就開盤出。
+空單例外（2026/12/20 起）：夜盤漲到「停損＋0.5×ATR」（夜盤緊急停損）就馬上回補。2017/5 起空單用這條從沒比只看日盤差，
+  擋的是 2025/4/10、2026/11/24 那種夜裡 V 型反彈（research/swing_2026_12/gemini/r2_night_emergency.py）；多單夜盤跌的常會收回來，不用。
 
 兩種模式：
   python tools/mypos.py daily     收盤資料更新後（update.yml）：每個交易日推播一次狀態（續抱／明天出場／已碰停損）。
@@ -29,6 +31,7 @@ from datetime import datetime, timezone, timedelta
 TPE = timezone(timedelta(hours=8))
 EXIT_Z, NEAR_Z = 1.5, 1.0
 NEAR_ATR_DAILY, NEAR_ATR_INTRA = 0.5, 0.3
+NIGHT_EMERG = 0.5   # 空單夜盤緊急停損＝停損 ＋ 0.5×ATR
 
 
 def load_pos(data_dir):
@@ -129,7 +132,8 @@ def daily_msg(m, c):
         return 5, "明天開盤出場", [f"外資期貨 z {zs}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 明天 08:45 日盤開盤出場。",
                                   "規則的多單這時會同一個開盤放空 2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
                                   head, f"停損 {c['stop']:,}（只看日盤）"]
-    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR20 {c['atr']:,.0f}）：日盤盤中碰到就出，觸價單只掛日盤。",
+    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR20 {c['atr']:,.0f}）：日盤盤中碰到就出，觸價單只掛日盤。"
+             + (f"夜盤另外掛緊急停損 {round(c['stop'] + NIGHT_EMERG * c['atr']):,}（停損 ＋ 0.5 ATR）。" if side < 0 else ""),
              *change_lines(m, c),
              f"外資期貨 z {zs}：{'≤ −1.5' if side > 0 else '≥ +1.5'} 才出場。"]
     warn = []
@@ -191,10 +195,17 @@ def intraday_events(m, c, intra):
     side, stop, atr = m["dir"], c["stop"], c["atr"]
     if lo is not None and hi is not None:
         touched = lo <= stop if side > 0 else hi >= stop
+        emerg = round(stop + NIGHT_EMERG * atr)
+        if side < 0 and sname == "夜盤" and hi >= emerg:
+            ev.append((f"nemg|{day}|{stop}", 5, "空單夜盤碰到緊急停損，現在回補",
+                       f"夜盤最高 {hi:,.0f} 過了緊急停損 {emerg:,}（停損 {stop:,} ＋ 0.5 ATR，{when}）。\n"
+                       "空單照規則現在就回補；緊急停損單沒掛的話現在就買回。"))
+            return ev
         if touched and sname == "夜盤":
             ev.append((f"nhit|{day}|{stop}", 4, "夜盤過了停損價（停損只看日盤）",
                        f"夜盤{'最低' if side > 0 else '最高'} {lo if side > 0 else hi:,.0f} 過了停損 {stop:,}（{when}）。\n"
-                       "停損只看日盤：現在不用動。明天 08:45 開盤還在停損外就開盤出場，日盤盤中碰到也出。"))
+                       + ("停損只看日盤：現在不用動。明天 08:45 開盤還在停損外就開盤出場，日盤盤中碰到也出。" if side > 0 else
+                        f"空單夜盤只看緊急停損 {emerg:,}（停損 ＋ 0.5 ATR）：還沒到就先不用動。明天 08:45 開盤還在停損上就開盤回補。")))
             return ev
         if touched:
             ev.append((f"hit|{stop}", 5, "碰到停損，出場",

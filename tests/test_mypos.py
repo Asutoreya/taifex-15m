@@ -40,6 +40,18 @@ check("z −1.2 接近", mypos.calc(m, bars, z=-1.2)["zNear"] and "注意" in my
 ms = dict(m, dir=-1)
 cs = mypos.calc(ms, bars, z=1.6)
 check("空單初始停損往上、z ≥ +1.5 出場", cs["stop"] == 34000 and cs["hit"] == "2026-12-14" and cs["zExit"])
+# 空單夜盤緊急停損（停損 ＋ 0.5 ATR）：到了就回補；只過停損沒到緊急停損 → 提醒
+cx = {"hit": None, "stop": 34000, "atr": 1000}
+nt = {"session": {"name": "夜盤", "high": 34600, "low": 33000}, "last": {"time": "2026-12-16 22:00", "c": 34550}}
+ev = mypos.intraday_events(ms, cx, nt)
+check("空單夜盤碰到緊急停損 → 回補", len(ev) == 1 and ev[0][1] == 5 and "緊急停損" in ev[0][2] and "34,500" in ev[0][3])
+nt["session"]["high"] = 34200
+ev = mypos.intraday_events(ms, cx, nt)
+check("空單夜盤只過停損 → 提醒緊急停損價", len(ev) == 1 and ev[0][1] == 4 and "34,500" in ev[0][3])
+nt["session"]["high"] = 36000; nt["session"]["low"] = 32000
+ev = mypos.intraday_events(m, dict(cx, stop=33000), nt)
+check("多單夜盤不用緊急停損（只提醒）", len(ev) == 1 and ev[0][1] == 4 and "只看日盤" in ev[0][2])
+check("空單每日訊息有緊急停損價", "緊急停損" in "\n".join(mypos.daily_msg(dict(ms, px=37000.0), mypos.calc(dict(ms, px=37000.0), bars))[2]))
 
 # 5. run：每日只推一次；盤中碰停損只推一次；換部位就重來
 d = tempfile.mkdtemp()

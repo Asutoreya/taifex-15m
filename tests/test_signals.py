@@ -236,9 +236,9 @@ R_ = S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, boost)
 p = R_["txL"][0] or R_["txL"][1][0]
 assert p["size"] == 1.5 and "VIX 31.2 ≥ 25，槓桿 ×1.5" in (p.get("entryWhy") or p.get("why")), p
 if R_["txL"][0]:
-    assert abs(swing.target_lev(p) - 1.5 * p["lev"]) < 1e-9 and not p.get("top"), p
+    assert abs(swing.target_lev(p) - min(1.5 * p["lev"], swing.MAX_LEV)) < 1e-9 and not p.get("top"), p
 else:
-    assert p["lev"] == 3.75 and p["wR"] == -1.5 and not p["top"], p       # 停損一次＝−1.5R（1R＝正常全倉停損一次）
+    assert p["lev"] == 3.0 and p["wR"] == -1.2 and not p["top"], p        # 總槓桿上限 3 倍：2.5×1.5 → 3.0，停損一次＝−1.2R（1R＝正常全倉停損一次）
 half = lambda d: {"skip": False, "half": True, "size": 0.5, "text": ""}
 p = (lambda r: r["txL"][0] or r["txL"][1][0])(S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, half))
 assert p["size"] == 0.5 and "費半弱，口數減半" in (p.get("entryWhy") or p.get("why")), p
@@ -265,3 +265,76 @@ assert S.POST_K == 1.25
 bars200 = S.add_ma([{"c": float(i)} for i in range(1, 251)], 200, "ma200")
 assert bars200[198]["ma200"] is None and bars200[199]["ma200"] == 100.5 and "ma" not in bars200[0], bars200[199]
 print("test_signals 19 OK")
+
+# 20 多單總槓桿上限 3 倍（2026/12/20）
+assert swing.MAX_LEV == 3.0 and swing.size_lev(2.5, 1.5) == 3.0 and abs(swing.size_lev(1.6, 1.5) - 2.4) < 1e-9 and swing.size_lev(2.5, 0.5) == 1.25
+q = {"entry": 1000.0, "atr0": 10.0, "size": 1.5}
+swing.open_lev(q)
+assert q["lev"] == 2.5 and abs(q["n"] * 1000 - 3.0) < 1e-9 and swing.target_lev(q) == 3.0, q
+q = {"entry": 1000.0, "atr0": 50.0, "size": 1.5}
+swing.open_lev(q)
+assert abs(swing.target_lev(q) - 2.25) < 1e-9, q                         # 低於上限照乘 1.5
+print("test_signals 20 OK")
+
+# 21 放空 2 天的夜盤緊急停損＝停損價＋0.5 ATR：夜盤漲到就在夜盤回補；只過停損不到緊急停損 → 照日盤規則；進場前那晚不算
+bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0, "atr": 2.0} for i in range(8)]
+zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
+r = S.post_runs(bb, None, [zt])[0]
+assert r["stop"] == 104.0 and r["nightStop"] == 105.0 and r["exitDate"] == "2026-02-07" and r["why"] == "放空 2 天到期", r
+b2 = [dict(b) for b in bb]; b2[4].update(no=100.0, nh=110.0)              # 進場（02-05）之前那晚：沒有部位
+assert S.post_runs(b2, None, [zt])[0]["why"] == "放空 2 天到期"
+b2 = [dict(b) for b in bb]; b2[5].update(no=101.0, nh=104.5)              # 過停損但沒到緊急停損：只看日盤
+assert S.post_runs(b2, None, [zt])[0]["why"] == "放空 2 天到期"
+b2 = [dict(b) for b in bb]; b2[5].update(no=101.0, nh=105.5)
+r = S.post_runs(b2, None, [zt])[0]
+assert r["why"] == "夜盤緊急停損" and r["exit"] == 105.0 and r["exitDate"] == "2026-02-06", r
+b2[5]["no"] = 106.0
+assert S.post_runs(b2, None, [zt])[0]["exit"] == 106.0                    # 夜盤一開就跳過 → 用夜盤開盤價
+b2 = [dict(b) for b in bb]; b2[6].update(no=101.0, nh=106.0)              # 回補那天開盤前的夜盤也還有部位
+r = S.post_runs(b2, None, [zt])[0]
+assert r["why"] == "夜盤緊急停損" and r["exitDate"] == "2026-02-07", r
+b2 = [dict(b) for b in bb[:6]]; b2[5].update(no=101.0, nh=105.5)
+ps = S.post_short(b2, None, [zt], [])
+assert ps["status"] == "stopped" and ps["night"] and ps["exit"] == 105.0 and ps["nightStop"] == 105.0, ps
+ps = S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")])
+assert ps["stopDist"] == 4 and ps["nightDist"] == 5, ps
+# 夜盤 K 棒掛到所屬交易日：15:00～隔天 05:00 屬於下一個日盤
+import tempfile
+tmp = tempfile.mkdtemp()
+rows = ["time,open,high,low,close,volume,contract,session",
+        "2026-02-05 13:30,100,100,100,100,1,202602,day",
+        "2026-02-05 15:00,101,102,100,101,1,202602,night", "2026-02-06 04:45,103,107,102,104,1,202602,night",
+        "2026-02-06 08:45,104,105,103,104,1,202602,day",
+        "2026-02-06 15:00,104,104,103,103,1,202602,night"]       # 週五夜盤 → 屬於下週一，還沒有日盤
+open(os.path.join(tmp, "tx_15m.csv"), "w").write("\n".join(rows) + "\n")
+nb = S.night_bars(os.path.join(tmp, "tx_15m.csv"))
+assert nb["2026-02-05"] == {"o": 101.0, "h": 107.0, "l": 100.0, "first": "2026-02-05 15:00"}, nb
+bars_ = S.attach_night([{"d": "2026-02-05"}, {"d": "2026-02-06"}], nb)
+assert bars_[1]["nh"] == 107.0 and bars_[1]["no"] == 101.0 and "nh" not in bars_[0], bars_
+print("test_signals 21 OK")
+
+# 22 暫停線改看台灣帳戶規則淨值：−25% 提醒、−35% 暫停；有帳戶時不看累積 R
+r = S.track("txLong", None, [{"R": -1.0}] * 4, b0, 1, {"dd": -0.10})
+assert r["level"] == "ok" and r["mode"] == "acct" and r["stopPct"] == -35 and r["checkPct"] == -25, r     # −4R 但帳戶只回 10%
+r = S.track("txLong", None, [], b0, 1, {"dd": -0.26})
+assert r["level"] == "check" and "回檔 -26.0%" in r["text"] and "警戒線 -25%" in r["text"], r
+r = S.track("txLong", None, [], b0, 1, {"dd": -0.351})
+assert r["level"] == "stop" and "暫停" in r["text"], r
+r = S.track("txLong", None, [{"R": -0.1}] * 7, b0, 1, {"dd": -0.05})
+assert r["level"] == "check" and "連虧 7" in r["text"], r
+# rule_equity：2.5 倍多單從 100 停損在 90 → 淨值 0.75（−25%）；之後放空 2 天 3.125 倍
+S.LIVE_START = "2026-03-01"
+tb = [{"d": f"2026-03-{i + 1:02d}", "o": 100.0, "h": 100.0, "l": 100.0, "c": 100.0, "atr": 1.0} for i in range(10)]
+L1 = {"entryDate": "2026-03-03", "exitDate": "2026-03-05", "exit": 90.0, "why": "碰到停損", "size": 1.0, "adds": []}
+a = S.rule_equity(tb, (None, [L1], []), [], (None, [], []), [])
+assert abs(a["eq"] - 0.75) < 1e-9 and abs(a["dd"] + 0.25) < 1e-9 and a["days"] == 9, a
+L2 = dict(L1, exit=100.0, why="外資期貨 z -1.60 ≤ −1.5")
+run = {"entryDate": "2026-03-05", "entry": 100.0, "exitDate": "2026-03-07", "exit": 100.0, "why": "放空 2 天到期"}
+tb2 = [dict(b) for b in tb]; tb2[5].update(c=96.0); tb2[6].update(o=96.0)
+a = S.rule_equity(tb2, (None, [L2], []), [run], (None, [], []), [])
+assert abs(a["eq"] - (1 + 2.5 * 1.25 * 0.04)) < 1e-9, a                  # 放空 3.125 倍、指數跌 4% → +12.5%
+L3 = dict(L1, exitDate=None, exit=None, why="", adds=[{"date": "2026-03-04", "px": 100.0, "to": 3.0}])
+tb3 = [dict(b, o=110.0, h=110.0, l=110.0, c=110.0) if i > 3 else dict(b) for i, b in enumerate(tb)]; tb3[3].update(o=100.0, h=110.0, c=110.0)
+a = S.rule_equity(tb3, (L3, [], []), [], (None, [], []), [])
+assert abs(a["eq"] - (1 + 3.0 * 0.10)) < 1e-9 and a["dd"] == 0, a        # 補口數後 3 倍、漲 10%
+print("test_signals 22 OK")

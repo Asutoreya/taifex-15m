@@ -130,11 +130,12 @@ for case, spxf, soxf, want, vixf in (("skip", lambda i: 100.0 if i < 299 else 90
         if want == 0.5:
             assert "減半" in o["message"] and o["sizing"]["microAdj"] <= o["sizing"]["micro"] and abs(o["sizing"]["target"] * 2 - o["sizing"]["levCap"]) < 0.02, o["message"]
         if want == 1.5:
-            assert "加大 1.5 倍" in o["title"] and "VIX" in o["message"] and abs(o["sizing"]["target"] - 1.5 * o["sizing"]["levCap"]) < 0.02, o["message"]
+            assert "加大" in o["title"] and "VIX" in o["message"] and abs(o["sizing"]["target"] - min(1.5 * o["sizing"]["levCap"], swing.MAX_LEV)) < 0.02, o["message"]
         o = run(tmp, 32, {day(30): 1.8})
         assert o["pos"]["size"] == want, o["pos"]
-        if want == 1.5:   # 目標槓桿 ×1.5（上限 2.5 → 3.75），1R 仍是「全倉停損一次」→ 損益是 1.5 倍 R
-            assert abs(swing.target_lev(o["pos"]) - 1.5 * o["pos"]["lev"]) < 1e-9 and "加大" in o["message"], o["message"]
+        if want == 1.5:   # 目標槓桿 ×1.5，總槓桿最多 3 倍（2026/12/20 起）；1R 仍是「全倉停損一次」→ 損益是 (3÷全倉槓桿) 倍 R
+            k = min(1.5, swing.MAX_LEV / o["pos"]["lev"])
+            assert abs(swing.target_lev(o["pos"]) - k * o["pos"]["lev"]) < 1e-9 and "加大" in o["message"], o["message"]
             p = o["pos"]; px = p["entry"] - 2 * p["atr0"]
-            assert abs(swing.weighted_R(p, px) + 1.5) < 0.02, swing.weighted_R(p, px)
+            assert abs(swing.weighted_R(p, px) + k) < 0.02, swing.weighted_R(p, px)
 print("test_usmkt OK")
