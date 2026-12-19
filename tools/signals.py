@@ -3,7 +3,7 @@
 三套規則（研究在 tools/combo_study.py、tools/cftc_study.py；做空研究見 docstring 末）：
 1. 台指做多（txLong）：外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指收盤在 60 日線上（opt_foreign.py）→ 隔天日盤開盤做多微台。
    選擇權進場費半不用（反而大幅變差）。
-   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則 VIX ≥ 25 且台指在季線上 → 不減半、槓桿 ×1.5（size 1.5，2026/12/19 起）；
+   美股濾網（tools/usmkt.py，2026/12 起）：標普 500 二十天跌超過 5% → 不進場；否則台指在 200 日線下 → 最多半倉、不加大（2026/12/19 起）；否則 VIX ≥ 25 且台指在季線上 → 不減半、槓桿 ×1.5（size 1.5，2026/12/19 起）；
    否則費半距 200 日線不到 +10% → 口數減半（size 0.5，追蹤的累積 R 以 R×size 計）。40 萬全台灣帳戶回測 3,864 萬→4,005 萬、回檔 −34.5%→−17.9%、Sharpe 1.85→2.22。
    半倉補倉（2026/12 起）：減半的單，收盤時停損已移到成本以上且收盤賺到 +1R → 下一個開盤補到全倉（pos["top"]，只補一次）。
    補槓桿（2026/12/17 起）：收盤賺錢、實際槓桿低於目標 9 成、明天不出場 → 下一個開盤補回目標槓桿，只加不減、停損不變
@@ -18,9 +18,11 @@
    買幾成（2026/12/17 起）：min(1, 1% ÷ (台指 ATR20 ÷ 台指收盤))，每天收盤重算，和手上差 2 成以上才調（sleeve 的 weight／held／action=adjust）。
    季線換成月線／半年線／20-60 交叉結果相近；空手抱費半自己反而變差。
 5. 外資轉空後放空（postShort）：台指做多因外資 z ≤ −1.5 出場時，同一個開盤放空台指，持有 2 個交易日，第 2 天之後的開盤回補
-   （下一筆多單先進場就提早回補；停損＝進場價＋2×ATR20，2026/12/17 起，回測沒碰到過）。2018/8～2026/12：45 筆，勝率 71%，每筆平均 +0.84%（1 倍）；
+   （下一筆多單先進場就提早回補；停損＝進場價＋2×ATR20，2026/12/17 起，回測沒碰到過）。口數＝全倉目標槓桿 × POST_K（1.25，2026/12/19 起）。2018/8～2026/12：45 筆，勝率 71%，每筆平均 +0.84%（1 倍）；
    第 4 天以後效果消失。費半出場後放空沒有效果，不做。
-共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），盤中碰到就出（跳空用開盤價）。
+共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），日盤盤中碰到就出（跳空用開盤價）。
+停損只看日盤（2026/12/19 明訂，和回測一致）：夜盤碰到不出場，隔天日盤開盤還過停損就用開盤價出。
+實戰燈號（track）：累積回檔超過警戒線或連虧太多只提醒檢查（level "check"，2026/12/19 起不再自動減半；81 組鄰近參數裡自動減半 40/41 組讓總 R 變少），超過暫停線才暫停。
 出場訊號：做多＝外資 z ≤ −1.5；做空＝外資 z ≥ +1.5 或美國散戶 z ≤ −1.5；都在下一個開盤出。
 
 整套回測（40 萬全台灣帳戶、今天的指數級距、含成本，2018/8/9～2026/12/17，research 分支 research/swing_2026_12/page_data.py）：
@@ -283,6 +285,7 @@ def sleeve(es, systems, pend_enter, busy_next, tx=None):
 
 
 POST_DAYS = 2
+POST_K = 1.25   # 放空 2 天的口數＝全倉目標槓桿 × 1.25（2026/12/19 起；research/swing_2026_12/gemini/t8.py：40 萬 98.9%→103.7%、Sharpe 2.32→2.34）
 
 
 def post_runs(bars, pos, trades):
@@ -352,9 +355,9 @@ def tx_daily(data_dir):
     return [{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep]
 
 
-def add_ma(bars, n=60):
+def add_ma(bars, n=60, key="ma"):
     for i, b in enumerate(bars):
-        b["ma"] = sum(x["c"] for x in bars[i - n + 1:i + 1]) / n if i >= n - 1 else None
+        b[key] = sum(x["c"] for x in bars[i - n + 1:i + 1]) / n if i >= n - 1 else None
     return bars
 
 
@@ -481,7 +484,8 @@ def run_rules(tx, sox, ZT, ZO, ZU, filt):
             k = f.get("size", 0.5 if f["half"] else 1.0)
             if k != 1.0:
                 sizes[x[0]] = k
-                note = f"；VIX {f['vix']:.1f} ≥ {usmkt.VIX_BOOST:g}，槓桿 ×{k:g}" if f.get("boost") else "；費半弱，口數減半"
+                note = (f"；VIX {f['vix']:.1f} ≥ {usmkt.VIX_BOOST:g}，槓桿 ×{k:g}" if f.get("boost") else
+                        "；台指在 200 日線下，最多半倉" if f.get("below200") else "；費半弱，口數減半")
                 x = (x[0], x[1], x[2] + note, x[3])
             kept.append(x)
     it = kept + [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
@@ -528,9 +532,11 @@ def build(data_dir, offline=False):
     sox, sox_rows = update_sox(data_dir, offline, log)
     spx_rows = usmkt.update(data_dir, "^GSPC", "spx_1d.csv", offline, log)
     vix_rows = usmkt.update(data_dir, "^VIX", "vix_1d.csv", offline, log)
+    add_ma(tx, 200, "ma200")
     txm = {b["d"]: b for b in tx}
     tw_above = lambda d: bool(d in txm and txm[d]["ma"] and txm[d]["c"] > txm[d]["ma"])   # VIX 加大要台指在季線上
-    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d, vix_rows, tw_above(d))
+    tw_below200 = lambda d: bool(d in txm and txm[d]["ma200"] and txm[d]["c"] < txm[d]["ma200"])   # 200 日線下最多半倉
+    filt = lambda d: usmkt.risk_filter(spx_rows, sox_rows, d, vix_rows, tw_above(d), tw_below200(d))
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
     # json 的 history 只有 20／30 天，進場超過一個月的單會找不到當初的訊號 → 用 csv 算全部日期
     ZT = {**foreign.z_all(os.path.join(data_dir, "foreign.csv")), **swing.z_by_date(fj)}
@@ -559,7 +565,8 @@ def build(data_dir, offline=False):
     t, s = tx[-1], sox[-1]
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "ruleStart": RULE_START, "log": log,
-        "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1)},
+        "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1), "ma200": t.get("ma200") and round(t["ma200"], 1)},
+        "postK": POST_K,
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
         "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
@@ -616,9 +623,9 @@ def track(key, pos, trades, bar, side):
     elif cur <= stop:
         level, text = "stop", f"累積回檔 {cur:+.1f}R，超過暫停線 {stop}R：先暫停，重新檢查"
     elif cur <= half:
-        level, text = "half", f"累積回檔 {cur:+.1f}R，超過警戒線 {half}R：部位減半"
+        level, text = "check", f"累積回檔 {cur:+.1f}R，超過警戒線 {half}R：照常做，但檢查最近幾筆有沒有照規則"
     elif streak > max(h["streak"], 4):
-        level, text = "half", f"連虧 {streak} 筆，超過回測最長 {max(h['streak'], 4)} 筆：部位減半"
+        level, text = "check", f"連虧 {streak} 筆，超過回測最長 {max(h['streak'], 4)} 筆：照常做，但檢查最近幾筆有沒有照規則"
     else:
         level, text = "ok", "正常，照規則做"
     return {"n": n, "wins": sum(1 for t in trades if t["R"] > 0), "cumR": round(cum, 2), "openR": openR, "nowR": round(now, 2),
@@ -760,10 +767,10 @@ def notify(out, data_dir):
     if ps and ps["status"] in ("pending", "cover", "stopped"):
         tx = out["tx"]
         if ps["status"] == "pending":
-            q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]))["micro"]
+            q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]) * POST_K)["micro"]
             msg = ("台指｜明天 08:45 開盤放空 2 天",
                    f"賣：{f'微台 {q} 口' if q else f'買 00632R 約 {capital / 10000:,.0f} 萬元（不夠 1 口微台）'}（資金以 {capital / 10000:,.0f} 萬算）\n"
-                   f"停損：成交價 + {ps['stopDist']:,} 點，成交後馬上掛觸價單\n第 2 天收盤後會提醒你回補\n理由：外資轉空，多單出場的同一個開盤反手")
+                   f"停損：成交價 + {ps['stopDist']:,} 點，觸價單只掛日盤（夜盤漲過不用動，隔天開盤還在停損上就開盤回補）\n第 2 天收盤後會提醒你回補\n理由：外資轉空，多單出場的同一個開盤反手")
         elif ps["status"] == "cover":
             msg = ("台指｜明天 08:45 開盤回補空單", f"放空 2 天到期（{ps['entryDate']} 進場 {ps['entry']:,.0f}，今收 {ps['close']:,.0f}，{ps['pct']:+.1f}%）")
         else:

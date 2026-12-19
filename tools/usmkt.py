@@ -5,8 +5,11 @@
 - 標普 500 二十個交易日報酬 < −5% → 這次做多訊號不進場。
 - 否則，費半收盤距自己的 200 日均線 < +10% → 這筆微台口數減半（停損距離不變）。
 - 兩個一起：Sharpe 1.85→2.22，最大回檔 −34.5%→−17.9%，40 萬 3,864 萬→4,005 萬。
+- 台指在 200 日線下（2026/12/19 加入，研究 research/swing_2026_12/gemini/）：沒有被標普擋下、台指訊號日收盤在 200 日線下
+  → 最多半倉、不加大。真實訊號回測不變（那幾筆本來就因費半弱減半），81 組鄰近參數最差 5% 回檔 −34.1%→−30.1%；
+  假訊號 1998～2026 金融海嘯回檔中位 −36%→−33%。
 - VIX 加大（2026/12/19 加入，研究「大跌後加碼」research/swing_2026_12/crash/）：沒有被標普擋下、VIX 收盤 ≥ 25、
-  而且台指訊號日收盤在季線（60 日線）上 → 不減半，目標槓桿 ×1.5（上限 2.5 倍變 3.75 倍）。先後：標普不進場 ＞ VIX 加大 ＞ 費半減半。
+  而且台指訊號日收盤在季線（60 日線）上 → 不減半，目標槓桿 ×1.5（上限 2.5 倍變 3.75 倍）。先後：標普不進場 ＞ 台指在 200 日線下最多半倉 ＞ VIX 加大 ＞ 費半減半。
   40 萬（現行規則、今天級距）6,507 萬→1.03 億、年化 87.9%→98.9%、回檔 −17.9%→−26.0%；81 組鄰近參數最差 5% 回檔 −30%→−34%
   （不看季線是 1.40 億，但最差 5% −47%：2022 長空頭在季線下加大一再停損）。VIX 也蓋過標普不進場的話回檔 −48%，所以標普優先。
   費半兩倍不用（VIX 高時進場反而差）。
@@ -89,12 +92,13 @@ def _fresh(last, d):
     return (date.fromisoformat(d) - date.fromisoformat(last)).days <= MAX_AGE
 
 
-def risk_filter(spx, sox, d, vix=None, tw_above=None):
+def risk_filter(spx, sox, d, vix=None, tw_above=None, tw_below200=None):
     """台股訊號日 d 的濾網：{usDate, spx20, soxGap, vix, twAbove, skip, half, boost, size, text}。spx／sox／vix＝{日期: [o,h,l,c]}。
     vix＝None（沒給）就不看 VIX（舊行為）；給了但資料缺／太舊 → 不加大。
-    tw_above＝台指訊號日收盤是否在季線上（True／False；None＝不檢查，只給測試用）：False 就不加大。"""
+    tw_above＝台指訊號日收盤是否在季線上（True／False；None＝不檢查，只給測試用）：False 就不加大。
+    tw_below200＝台指訊號日收盤是否在 200 日線下：True → 最多半倉、不加大（先後在標普之後、VIX 之前）。"""
     out = {"date": d, "usDate": None, "spx20": None, "soxGap": None, "vix": None, "vixDate": None,
-           "twAbove": tw_above, "skip": False, "half": False, "boost": False, "size": 1.0}
+           "twAbove": tw_above, "below200": tw_below200, "skip": False, "half": False, "boost": False, "size": 1.0}
     notes = []
     ds, c = _closes_before(spx or {}, d)
     if len(c) >= 21 and _fresh(ds[-1], d):
@@ -115,6 +119,9 @@ def risk_filter(spx, sox, d, vix=None, tw_above=None):
     if out["spx20"] is not None and out["spx20"] < SPX_SKIP:
         out["skip"] = True; out["size"] = 0.0
         notes.insert(0, f"標普 20 天 {out['spx20'] * 100:+.1f}%（跌超過 5%）→ 不進場")
+    elif tw_below200:
+        out["half"] = True; out["size"] = 0.5
+        notes.insert(0, "台指在 200 日線下 → 最多半倉、不加大")
     elif out["vix"] is not None and out["vix"] >= VIX_BOOST and tw_above is not False:
         out["boost"] = True; out["size"] = VIX_MULT
         notes.insert(0, f"VIX {out['vix']:.1f}（≥ {VIX_BOOST:g}）且台指在季線上 → 不減半、槓桿 ×{VIX_MULT:g}")
@@ -125,10 +132,11 @@ def risk_filter(spx, sox, d, vix=None, tw_above=None):
         notes.insert(0, "美股濾網：正常口數")
     if out["spx20"] is not None and not out["skip"]:
         notes.append(f"標普 20 天 {out['spx20'] * 100:+.1f}%")
-    if out["soxGap"] is not None and not out["half"]:
+    if out["soxGap"] is not None and not (out["half"] and not tw_below200):
         notes.append(f"費半距 200 日線 {out['soxGap'] * 100:+.1f}%")
     if out["vix"] is not None and not out["boost"]:
-        notes.append(f"VIX {out['vix']:.1f}" + ("（台指在季線下，不加大）" if out["vix"] >= VIX_BOOST and tw_above is False and not out["skip"] else ""))
+        why = "200 日線" if tw_below200 else "季線" if tw_above is False else None
+        notes.append(f"VIX {out['vix']:.1f}" + (f"（台指在{why}下，不加大）" if out["vix"] >= VIX_BOOST and why and not out["skip"] else ""))
     out["text"] = "；".join(notes)
     return out
 

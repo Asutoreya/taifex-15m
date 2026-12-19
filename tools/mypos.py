@@ -8,7 +8,8 @@
 停損算法和「日線波段規則」頁面的「我自己的台指部位」一樣：
   初始＝進場價 ∓ 2×ATR20（用進場日那根日K的 ATR）；之後每天收盤＝進場後最高（最低）價 ∓ 3×ATR20，只往有利方向移。
   日K與 ATR 取 data/signals.json 的 txBars（日盤）。
-出場：盤中碰到停損；多單外資期貨 z ≤ −1.5（空單 ≥ +1.5）隔天開盤出場。
+出場：日盤盤中碰到停損；多單外資期貨 z ≤ −1.5（空單 ≥ +1.5）隔天開盤出場。
+停損只看日盤（2026/12/19 起，和規則回測一致）：夜盤碰到只提醒，隔天 08:45 開盤還過停損就開盤出。
 
 兩種模式：
   python tools/mypos.py daily     收盤資料更新後（update.yml）：每個交易日推播一次狀態（續抱／明天出場／已碰停損）。
@@ -127,8 +128,8 @@ def daily_msg(m, c):
     if c["zExit"]:
         return 5, "明天開盤出場", [f"外資期貨 z {zs}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 明天 08:45 日盤開盤出場。",
                                   "規則的多單這時會同一個開盤放空 2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
-                                  head, f"停損 {c['stop']:,}（今晚夜盤還是要掛著）"]
-    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR20 {c['atr']:,.0f}）：盤中碰到就出，停損單掛在券商。",
+                                  head, f"停損 {c['stop']:,}（只看日盤）"]
+    lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR20 {c['atr']:,.0f}）：日盤盤中碰到就出，觸價單只掛日盤。",
              *change_lines(m, c),
              f"外資期貨 z {zs}：{'≤ −1.5' if side > 0 else '≥ +1.5'} 才出場。"]
     warn = []
@@ -190,6 +191,11 @@ def intraday_events(m, c, intra):
     side, stop, atr = m["dir"], c["stop"], c["atr"]
     if lo is not None and hi is not None:
         touched = lo <= stop if side > 0 else hi >= stop
+        if touched and sname == "夜盤":
+            ev.append((f"nhit|{day}|{stop}", 4, "夜盤過了停損價（停損只看日盤）",
+                       f"夜盤{'最低' if side > 0 else '最高'} {lo if side > 0 else hi:,.0f} 過了停損 {stop:,}（{when}）。\n"
+                       "停損只看日盤：現在不用動。明天 08:45 開盤還在停損外就開盤出場，日盤盤中碰到也出。"))
+            return ev
         if touched:
             ev.append((f"hit|{stop}", 5, "碰到停損，出場",
                        f"{sname}盤中{'最低' if side > 0 else '最高'} {lo if side > 0 else hi:,.0f} 已碰到停損 {stop:,}（{when}）。\n"
@@ -197,7 +203,7 @@ def intraday_events(m, c, intra):
             return ev
     if px is not None and (px - stop) * side < NEAR_ATR_INTRA * atr:
         ev.append((f"near|{day}|{sname}|{stop}", 4, "接近停損",
-                   f"{sname} {when} 價格 {px:,.0f}，離停損 {stop:,} 只剩 {abs(px - stop):,.0f} 點（不到 0.3 ATR）。\n停損單要掛好，碰到就出，不要移停損。"))
+                   f"{sname} {when} 價格 {px:,.0f}，離停損 {stop:,} 只剩 {abs(px - stop):,.0f} 點（不到 0.3 ATR）。\n" + ("停損只看日盤，夜盤先不用動；明天開盤還過停損就出。" if sname == "夜盤" else "日盤碰到就出，不要移停損。")))
     f = intra.get("foreign") or {}
     z = f.get("z")
     if z is not None and (z <= -EXIT_Z if side > 0 else z >= EXIT_Z):

@@ -54,7 +54,11 @@ json.dump(intra, open(os.path.join(d, "intraday.json"), "w"))
 ev = mypos.run("intraday", d)
 check("盤中接近停損（<0.3ATR）", len(ev) == 1 and ev[0][2] == "接近停損")
 check("同一段不重推", mypos.run("intraday", d) == [])
-intra["session"]["low"] = 32990
+intra["session"] = {"name": "夜盤", "high": 38900, "low": 32990}; intra["last"]["time"] = "2026-12-16 21:00"
+json.dump(intra, open(os.path.join(d, "intraday.json"), "w"))
+ev = mypos.run("intraday", d)
+check("夜盤過停損只提醒（停損只看日盤）", len(ev) == 1 and ev[0][1] == 4 and "只看日盤" in ev[0][2] and "不用動" in ev[0][3])
+intra["session"] = {"name": "日盤", "high": 38900, "low": 32990}; intra["last"]["time"] = "2026-12-17 10:00"
 json.dump(intra, open(os.path.join(d, "intraday.json"), "w"))
 ev = mypos.run("intraday", d)
 check("盤中碰到停損", len(ev) == 1 and ev[0][2] == "碰到停損，出場")

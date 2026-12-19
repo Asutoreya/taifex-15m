@@ -54,6 +54,12 @@ f = U.risk_filter(spx, sox, last, vix_hi, False)                    # 台指在�
 assert not f["boost"] and f["half"] and f["size"] == 0.5 and "季線下，不加大" in f["text"], f
 f = U.risk_filter(spx, sox2, last, vix_hi, False)                   # 季線下、費半強 → 正常口數
 assert not f["boost"] and not f["half"] and f["size"] == 1.0, f
+f = U.risk_filter(spx, sox2, last, vix_hi, True, True)              # 200 日線下：VIX 高也不加大、費半強也只半倉
+assert f["half"] and not f["boost"] and f["size"] == 0.5 and f["below200"] and "200 日線下 → 最多半倉" in f["text"] and "200 日線下，不加大" in f["text"], f
+f = U.risk_filter(spx, sox, nxt, vix_hi, True, True)                # 標普擋住優先
+assert f["skip"] and f["size"] == 0, f
+f = U.risk_filter(spx, sox2, last, vix_lo, True, False)             # 200 日線上 → 照舊
+assert f["size"] == 1.0 and not f["half"], f
 # 讀寫檔（offline 不連網）
 tmp = tempfile.mkdtemp()
 with open(os.path.join(tmp, "spx_1d.csv"), "w", newline="") as fh:
@@ -100,16 +106,18 @@ for case, spxf, soxf, want, vixf in (("skip", lambda i: 100.0 if i < 299 else 90
                                      ("half+lowvix", lambda i: 100.0, lambda i: 100.0, 0.5, lambda i: 20.0),
                                      ("boost", lambda i: 100.0, lambda i: 100.0, 1.5, lambda i: 30.0),
                                      ("boost-below", lambda i: 100.0, lambda i: 100.0, 0.5, lambda i: 30.0),
+                                     ("below200", lambda i: 100.0, lambda i: 100.0 if i < 299 else 130.0, 0.5, lambda i: 30.0),
                                      ("full", lambda i: 100.0, lambda i: 100.0 if i < 299 else 130.0, 1.0, None)):
     tmp = tempfile.mkdtemp()
     write(tmp, "spx_1d.csv", us(300, spxf)); write(tmp, "sox_1d.csv", us(300, soxf))
     if vixf:
         write(tmp, "vix_1d.csv", us(300, vixf))
     # 台指日K補長（季線）：前 80 天收盤 9,000（之後在季線上）；boost-below 用 30,000（在季線下）
-    lvl = 30000.0 if case == "boost-below" else 9000.0
+    lvl = 30000.0 if case in ("boost-below", "below200") else 9000.0
+    nd = 250 if case == "below200" else 80      # below200：夠 200 天、季線和 200 日線都在台指上面
     with open(os.path.join(tmp, "tx_1d.csv"), "w", newline="") as fh:
         w = csv.writer(fh); w.writerow(["time", "open", "high", "low", "close"])
-        for i in range(80, 0, -1):
+        for i in range(nd, 0, -1):
             w.writerow([(date.fromisoformat(day(0)) - timedelta(days=i)).isoformat(), lvl, lvl, lvl, lvl])
     run(tmp, 30, {})                       # 第一次：建立狀態
     o = run(tmp, 31, {day(30): 1.8})       # 第 31 天外資 z 1.8
@@ -117,6 +125,8 @@ for case, spxf, soxf, want, vixf in (("skip", lambda i: 100.0 if i < 299 else 90
         assert o["status"] == "skip" and o["pending"] is None and "不進場" in o["message"], o
     else:
         assert o["status"] == "enter" and o["pending"]["size"] == want and o["sizing"]["size"] == want, o
+        if case == "below200":
+            assert "200 日線下" in o["message"], o["message"]
         if want == 0.5:
             assert "減半" in o["message"] and o["sizing"]["microAdj"] <= o["sizing"]["micro"] and abs(o["sizing"]["target"] * 2 - o["sizing"]["levCap"]) < 0.02, o["message"]
         if want == 1.5:

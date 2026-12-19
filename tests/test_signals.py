@@ -74,13 +74,13 @@ b0 = {"c": 1000}
 r = S.track("txLong", None, tr, b0, 1)
 assert r["level"] == "ok" and r["cumR"] == -2 and r["ddR"] == -2, r
 r = S.track("txLong", None, [{"R": 2.0}] + [{"R": -1.0}] * 3, b0, 1)
-assert r["level"] == "half" and r["ddR"] == -3 and r["nowR"] == -1, r            # −3R 碰到 −3.0 警戒線（含濾網後回測最大 −1.85R）
+assert r["level"] == "check" and "照常做" in r["text"] and r["ddR"] == -3 and r["nowR"] == -1, r            # −3R 碰到 −3.0 警戒線（含濾網後回測最大 −1.85R）
 r = S.track("txLong", None, [{"R": -2.0, "size": 0.5}] * 2, b0, 1)
 assert r["level"] == "ok" and r["cumR"] == -2, r                                  # 半倉的單 R×0.5 計入
 r = S.track("txLong", {"entry": 1000, "atr0": 50}, [{"R": -1.0}] * 4, {"c": 600}, 1)
 assert r["openR"] == -4 and r["level"] == "stop", r                               # 持倉未實現也算進回檔
 r = S.track("txLong", None, [{"R": -0.1}] * 7, b0, 1)
-assert r["level"] == "half" and "連虧 7" in r["text"], r                          # 連虧超過回測最長 5 筆
+assert r["level"] == "check" and "連虧 7" in r["text"], r                          # 連虧超過回測最長 5 筆
 r = S.track("txShort", None, [{"R": -1.0}] * 2, b0, -1)
 assert r["level"] == "ok", r                                                      # 做空樣本少，連虧門檻至少 4 筆
 r = S.track("soxLong", None, [{"R": 0.1}, {"R": -0.2}] * 13, b0, 1)
@@ -256,3 +256,12 @@ assert "2026-12-18" not in m, m
 m = S.merge_etf({"2026-12-15": [85.0, 80.0], "2026-12-16": [86.5, 81.4]}, {"2026-12-16": [86.5, 86.5], "2026-12-17": [89.95, 89.95]})
 assert m["2026-12-15"] == [85.0, round(80.0 * 86.5 / 81.4, 4)] and m["2026-12-16"] == [86.5, 86.5], m   # 配息後整段還原價重算
 print("test_signals 18 OK")
+
+# 19 台指在 200 日線下：濾網給 below200 → 半倉、理由寫 200 日線；放空口數係數
+lo = lambda d: {"skip": False, "half": True, "below200": True, "size": 0.5, "text": ""}
+p = (lambda r: r["txL"][0] or r["txL"][1][0])(S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, lo))
+assert p["size"] == 0.5 and "台指在 200 日線下，最多半倉" in (p.get("entryWhy") or p.get("why")), p
+assert S.POST_K == 1.25
+bars200 = S.add_ma([{"c": float(i)} for i in range(1, 251)], 200, "ma200")
+assert bars200[198]["ma200"] is None and bars200[199]["ma200"] == 100.5 and "ma" not in bars200[0], bars200[199]
+print("test_signals 19 OK")
