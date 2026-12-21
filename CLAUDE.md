@@ -5,6 +5,7 @@
 - `fetch.py`：下載、選近月、合成K線、算均線。夜盤屬於下一個交易日，程式會換回實際日曆時間。
 - `analyze.py`：型態偵測。型態名稱必須和交易日誌（claude.ai artifact「均線型態交易日誌」）裡的名稱一字不差。
 - GitHub Actions（`.github/workflows/update.yml`）負責排程；Claude 的雲端環境連不到期交所，只能讀這個 repo 的產出。
+- `.github/workflows/clock.yml`＋`tools/clock.py`：GitHub cron 常延遲數小時（12/17、12/18、12/21 晚上的 update 都晚了），所以 clock 一直在跑、看台北時間到點就用 workflow_dispatch 觸發 update.yml（平日 16:45、17:00、17:15、17:30、18:00、19:30、21:00；週二～週六 05:20、05:40、06:00），一輪約 5 小時 45 分後觸發自己接力；它自己的 cron（每 3 小時）和 update.yml 的 cron 都只是備援。測試：`python tests/test_clock.py`。
 - `intraday.py`：盤中用期交所行情資訊網 getChartData1M（1 分K）補當天未收盤的 15 分K，輸出 data/intraday.json（`.github/workflows/intraday.yml`，交易時段每 15 分鐘）。測試：`python tests/test_intraday.py`。
 - `nq.py`：小那（MNQ=F，Yahoo Finance，約延遲 10 分鐘）15 分K，均線與型態判斷和台指相同，輸出 data/nq.json；和 intraday.py 同一個 workflow。測試：`python tests/test_nq.py`。
 - 資料讀取網址：https://raw.githubusercontent.com/Asutoreya/taifex-15m/main/data/latest.json

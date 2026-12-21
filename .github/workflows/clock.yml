@@ -1,0 +1,52 @@
+name: 準時觸發每日更新
+
+# GitHub 的 cron 常延遲數小時（12/17、12/18 晚上 16:50 的排程拖到 23:20 才跑；12/21 17:20 還沒啟動），
+# 頁面就停在前一天。這個 job 一直在跑、自己看台北時間，到點用 workflow_dispatch 觸發 update.yml
+# （時段在 tools/clock.py：平日 16:45～21:00、清晨 05:20～06:00）。
+# 一輪約 5 小時 45 分，結束前觸發自己接力，所以不靠 cron；下面的 cron 只是鏈斷掉時重新接上的備援。
+# 公開 repo 的 Actions 不計費。update.yml 原本的 cron 保留當第二層備援。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/clock.yml", "tools/clock.py"]   # 改這兩個檔＝立刻開始一輪
+  schedule:
+    - cron: "23 */3 * * *"
+
+permissions:
+  actions: write     # 觸發 update.yml 和自己（GITHUB_TOKEN 觸發 workflow_dispatch 是允許的）
+  contents: read
+
+concurrency:
+  group: clock
+  cancel-in-progress: false   # 已經有一輪在跑時，新的排隊；只會留一個等待中
+
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: 到點觸發 update.yml，約 5 小時 45 分後接力
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          dispatch() {
+            for i in 1 2 3; do
+              gh api -X POST "repos/$REPO/actions/workflows/$1/dispatches" -f ref=main && return 0
+              sleep 20
+            done
+            echo "觸發 $1 失敗"; return 1
+          }
+          state="$RUNNER_TEMP/clock_state.json"
+          start=$(date +%s)
+          while [ $(( $(date +%s) - start )) -lt 20700 ]; do
+            for k in $(python tools/clock.py "$state" | tr ' ' '_'); do
+              echo "$(TZ=Asia/Taipei date '+%F %T') 到點 ${k/_/ }，觸發 update.yml"
+              dispatch update.yml || true
+            done
+            sleep 30
+          done
+          echo "接力：觸發下一輪"
+          dispatch clock.yml
