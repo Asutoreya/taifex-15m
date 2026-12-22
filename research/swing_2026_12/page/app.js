@@ -38,6 +38,17 @@ const POSTK=()=>S.postK||1.25,shortQ=(C,p,a)=>Math.floor(C*levCap(p,a)*POSTK()/(
 const shortTxt=()=>{const q=shortQ(CAPS.TW,S.tx.close,S.tx.atr);return q?`微台 <b class="nw">${f0(q)} 口</b>`:`00632R <b class="nw">約 ${wan(CAPS.TW)} 萬元</b>（不夠 1 口微台）`};
 function retailQ(){const C=CAPS.TW,p=S.tx.close,a=S.tx.atr;let q=Math.floor(C*levCap(p,a,1.25,.075)/(p*10));if(!q&&2*a*10<=.15*C)q=1;return q}
 
+/* ---------- 這個金額，每種情況買多少、放空多少（算法和下單步驟同一套） ---------- */
+function planHtml(){const C=CAPS.TW,p=S.tx.close,a=S.tx.atr,L=levCap(p,a),f=S.usFilter||{},ps=S.postShort,e=S.etf,tw=S.sleeves?.tw,cur=f.skip?'skip':f.boost?'boost':f.half?'half':'full';
+  const st=l=>`約 ${l.toFixed(1)} 倍，碰一次停損約虧 ${wan(l*C*2*a/p)} 萬元（${(l*200*a/p).toFixed(0)}%）`,row=(n,q,w,tag)=>`<li${tag?' class="on"':''}><b>${n}${tag?`<span class="pill ok">${tag}</span>`:''}</b><span class="q">${q}</span><small>${w}</small></li>`,ul=(h,r)=>`<div><h3>${h}</h3><ul class="plan">${r.join('')}</ul></div>`;
+  const lg=(n,k,key,w)=>{const s=split(C,p,szL(L,k));return row(n,lots(s),`${w}。${s.q||s.e?st(s.lev):''}`,cur===key?'有訊號就買這個':'')};
+  const long=[lg('全倉',1,'full','台指在 200 日線上，費半離 200 日線 +10% 以上'),lg('半倉',.5,'half','台指在 200 日線下，或費半離 200 日線不到 +10%'),lg('VIX 加大',1.5,'boost','VIX 25 以上，而且台指在季線和 200 日線上'),row('不買','0','標普 500 二十天跌超過 5%，有訊號也不進場',cur==='skip'?'現在有訊號也不買':'')];
+  const q=shortQ(C,p,a),rq=retailQ(),pt={pending:'下一個開盤要做',hold:'規則正在放空',cover:'下一個開盤回補'}[ps?.status]||'';
+  const sh=[row('放空 2 天',shortTxt(),`外資期貨 z ≤ −1.5，規則的多單出場，同一個開盤放空。${st(q?q*p*10/C:1)}`,pt),row('美國散戶放空',rq?`微台 <b class="nw">${f0(rq)} 口</b>`:'不夠 1 口，不做',`美國散戶 z ≥ +1.5，而且台指在季線下。${rq?st(rq*p*10/C):''}`,S.systems?.txShort?.pos?'規則正在放空':'')];
+  const w=tw?.weightIf??0,on=+tw?.held>0,et=e&&tw?ul('沒有台指部位時',[row('0050',e.above||on?`約 <b class="nw">${wan(C*(on?tw.held:w))} 萬元</b>`:'先不買',`0050 收盤在季線上才買，隔天 09:00 買帳戶的 ${Math.round((on?tw.held:w)*100)}%。${e.above?'':`現在在季線下，放現金。站上季線的話約買 ${wan(C*w)} 萬元`}`,on?'規則正抱著':'')]):'';
+  const us=CAPS.US>0?ul('美國帳戶',[row('USD（費半兩倍）',`約 <b class="nw">${wan(CAPS.US)} 萬元</b>`,'外資期貨 z ≥ +1.5，或美國散戶 z ≤ −1.5。全部買，美股開盤下單')]):'';
+  return `<div class="two">${ul('做多：外資轉多，隔天 08:45 買',long)}<div>${ul('放空',sh)}${et}${us}</div></div><p class="sm mut" style="margin-top:10px">停損設在成交價的 ${f0(2*a)} 點外（多單在下面、空單在上面）。正2＝00631L，09:00 開盤買。用 ${md(S.tx.date)} 收盤和波動算，每天會變；要下單那天以最上面那句話為準。${evItems().length&&!evOld()?'<b>現在有突發消息，倍數可能要再減，看下面那張卡。</b>':''}</p>`}
+
 /* ---------- 日期 ---------- */
 function whenOf(sig,retail,us){const ex=nextWd(retail?addD(sig,3):sig),t=today(),d=ex===t?(us?'今晚':'今天'):ex===nextWd(t)?(us?'明晚':ex===addD(t,1)?'明天':`${md(ex)}（${wk(ex)}）`):`${md(ex)}（${wk(ex)}）`;return{ex,past:ex<t,day:d}}
 const mins=()=>now().getHours()*60+now().getMinutes();
@@ -101,7 +112,7 @@ function calc(){const m=MY;if(!m)return null;
     const T=c.target*.9,w=u+k*val(px)/px;                        // 收盤漲到 P 時：槓桿＝w×P ÷（C＋w×(P−px)）
     c.low=c.eff<T;c.add=!c.top&&!c.zx&&c.low&&px>m.px;
     c.addP=c.low?m.px:T>1.0001&&w?Math.max(m.px,T*(w*px-C)/(w*(T-1))):null;
-    c.to=L2=>{const s=split(C,px,L2),now=val(px),dq=s.q-u/10,de=s.e-now;const b=[];if(dq>0)b.push(`再買微台 <b class="nw">${f0(dq)} 口</b>`);if(de>=10000)b.push(`再買正2 <b class="nw">約 ${wan(de)} 萬元</b>`);if(dq>0&&de<=-10000)b.push(`賣掉正2 約 ${wan(de)} 萬元`);return{s,buy:b.join('、')||'已經夠了，不用買'}}}
+    c.to=(L2,P=px)=>{const s=split(C+pnlAt(P)-pnlAt(px),P,L2),now=val(P),dq=s.q-u/10,de=s.e-now;const b=[];if(dq>0)b.push(`再買微台 <b class="nw">${f0(dq)} 口</b>`);if(de>=10000)b.push(`再買正2 <b class="nw">約 ${wan(de)} 萬元</b>`);if(dq>0&&de<=-10000)b.push(`賣掉正2 約 ${wan(de)} 萬元`);return{s,buy:b.join('、')||'已經夠了，不用買'}}}
   return c}
 const UNIT={10:'微台',50:'小台',200:'大台'};
 const posName=c=>`${[c.m.qty?`${UNIT[c.m.mul]||'台指'} ${f0(c.m.qty)} 口`:'',c.m.etf?`${c.side>0?'正2':'反1'} ${wan(c.m.etf)} 萬元`:''].filter(Boolean).join('＋')}`;
@@ -181,9 +192,10 @@ function posHtml(){const c=calc();if(!c)return `<p>你還沒有填部位，頁�
     if(c.post)R.push(rule(c.cover?'bad':'far','第 2 個交易日收盤','隔天 08:45 全部回補',`今天是第 ${Math.max(1,c.days)} 天`));
     else R.push(rule(c.zx?'bad':c.zn?'near':'far',`外資期貨 z ${L?'≤ −1.5':'≥ +1.5'}`,L?'隔天 08:45 全部賣出，同時放空 2 天':'隔天 08:45 全部回補',`現在 ${sg(z)}${c.zx?'':`，還差 ${Math.abs((L?-1.5:1.5)-z).toFixed(2)}`}${L?`。到時候放空${shortTxt()}`:''}`));
     if(c.m.mode==='retail')R.push(rule(c.ux?'bad':'far','美國散戶 z ≤ −1.5','下一個開盤全部回補',`現在 ${sg(S.retail.z)}`));
+    const est=(L2,P)=>{const b=c.to(L2,P).buy;return /不用買/.test(b)?'到時候差額太小，可能不用買':`到時候大約${b}`};
     if(c.topP){const x=c.to(c.full),i1=c.topStop?'已達成':`還差 ${f0(c.m.px-c.stop)} 點`,i2=c.topClose?'已達成':`還差 ${f0(c.topP-c.px)} 點`;
-      R.push(rule(c.top?'go':c.topStop||c.topClose?'near':'far',`停損移到 <b class="num nw">${f0(c.m.px)}</b> 以上，而且收盤 ≥ <b class="num nw">${f0(c.topP)}</b>`,'隔天開盤補到全倉',`停損${i1}；收盤${i2}。${c.top?x.buy:'到時候會告訴你再買多少'}`))}
-    if(c.add||(c.target&&!c.topP)){const x=c.to(c.target),far=!c.addP||c.addP>c.px*1.15;R.push(rule(c.add?'go':'far',c.low&&!c.add?`收盤高於進場價 <b class="num nw">${f0(c.m.px)}</b>`:c.add||far?'賺錢後，實際槓桿低於目標的 9 成':`收盤 ≥ <b class="num nw">${f0(c.addP)}</b>`,'隔天開盤補口數，停損不變',`實際 ${c.eff.toFixed(2)} 倍，目標 ${c.target.toFixed(2)} 倍。${c.add||c.low?x.buy:far?'還很遠，先不用管':''}`))}
+      R.push(rule(c.top?'go':c.topStop||c.topClose?'near':'far',`停損移到 <b class="num nw">${f0(c.m.px)}</b> 以上，而且收盤 ≥ <b class="num nw">${f0(c.topP)}</b>`,'隔天開盤補到全倉',`停損${i1}；收盤${i2}。${c.top?x.buy:est(c.full,Math.max(c.topP,c.px))}`))}
+    if(c.add||(c.target&&!c.topP)){const x=c.to(c.target),far=!c.addP||c.addP>c.px*1.15;R.push(rule(c.add?'go':'far',c.low&&!c.add?`收盤高於進場價 <b class="num nw">${f0(c.m.px)}</b>`:c.add||far?'賺錢後，實際槓桿低於目標的 9 成':`收盤 ≥ <b class="num nw">${f0(c.addP)}</b>`,'隔天開盤補口數，停損不變',`實際 ${c.eff.toFixed(2)} 倍，目標 ${c.target.toFixed(2)} 倍。${c.add?x.buy:c.low?`到時候大約${x.buy}`:far?'還很遠，先不用管':est(c.target,c.addP)}`))}
     if(!R.some(x=>/pill (go|bad)/.test(x)))R.push(rule('ok','以上都沒有',c.post?'繼續放空，不用看盤':'繼續抱，不用看盤',c.post?'停損固定不動':`${L?'最高價':'最低價'}${L?'超過':'低於'} ${f0(c.stop+c.side*3*c.atr)}，停損才會再往${L?'上':'下'}移`))}
   const tb=c.rows.slice().reverse().map(r=>`<tr><td>${md(r.d)}（${wk(r.d)}）</td><td class="n">${f0(r.c)}</td><td class="n">${f0(r.a)}</td><td class="n">${f0(r.stop)}${r.hit?' 碰到':r.moved?`（${r.moved>0?'+':'−'}${f0(Math.abs(r.moved))}）`:''}</td><td class="n ${c.pnlAt(r.hit?r.stop:r.c)<0?'neg':'pos'}">${yuan(c.pnlAt(r.hit?r.stop:r.c)).replace(' 元','')}</td></tr>`).join('');
   return `<p class="mut sm">${L?'多單':'空單'}・${posName(c)}・${md(c.m.date)} 進場・${modeName(c.m.mode)}</p>
@@ -394,7 +406,7 @@ function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
   $('hero').dataset.lv=v.lv;$('vHead').innerHTML=v.head.split('|').map(x=>x===' '?x:`<span style="display:inline-block">${esc(x)}</span>`).join('');$('vSub').innerHTML=v.sub||'';$('vSteps').innerHTML=(v.steps||[]).map(([a,b])=>`<li><div>${a}${b?`<small>${b}</small>`:''}</div></li>`).join('');$('vSteps').hidden=!(v.steps||[]).length;
   const dt=dates();$('vMeta').innerHTML=`資料：台指和外資 ${md(S.tx.date)}（${wk(S.tx.date)}）收盤・費半 ${md(S.sox?.date)} 美股收盤・頁面同步 ${stamp(SYNC)}${dt.bad.length?`<br><b>還沒更新：${dt.bad.join('、')}</b>`:''}`;
   $('dates').innerHTML=`<ul class="dl">${dt.rows.map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join('')}</ul>`;$('datesX').textContent=dt.bad.length?`${dt.bad.length} 項還沒更新`:'都是最新的';
-  put('mkBox',mkHtml());put('evBox',evHtml());autoSync(dt);
+  $('plan').innerHTML=planHtml();put('mkBox',mkHtml());put('evBox',evHtml());autoSync(dt);
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
   put('pos',posHtml());put('sig',sigHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
