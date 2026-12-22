@@ -3,7 +3,7 @@
 <div aria-live="polite"><p id="vHead">讀取中…</p><p id="vSub"></p><ol id="vSteps"></ol></div>
 <p id="stale" hidden></p>
 <p id="vMeta"></p>
-<div id="cat"><div class="kbub"><p id="ktSay" aria-live="polite">喵。</p><div id="ktBtn"></div></div><button id="ktPat" type="button" aria-label="摸摸小季"></button></div>
+<div id="cat"><div class="kbub"><p id="ktSay" aria-hidden="true">喵。</p><p id="ktSr" class="sr" aria-live="polite"></p><p id="ktTag" hidden>由 Claude 回答</p><div id="ktBtn"></div><form id="ktForm" hidden autocomplete="off"><input id="ktIn" type="text" maxlength="200" placeholder="跟小季說…" aria-label="打字跟小季說" enterkeyhint="send"><button type="submit">送出</button><small>寫好的話題不花額度，其他會用你的 Claude 額度回答。</small></form></div><button id="ktPat" type="button" aria-label="摸摸小季"></button></div>
 </div></header>
 <nav class="tabs" aria-label="分頁"><div class="in"><a href="#today" id="t-today">今天</a><a href="#rules" id="t-rules">規則</a><a href="#results" id="t-results">績效</a></div></nav>
 <main class="in">
@@ -114,6 +114,8 @@
 <li><b>小季搬進來了。</b>頁首多一隻貓娘，會照當天的狀態說話，可以摸、可以餵、可以考你規則，不想看就按「收起」。另外多一張「拉拉看」，拖著她的頭就知道台指跳幾 % 會虧多少。規則沒有變。</li>
 <li><b>改正停損的說明。</b>「規則現在的部位」原本寫碰到停損時日盤、夜盤都要馬上出，是 12/19 漏改的舊寫法。正確是只看日盤，空單的夜盤緊急停損例外。規則的計算和推播一直是對的。另外「我的部位」裡放空 2 天的夜盤緊急停損，改成固定用進場時的 ATR，和規則一致。</li>
 <li><b>「今天」最上面列出每種情況買多少、放空多少。</b>照你填的帳戶淨值算，算法沒有變。規則頁寫「VIX 加大碰一次停損最多虧約 18%」是寫錯，照公式最多約 22.5%，已改正。</li>
+<li><b>小季變得很能聊。</b>27 種表情、500 多句台詞，摸不同地方反應不一樣；可以問盤勢、問規則、說心情、玩小遊戲、換裝，也可以自己打字聊。</li>
+<li><b>回測圖改成固定刻度，</b>每 1,000 萬元一格；想看早年的漲跌可以切回對數刻度。</li>
 </ul></div></details>
 <details><summary>2026/12/20 改了什麼</summary><div class="bd"><ul>
 <li><b>做多總槓桿最多 3 倍。</b>VIX 加大、補口數都不超過。以前最多 3.75 倍，回測實際漂到 4.36 倍；跳空跳過停損時一次會虧一半。回測年化少約 7 個百分點，最大回檔從 −26% 變 −21%。</li>
@@ -155,7 +157,8 @@
 <div class="kpi"><div><b id="nbC"></b><span>一年報酬（中間值）</span></div><div><b id="nbD"></b><span>最大回檔（中間值）</span></div><div><b id="nbW"></b><span>運氣差時的回檔（最差 5%）</span></div></div></section>
 <section class="card"><h2>回測：<span id="btH"></span></h2><p class="mut sm">2018/8～2026/12，40 萬全放台灣帳戶，已扣成本，口數照今天的指數高低換算。不含美國散戶放空。</p>
 <div class="kpi"><div><b id="btC"></b><span>一年報酬<br>0050 不動 <span id="b5C" style="display:inline"></span></span></div><div><b id="btD"></b><span>最大回檔<br>0050 不動 <span id="b5D" style="display:inline"></span></span></div><div><b id="btS"></b><span>Sharpe<br>0050 不動 <span id="b5S" style="display:inline"></span></span></div></div>
-<div class="lg" style="margin-top:14px"><span><i></i>這套規則</span><span><i class="e"></i>0050 買了不動</span><span class="mut">對數刻度，單位萬元</span></div>
+<div class="lg" style="margin-top:14px"><span><i></i>這套規則</span><span><i class="e"></i>0050 買了不動</span><span class="mut" id="scU"></span></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px"><span class="seg" role="group" aria-label="刻度"><button type="button" id="scLin">固定刻度</button><button type="button" id="scLog">對數刻度</button></span><span class="mut sm" id="scN" style="flex:1 1 15em"></span></div>
 <div class="fig" id="fig"><svg id="chart" role="img" aria-label="2018 年 8 月到 2026 年 12 月的資金曲線，規則和 0050 買了不動比較"></svg><div id="tip" hidden></div></div>
 <details class="in2"><summary>每年報酬</summary><div class="bd"><div id="yrs"></div></div></details>
 <details class="in2"><summary>這次的改動各幫了多少</summary><div class="bd"><div class="scroll"><table id="steps"></table></div><p class="sm mut">一列一列往上加。放空 2 天的停損 8 年沒碰到過，所以不影響數字。</p></div></details>
