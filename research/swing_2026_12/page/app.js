@@ -54,17 +54,17 @@ function dates(){const e=expTW(),u=expUS(),R=[],late=(d,x)=>d&&d<x?` <b class="n
   if(S.fair?.date)R.push(['公道價',md(S.fair.date)]);if(evAt())R.push(['突發消息檢查',`${stamp(EV.checkedAt)}${evOld()?' <b class="neg">晚了</b>':''}`]);
   return{rows:R,bad:R.filter(r=>/晚了/.test(r[1])).map(r=>r[0])}}
 function mkHtml(){const L=S.systems?.txLong||{},X=S.systems?.soxLong||{},H=S.systems?.txShort||{},ps=S.postShort,z=S.foreign?.z,c=S.tx.close,x=S.sox?.close,blk=[];
-  const row=(k,v)=>`<li><div class="c">${k}</div><div class="a">${v}</div></li>`,TW='日盤 08:45–13:45、夜盤 15:00–05:00',US=`台北 ${usOpen(today())}–${usOpen(today())==='22:30'?'05:00':'04:00'}`;
+  const row=(k,v,w)=>`<li><div class="c">${k}</div><div class="a">${v}</div>${w?`<div class="w">${w}</div>`:''}</li>`,TW='日盤 08:45–13:45',US=`台北 ${usOpen(today())}–${usOpen(today())==='22:30'?'05:00':'04:00'}`;
   // 台指
   let st,r=[];const p=L.pos,pe=L.pending;
   if(p){st=`抱多單：${md(p.entryDate)} 進場 ${f0(p.entry)}${p.size<1?'（半倉）':p.size>1?'（VIX 加大）':''}，現在 ${f0(c)}（${pc((c/p.entry-1)*100)}）`;
-    r.push(row(`盤中跌到 <b class="num">${f0(p.stop)}</b>`,`馬上賣（${TW}；正2 只能 09:00–13:30 賣）`));
+    r.push(row(`日盤盤中跌到 <b class="num">${f0(p.stop)}</b>`,`馬上賣（${TW}；正2 只能 09:00–13:30 賣）`,'停損只看日盤：夜盤跌破不用動，隔天 08:45 開盤還在停損外才賣'));
     r.push(row(`外資期貨 z ≤ −1.5（現在 ${sg(z)}）`,pe?.action==='exit'?`<b>${twDay(S.tx.date)} 08:45 賣出</b>，同一開盤放空 2 天`:'隔天 08:45 賣出，同一開盤放空 2 天'));
     if(pe&&['topup','add'].includes(pe.action))r.push(row(pe.action==='topup'?'半倉補滿條件到了':'補口數條件到了',`<b>${twDay(S.tx.date)} 08:45 補</b>`));}
   else if(pe?.action==='enter'){st=`空手，<b>${twDay(S.tx.date)} 要進場</b>`;r.push(row(esc(pe.why),`<b>${twDay(S.tx.date)} 08:45 買微台、09:00 買正2</b>`))}
   else if(ps&&['pending','hold','cover'].includes(ps.status)){st=ps.status==='pending'?`<b>${twDay(S.tx.date)} 08:45 放空 2 天</b>`:`放空 2 天中：${md(ps.entryDate)} 進場 ${f0(ps.entry)}`;
-    if(ps.stop)r.push(row(`日盤盤中漲到 <b class="num">${f0(ps.stop)}</b>`,`馬上回補（${TW}）`));if(ps.nightStop)r.push(row(`夜盤漲到 <b class="num">${f0(ps.nightStop)}</b>`,'夜盤就回補（緊急停損）'));r.push(row('第 2 個交易日收盤',ps.status==='cover'?`<b>${twDay(S.tx.date)} 08:45 回補</b>`:'隔天 08:45 回補'))}
-  else if(H.pos){st=`抱空單：${md(H.pos.entryDate)} 進場 ${f0(H.pos.entry)}`;r.push(row(`盤中漲到 <b class="num">${f0(H.pos.stop)}</b>`,`馬上回補（${TW}）`),row('外資期貨 z ≥ +1.5 或美國散戶 z ≤ −1.5','下一個 08:45 回補'))}
+    if(ps.stop)r.push(row(`日盤盤中漲到 <b class="num">${f0(ps.stop)}</b>`,`馬上回補（${TW}）`,`夜盤漲過這裡先不用動，隔天 08:45 開盤還在停損外才回補${ps.nightStop?'；漲到下面的緊急停損才在夜盤回補':''}`));if(ps.nightStop)r.push(row(`夜盤漲到 <b class="num">${f0(ps.nightStop)}</b>`,'夜盤就回補（緊急停損，夜盤 15:00–05:00）'));r.push(row('第 2 個交易日收盤',ps.status==='cover'?`<b>${twDay(S.tx.date)} 08:45 回補</b>`:'隔天 08:45 回補'))}
+  else if(H.pos){st=`抱空單：${md(H.pos.entryDate)} 進場 ${f0(H.pos.entry)}`;r.push(row(`日盤盤中漲到 <b class="num">${f0(H.pos.stop)}</b>`,`馬上回補（${TW}）`),row('外資期貨 z ≥ +1.5 或美國散戶 z ≤ −1.5','下一個 08:45 回補'))}
   else{st='空手';r.push(row(`外資期貨 z ≥ +1.5（現在 ${sg(z)}），或選擇權 z ≥ +1.5 且在季線上`,'隔天 08:45 買微台、09:00 買正2'))}
   blk.push(`<div><h3>台指</h3><p class="sm">${st}</p><ul class="rules">${r.join('')}</ul></div>`);
   // 費半
@@ -92,7 +92,8 @@ function calc(){const m=MY;if(!m)return null;
   const px=S.tx.close,atr=S.tx.atr,u=m.mul*m.qty,C=CAPS.TW,k=side>0?2:1;
   const co=m.avg||m.px,val=p=>m.etf*(1+k*side*(p/co-1)),pnlAt=p=>(p-co)*side*u+val(p)-m.etf,px1=hit?stop:px;
   const expo=p=>u*p+k*val(p),c={m,side,post,a0,stop0,stop,ext,hit,rows,px,atr,u,C,val,pnlAt,pnl:pnlAt(px1),atStop:pnlAt(stop),R:(px1-m.px)*side/(2*a0),dist:(px-stop)*side,eff:C?expo(px)/C:0,days:rows.length};
-  c.near=!hit&&c.dist<.5*atr;c.nstop=side<0&&!hit?stop+NIGHTK()*atr:null;const z=S.foreign?.z,zu=S.retail?.z;
+  c.near=!hit&&c.dist<.5*atr;c.nstop=side<0&&!hit?stop+NIGHTK()*(post?a0:atr):null;   // 放空 2 天：緊急停損固定＝進場價＋2.5×進場時 ATR（同 signals.py）
+  const z=S.foreign?.z,zu=S.retail?.z;
   c.zx=z!=null&&(side>0?z<=-1.5:z>=1.5);c.zn=z!=null&&!c.zx&&(side>0?z<=-1:z>=1);c.ux=m.mode==='retail'&&zu!=null&&zu<=-1.5&&S.retail.release>=m.date;
   c.cover=post&&!hit&&c.days>=2;
   if(side>0&&!hit&&(m.mode==='half'||m.mode==='full'||m.mode==='boost')){const L=levCap(m.px,a0);c.full=L;c.target=szL(L,m.mode==='half'?.5:m.mode==='boost'?1.5:1);
@@ -142,7 +143,7 @@ function verdict(){const c=calc(),sy=S.systems||{},L=sy.txLong||{},H=sy.txShort|
     if(tw&&+tw.held>0)st.push(['先賣掉 0050','09:00 開盤賣。期貨戶要先有足夠的保證金']);
     if(s.q)st.push([`${T} 買進微台 <b>${f0(s.q)} 口</b>`,'開盤就買，不用等價位']);
     if(s.e)st.push([`${T9} 買進正2（00631L）<b>約 ${wan(s.e)} 萬元</b>`,s.q?'補不夠 1 口的零頭':'資金不夠 1 口微台，全部用正2']);
-    if(s.q||s.e)st.push([`成交後馬上掛停損：${stopLine(p)}`,`碰到一次大約虧 ${wan(s.lev*C*2*S.tx.atr/p)} 萬元`],['回來這頁按「填寫部位」','之後停損和補倉會自動幫你算']);
+    if(s.q||s.e)st.push([`成交後馬上掛停損：${stopLine(p)}`,`觸價單只掛日盤。碰到一次大約虧 ${wan(s.lev*C*2*S.tx.atr/p)} 萬元`],['回來這頁按「填寫部位」','之後停損和補倉會自動幫你算']);
     return{st,half,big,none:!s.q&&!s.e}};
   const postStep=(t,n=0)=>{const q=shortQ(C,p,S.tx.atr);return[`${t} 放空${shortTxt()}，抱 2 天`,`${n&&q?`跟上面一起下，就是賣出 ${f0(n+q)} 口。`:''}停損：${stopLine(p,-1)}，日盤觸價單。夜盤另外掛緊急停損：成交價 + ${f0((2+NIGHTK())*S.tx.atr)} 點`]};
   if(c){const sell=[c.m.qty?`${T} ${c.side>0?'賣出':'回補'}全部${UNIT[c.m.mul]} <b>${f0(c.m.qty)} 口</b>`:'',c.m.etf?`${T9} 賣掉全部${c.side>0?'正2':'反1'}`:''].filter(Boolean).map(x=>[x,'']);
@@ -153,9 +154,9 @@ function verdict(){const c=calc(),sy=S.systems||{},L=sy.txLong||{},H=sy.txShort|
     if(c.cover)return{lv:'out',head:`${T}| |回補空單`,sub:'放空 2 天到期了。',steps:[...sell,['按「填寫部位」→「已經出場，清除」','']]};
     if(c.top||c.add){const x=c.to(c.top?c.full:c.target);return{lv:'go',head:c.top?`${T}| |補到全倉`:`${T}| |補口數`,sub:c.top?`停損已經在成本以上，而且賺到 ${sg(c.R,1)}R。`:`賺錢後實際槓桿只剩 ${c.eff.toFixed(2)} 倍，目標是 ${c.target.toFixed(2)} 倍。`,steps:[['先確認下面的「台灣帳戶淨值」是最新的',`現在填 ${f0(C)} 元`],[x.buy,`補完總共${lots(x.s)}`],[`停損不變：<b>${f0(c.stop)}</b>`,'新買的也用同一個停損，觸價單口數記得改'],['回來這頁更新口數',`${c.top?'種類改成「全倉」，':''}補買過的平均成本也填上`]]}}
     const gl=`現在 ${yuan(c.pnl)}。`;
-    if(c.near)return{lv:'near',head:`繼續抱，|離停損|只剩 ${f0(c.dist)} 點`,sub:`停損單掛在 ${f0(c.stop)}，碰到就出，不要往${c.side>0?'下':'上'}移。${c.nstop?`夜盤緊急停損 ${f0(c.nstop)}。`:''}${gl}`};
-    if(c.zn)return{lv:'near',head:'繼續抱，|外資快到|出場線了',sub:`外資期貨 z ${sg(z)}，到 ${c.side>0?'−1.5':'+1.5'} 就隔天出場。停損掛 ${f0(c.stop)}。${gl}`};
-    return{lv:'calm',head:c.post?`繼續放空，|今天第 ${Math.max(1,c.days)} 天`:c.side>0?'繼續抱，|不用動作':'空單繼續抱，|不用動作',sub:`停損單掛在 ${f0(c.stop)}${c.nstop?`，夜盤緊急停損 ${f0(c.nstop)}（夜盤漲到就回補）`:''}。${c.days?gl:'損益等收盤後開始算。'}`}}
+    if(c.near)return{lv:'near',head:`繼續抱，|離停損|只剩 ${f0(c.dist)} 點`,sub:`停損單掛在 ${f0(c.stop)}（只掛日盤），碰到就出，不要往${c.side>0?'下':'上'}移。${c.nstop?`夜盤緊急停損 ${f0(c.nstop)}。`:''}${gl}`};
+    if(c.zn)return{lv:'near',head:'繼續抱，|外資快到|出場線了',sub:`外資期貨 z ${sg(z)}，到 ${c.side>0?'−1.5':'+1.5'} 就隔天出場。停損掛 ${f0(c.stop)}（只掛日盤）。${gl}`};
+    return{lv:'calm',head:c.post?`繼續放空，|今天第 ${Math.max(1,c.days)} 天`:c.side>0?'繼續抱，|不用動作':'空單繼續抱，|不用動作',sub:`停損單掛在 ${f0(c.stop)}（只掛日盤）${c.nstop?`，夜盤緊急停損 ${f0(c.nstop)}（夜盤漲到就回補）`:''}。${c.days?gl:'損益等收盤後開始算。'}`}}
   if(ent){const e=enterSteps();if(e.none)return{lv:'near',head:'有做多訊號，|但資金太少|買不到',sub:`${esc(pe.why)}。淨值 ${f0(C)} 元不夠買 1 萬元的正2。`};return{lv:'go',head:`${T}| |做多${e.half?'（半倉）':e.big?'（VIX 加大）':''}`,sub:`${esc(pe.why)}。`,steps:e.st}}
   if(ps?.status==='pending')return{lv:'go',head:`${T}| |放空 2 天`,sub:'外資轉空，規則的多單在同一個開盤出場。你沒有多單也可以做這筆。',steps:[postStep(T),['回來這頁按「填寫部位」','種類選「放空 2 天」，到期會提醒你回補']]};
   if(H.pending?.action==='enter'){const w=whenOf(H.pending.signalDate,true),q=retailQ();return{lv:'go',head:`${w.day}| |08:45 放空`,sub:`${esc(H.pending.why)}。`,steps:q?[[`放空微台 <b>${f0(q)} 口</b>`,'是做多的一半'],[`停損：${stopLine(p,-1)}`,'']]:[['資金不夠 1 口微台，這次不做','']]}}
@@ -176,7 +177,7 @@ function posHtml(){const c=calc();if(!c)return `<p>你還沒有填部位，頁�
   const z=S.foreign?.z,L=c.side>0,R=[],at=c.dist/c.atr,out=L?'賣出':'回補';
   if(c.hit)R.push(rule('bad',`${md(c.hit.d)} 盤中碰到停損 <b class="num nw">${f0(c.stop)}</b>`,`還沒出場的話，下一個開盤全部${out}`,''));
   else{
-    R.push(rule(c.near?'near':'far',`盤中${L?'跌到':'漲到'} <b class="num nw">${f0(c.stop)}</b>（停損）`,`馬上全部${out}`,`還差 ${f0(c.dist)} 點，約 ${at.toFixed(1)} 天的波動。碰到的話這筆${c.atStop<0?'虧':'賺'} ${f0(Math.abs(c.atStop))} 元`));
+    R.push(rule(c.near?'near':'far',`日盤盤中${L?'跌到':'漲到'} <b class="num nw">${f0(c.stop)}</b>（停損）`,`馬上全部${out}`,`${c.nstop?`夜盤漲到 ${f0(c.nstop)} 才在夜盤回補（緊急停損）`:'夜盤跌破不用動，隔天 08:45 開盤還在停損外才賣'}。還差 ${f0(c.dist)} 點，約 ${at.toFixed(1)} 天的波動。碰到的話這筆${c.atStop<0?'虧':'賺'} ${f0(Math.abs(c.atStop))} 元`));
     if(c.post)R.push(rule(c.cover?'bad':'far','第 2 個交易日收盤','隔天 08:45 全部回補',`今天是第 ${Math.max(1,c.days)} 天`));
     else R.push(rule(c.zx?'bad':c.zn?'near':'far',`外資期貨 z ${L?'≤ −1.5':'≥ +1.5'}`,L?'隔天 08:45 全部賣出，同時放空 2 天':'隔天 08:45 全部回補',`現在 ${sg(z)}${c.zx?'':`，還差 ${Math.abs((L?-1.5:1.5)-z).toFixed(2)}`}${L?`。到時候放空${shortTxt()}`:''}`));
     if(c.m.mode==='retail')R.push(rule(c.ux?'bad':'far','美國散戶 z ≤ −1.5','下一個開盤全部回補',`現在 ${sg(S.retail.z)}`));
@@ -274,6 +275,110 @@ function hover(e){if(!HX)return;const b=$('chart').getBoundingClientRect(),x=e.c
   const c=document.getElementById('cx');c.setAttribute('x1',cx);c.setAttribute('x2',cx);c.setAttribute('visibility','visible');const p=$('tip');p.hidden=false;p.innerHTML=`${a[0].replaceAll('-','/')}<br>規則 <b>${f0(a[1]*40)}</b> 萬<br>0050 <b>${f0(o*40)}</b> 萬`;p.style.left=Math.max(0,Math.min(HX.W-p.offsetWidth,cx+(cx>HX.W/2?-p.offsetWidth-10:10)))+'px'}
 const unhover=()=>{$('tip').hidden=true;document.getElementById('cx')?.setAttribute('visibility','hidden')};
 
+/* ---------- 小季（貓娘）：只看上面那句話的狀態說話，不算任何規則 ---------- */
+const LN='#5a3340',HA='#fdeedd',HB='#e8c3a8',CHO='#7a5358',ORG='#f4a45c',SK='#fff0e6',SS='#f6c4b2',MI='#a4eadb',MS='#6cc9bb';
+const BANG='M117 192C106 128 138 74 200 68c62 6 94 56 83 124-1 14-4 24-9 34 0-18-4-35-11-50-1 14-5 25-12 33 1-17-2-33-10-49-2 8-6 14-12 19 0-13-3-25-10-35-2 22-9 42-19 58-6-16-9-34-9-54-5 14-11 24-20 32 0-10-2-19-5-28-10 14-16 32-17 54-7-10-11-22-12-34-5 18-7 34-9 54-6-12-10-22-11-34Z';
+const LOCKL='M126 160c-16 44-22 98-13 152 4 22 12 34 19 44-1-15 3-26 7-41 8-34 6-76-3-112Z',LOCKR='M274 160c16 44 22 98 13 152-4 22-12 34-19 44 1-15-3-26-7-41-8-34-6-76 3-112Z';
+const EARL='M126 122C112 88 104 52 110 18c28 11 56 33 74 62Z',EARR='M274 122c14-34 22-70 16-104-28 11-56 33-74 62Z';
+const EZ=x=>`translate(${x} 202) scale(.85) translate(${-x} -202)`;   // 眼睛大小
+const eye=(k,m)=>`<g transform="${m?'matrix(-1 0 0 1 400 0) ':''}${EZ(171)}"><clipPath id="${k}s${m}"><path d="M148 192c2-16 14-22 26-21 11 1 17 10 17 22 0 15-7 26-20 26-14 0-23-11-23-27Z"/></clipPath><g clip-path="url(#${k}s${m})"><path d="M140 160h60v64h-60Z" fill="#fff"/><g class="ball"${m?' data-m="1"':''}><ellipse cx="171" cy="196" rx="17.500" ry="23" fill="url(#${k}i)"/><ellipse cx="171" cy="194" rx="6.500" ry="10" fill="#12323f"/><path d="M157 205c4 14 24 14 28 0-3 6-25 6-28 0Z" fill="#dcfff3" opacity=".9"/><path d="M160 186c6-8 16-8 22 0" fill="none" stroke="#5fd9cc" stroke-width="2" opacity=".7"/></g><path d="M140 160h60v22c-14-9-38-8-52 8Z" fill="#3c2036" opacity=".28"/></g></g>`;
+const shine=(x,s=1)=>`<g transform="${EZ(x)}"><g class="ball" fill="#fff"><ellipse cx="${x-6}" cy="185" rx="${5.4*s}" ry="${7*s}" transform="rotate(18 ${x-6} 185)"/><circle cx="${x+7}" cy="206" r="${3*s}"/></g></g>`;
+const lash=m=>`<g transform="${m?'matrix(-1 0 0 1 400 0) ':''}${EZ(171)}"><path d="M137 184l10 2c4-13 16-20 29-19 12 1 18 10 18 23-5-9-11-14-20-14-11 0-20 7-23 20-6-2-11-6-14-12Z" fill="#43212f"/><path d="M153 167c9-6 25-8 35 0M160 219c6 3 15 2 20-3" fill="none" stroke="${LN}" stroke-width="2" stroke-linecap="round"/></g>`;
+const mir=s=>{s=`<g transform="${EZ(169)}">${s}</g>`;return s+`<g transform="matrix(-1 0 0 1 400 0)">${s}</g>`};
+const catHead=k=>`<defs><linearGradient id="${k}i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f4a58"/><stop offset=".45" stop-color="#1c9c96"/><stop offset="1" stop-color="#a5f5d6"/></linearGradient><linearGradient id="${k}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${HA}"/><stop offset=".7" stop-color="#fbe2cb"/><stop offset="1" stop-color="${HB}"/></linearGradient><radialGradient id="${k}b"><stop offset="0" stop-color="#ff8f8a" stop-opacity=".75"/><stop offset="1" stop-color="#ff8f8a" stop-opacity="0"/></radialGradient><clipPath id="${k}f"><path d="M133 168c0 28 4 48 17 65 14 18 36 30 50 34 14-4 36-16 50-34 13-17 17-37 17-65 0-40-30-66-67-66s-67 26-67 66Z"/></clipPath><clipPath id="${k}g"><path d="${BANG}"/></clipPath><clipPath id="${k}l"><path d="${LOCKL}"/></clipPath><clipPath id="${k}r"><path d="${LOCKR}"/></clipPath></defs>
+<g class="earL"><path d="${EARL}" fill="${CHO}" stroke="${LN}" stroke-width="2.600" stroke-linejoin="round"/><path d="M129 108c-9-24-13-48-11-70 18 9 34 23 45 42Z" fill="#ffb9b4"/><path d="M124 118c0-20 5-34 10-44 1 10 4 14 9 12 0-8 3-14 6-18 1 10 4 15 9 14 1-5 4-8 7-10 0 18-10 34-22 46Z" fill="#fff6ec"/></g>
+<g class="earR"><path d="${EARR}" fill="${ORG}" stroke="${LN}" stroke-width="2.600" stroke-linejoin="round"/><path d="M271 108c9-24 13-48 11-70-18 9-34 23-45 42Z" fill="#ffb9b4"/><path d="M276 118c0-20-5-34-10-44-1 10-4 14-9 12 0-8-3-14-6-18-1 10-4 15-9 14-1-5-4-8-7-10 0 18 10 34 22 46Z" fill="#fff6ec"/></g>
+<path d="M133 168c0 28 4 48 17 65 14 18 36 30 50 34 14-4 36-16 50-34 13-17 17-37 17-65 0-40-30-66-67-66s-67 26-67 66Z" fill="${SK}" stroke="${LN}" stroke-width="2.400"/>
+<g clip-path="url(#${k}f)"><path d="${BANG}" transform="translate(3 11)" fill="${SS}" opacity=".7"/><ellipse cx="152" cy="228" rx="19" ry="11" fill="url(#${k}b)"/><ellipse cx="248" cy="228" rx="19" ry="11" fill="url(#${k}b)"/></g>
+<path d="M199 229l3 2" stroke="#d98f80" stroke-width="2.200" stroke-linecap="round"/>
+<g class="v calm go worry"><g class="blink">${eye(k,0)+eye(k,1)+shine(171)+shine(229)+lash(0)+lash(1)}</g></g>
+<g class="v shock">${[171,229].map(x=>`<ellipse cx="${x}" cy="198" rx="17" ry="19.500" fill="#fff" stroke="#43212f" stroke-width="3"/><ellipse cx="${x}" cy="199" rx="5" ry="6.500" fill="#1c9c96" stroke="#12323f" stroke-width="2.500"/>`).join('')}</g>
+<g class="v happy" fill="none" stroke="#43212f" stroke-width="4.200" stroke-linecap="round" stroke-linejoin="round">${mir('<path d="M147 203c8-20 34-22 43 0M146 203l-7-4"/>')}</g>
+<g class="v sleep" fill="none" stroke="#43212f" stroke-width="3.800" stroke-linecap="round">${mir('<path d="M147 196c9 16 33 17 43 2M152 204l-6 5M161 209l-3 6"/>')}</g>
+<g fill="none" stroke="#8c3f4a" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path class="v calm sleep" d="M189 243q5.500 6 11 0 5.500 6 11 0"/><path class="v worry" d="M191 247q4.500-5 9 0t9-1"/><path class="v shock" d="M200 239c7 0 8 15 0 15s-7-15 0-15Z" fill="#c24a55"/><g class="v go happy"><path d="M184 238c10 5 22 5 32 0 0 14-7 21-16 21s-16-7-16-21Z" fill="#c9505b"/><path d="M191 254c4-7 14-7 18 0-5 6-13 6-18 0Z" fill="#ff9d98" stroke="none"/><path d="M187 240l4 7 4-5Z" fill="#fff" stroke="none"/></g></g>
+<path d="${LOCKL}" fill="url(#${k}h)" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><g clip-path="url(#${k}l)"><path d="M108 150h16c-8 60-8 110 6 210h-30Z" fill="${CHO}"/></g><path d="${LOCKR}" fill="url(#${k}h)" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><g clip-path="url(#${k}r)"><path d="M292 150h-14c8 60 8 110-6 210h30Z" fill="${ORG}"/></g>
+<path d="${BANG}" fill="url(#${k}h)"/><g clip-path="url(#${k}g)"><path d="M176 60C128 84 112 140 116 230l18-2c-4-60 14-116 56-164Z" fill="${CHO}"/><path d="M226 60c44 22 62 78 58 170l-22-2c4-56-12-118-50-164Z" fill="${ORG}"/><path d="M198 66c-24 30-34 66-34 118l10-6c4-50 10-80 24-112ZM202 66c14 34 22 70 20 126l8-10c0-44-8-84-28-116Z" fill="${HB}" opacity=".55"/><path d="M140 118c14-9 24-13 36-15l-4 13 14-9c10-2 22-2 32 0l10 10-1-13c12 3 22 8 32 15-14-14-30-24-60-24s-46 10-59 23Z" fill="#fff" opacity=".85"/></g>
+<path d="${BANG}" fill="none" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/>
+<path d="M200 66c-10-14-10-30 6-42-4 14 2 22 12 30-6 0-10 4-10 13Z" fill="${HA}" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><path d="M194 73c-14 15-23 32-28 50M209 74c12 13 20 28 25 45M150 176c2-14 7-28 14-40M262 182c-2-15-6-29-13-41M203 186c4-12 7-26 7-40" fill="none" stroke="${LN}" stroke-width="1.500" stroke-linecap="round" opacity=".55"/>
+<g fill="none" stroke="${LN}" stroke-width="2.600" stroke-linecap="round" opacity=".75"><path class="v calm go happy sleep shock" d="M152 155c9-6 22-7 32-3M248 155c-9-6-22-7-32-3"/><path class="v worry" d="M152 159c8-7 18-12 31-14M248 159c-8-7-18-12-31-14"/></g>
+<g class="v worry shock"><path d="M286 118c9 13 12 19 12 25a12 12 0 0 1-24 0c0-6 3-12 12-25Z" fill="#b9e6ff" stroke="${LN}" stroke-width="2.400"/><path d="M280 144c1 5 4 7 7 7" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round"/></g>`;
+const catFull=()=>`<svg class="kt" id="kt" data-mood="calm" viewBox="0 0 400 420" aria-hidden="true"><defs><linearGradient id="bk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eccbb0"/><stop offset="1" stop-color="#d9a68c"/></linearGradient><linearGradient id="hd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6f1e4"/><stop offset="1" stop-color="#86dccb"/></linearGradient><clipPath id="tl"><path d="M112 430C52 430 20 388 34 338c7-24-2-42-20-54 32-8 58 14 54 52-4 36 14 58 50 62Z"/></clipPath></defs>
+<path d="M200 58C132 58 96 106 94 176 92 242 78 292 60 334c-8 20-2 34-12 54 14-2 22-8 28-16-2 20-8 36-18 56h268c6-32 16-56 12-84-16-48-30-104-32-168C304 106 268 58 200 58Z" fill="url(#bk)" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><path d="M104 220c-4 60-16 110-32 150M300 214c3 42 13 82 26 118M94 250c-6 40-18 80-30 106" fill="none" stroke="${LN}" stroke-width="1.500" opacity=".4"/>
+<g class="tail"><path d="M112 430C52 430 20 388 34 338c7-24-2-42-20-54 32-8 58 14 54 52-4 36 14 58 50 62Z" fill="${HA}" stroke="${LN}" stroke-width="2.600" stroke-linejoin="round"/><path clip-path="url(#tl)" d="M0 270h90v44c-12-4-16 6-26 2s-16 8-26 6-24 4-38 0Z" fill="${ORG}"/></g>
+<path d="M181 244v44c0 14 38 14 38 0v-44Z" fill="${SK}" stroke="${LN}" stroke-width="2.200"/><path d="M182 252c10 14 26 16 36 6v16c-12 6-26 4-36-6Z" fill="${SS}"/>
+<path d="M180 288c-20 14-56 16-76 40-16 20-22 58-24 100h240c-2-42-8-80-24-100-20-24-56-26-76-40-8 10-32 10-40 0Z" fill="url(#hd)" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/>
+<path d="M181 278c-18 0-34 10-32 28 10 20 30 32 51 34 21-2 41-14 51-34 2-18-14-28-32-28 2 14-8 24-19 28-11-4-21-14-19-28Z" fill="${MI}" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><path d="M154 310c12 14 28 24 46 26 18-2 34-12 46-26-12 9-28 17-46 18-18-1-34-9-46-18Z" fill="${MS}" opacity=".7"/>
+<path d="M181 276c10 9 28 9 38 0v10c-10 9-28 9-38 0Z" fill="#4b2a3a"/><circle cx="200" cy="293" r="9" fill="#ffd05e" stroke="${LN}" stroke-width="2.200"/><path d="M192 292h16M200 295v5" stroke="${LN}" stroke-width="2" stroke-linecap="round"/>
+<path d="M180 332c-2 16-3 28-1 42M220 332c2 14 3 24 2 36" stroke="#fff" stroke-width="4.500" stroke-linecap="round" fill="none"/><path d="M178 374v8M222 368v8" stroke="#4b2a3a" stroke-width="5" stroke-linecap="round"/>
+<g stroke="${LN}" stroke-width="2.200" stroke-linecap="round"><path d="M188 352v24M200 346v26M212 338v28"/><rect x="184.500" y="358" width="7" height="12" rx="1" fill="#fff"/><rect x="196.500" y="352" width="7" height="13" rx="1" fill="#ffd05e"/><rect x="208.500" y="344" width="7" height="14" rx="1" fill="#fff"/></g>
+<g class="hd2"><g transform="rotate(-4 200 262) translate(200 262) scale(1.09 .97) translate(-200 -262)">${catHead('a')}</g></g>
+<path d="M232 408c12-4 26-2 30 3 4 4 3 8-1 9 4 3 3 10-1 12h-30Z" fill="${SK}" stroke="${LN}" stroke-width="2.200" stroke-linejoin="round"/><path d="M246 420h14" stroke="${LN}" stroke-width="1.800" stroke-linecap="round"/>
+<path d="M66 432c-6-32 8-56 40-56 44 0 92 10 124 22 12 6 14 22 10 34Z" fill="url(#hd)" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><path d="M212 393c8 10 10 26 7 39" fill="none" stroke="${LN}" stroke-width="2" stroke-linecap="round"/><path d="M92 398c24 2 46 8 66 17M112 386c18 1 32 4 46 9M196 404c3 8 4 16 3 24" fill="none" stroke="${MS}" stroke-width="4" stroke-linecap="round"/>
+<g class="paw"><g transform="rotate(-5 300 420) translate(-4 0)"><path d="M266 432c0-38 8-76 18-106l44-4c10 34 14 74 10 110Z" fill="url(#hd)" stroke="${LN}" stroke-width="2.400" stroke-linejoin="round"/><path d="M294 420c-2-28 2-52 8-74" fill="none" stroke="${MS}" stroke-width="4" stroke-linecap="round"/><path d="M280 334c12-10 34-14 50-10 4-8 4-16 0-24-18-4-38 0-52 10-2 8-1 16 2 24Z" fill="${MI}" stroke="${LN}" stroke-width="2.200" stroke-linejoin="round"/><path d="M282 298c-6-24 6-42 24-42 20 0 32 16 28 40-2 11-10 14-16 10-4 6-13 6-17 1-7 5-17 1-19-9Z" fill="${SK}" stroke="${LN}" stroke-width="2.200" stroke-linejoin="round"/><path d="M301 307c-2-6-2-11 0-17M318 306c1-6 1-11-1-16" fill="none" stroke="${LN}" stroke-width="2" stroke-linecap="round"/></g></g>
+<g class="v sleep" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M326 120h24l-24 28h24M362 66h18l-18 21h18"/></g></svg>`;
+const HEART='<svg viewBox="0 0 26 26"><path d="M13 23C4 16 2 12 2 8.500a5.500 5.500 0 0 1 11-1 5.500 5.500 0 0 1 11 1C24 12 22 16 13 23Z" fill="#ff7d93" stroke="#3a2733" stroke-width="2"/></svg>',FISH='<svg viewBox="0 0 26 26"><path d="M2 13c5-8 13-8 17-1l5-4v10l-5-4c-4 7-12 7-17-1Z" fill="#9fc6e8" stroke="#3a2733" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="12" r="1.500" fill="#3a2733"/></svg>';
+const QZ=[   // 題目和答案都照「規則」分頁；第一個選項是正解
+ ['外資期貨 z 到 +1.5 了，什麼時候進場？',['隔天 08:45 開盤','等跌回來再買','馬上追夜盤'],'不用等跌回來：67 筆裡有 28 筆不會回來。'],
+ ['抱多單，夜盤跌破停損，怎麼辦？',['不動，隔天開盤還在停損外才出','馬上全部賣掉','加碼攤平'],'多單的停損只看日盤。'],
+ ['多單碰到停損出場，要反手放空嗎？',['不用','要，放空 2 天','看心情'],'只有外資期貨 z ≤ −1.5 讓多單出場，才放空 2 天。'],
+ ['有做多訊號，但標普二十天跌超過 5%？',['這次不進場','買半倉','VIX 高就加大'],'標普這條最優先，VIX 再高也不進場。'],
+ ['已經抱著多單，又出現一次做多訊號？',['不加碼，繼續抱','再買一份','先賣再買'],'新訊號不加碼。補倉只看補滿和補口數那兩條。'],
+ ['台指在 200 日線下，做多最多買多少？',['半倉','全倉','1.5 倍'],'長空頭裡外資訊號常常失靈，所以最多半倉、也不加大。'],
+ ['放空 2 天，沒碰停損的話什麼時候回補？',['第 2 個交易日收盤後，隔天 08:45','賺錢就先補','等外資轉多'],'到期就補。中間出現做多訊號，也是隔天 08:45 回補。'],
+ ['多單的移動停損，會往下移嗎？',['不會，只往上','會，跟著價格走','波動變大就往下'],'用「最高價 − 3×ATR」算，比較高才移。'],
+ ['做多的總槓桿，最多幾倍？',['3 倍','2.5 倍','3.75 倍'],'目標 2.5 倍，VIX 加大和補口數都不超過 3 倍。'],
+ ['晚了兩天才看到進場訊號，單子還沒出場？',['照常進場，停損用自己的進場價','等跌回來才買','買兩倍補回來'],'回測晚 1～5 天進，平均還有 +0.65～+0.84R。']];
+const PATS=['呼嚕呼嚕……','耳朵可以，尾巴不行喵。','摸我比一直看盤好喵。','嗯，再左邊一點。','再摸下去要收保證金了喵。'],FEED=['小魚乾！謝謝喵。','好吃。再一條就好，真的。','這條算補口數喵。','吃飽了。跟倉位一樣，有上限的喵。'];
+const CT={base:'calm',key:null,line:'',pat:0,fish:0,q:-1,run:0,tm:0,deck:[]};let CM={};try{CM=JSON.parse(localStorage.getItem('swingCat')||'{}')||{}}catch(e){}
+const cmSave=()=>{try{localStorage.setItem('swingCat',JSON.stringify(CM))}catch(e){}};
+const mood=(m,ms)=>{$('kt').dataset.mood=m;clearTimeout(CT.tm);if(ms)CT.tm=setTimeout(()=>{$('kt').dataset.mood=CT.base},ms)};
+const say=(t,b)=>{$('ktSay').textContent=t;$('ktBtn').innerHTML=(b||[['fish','小魚乾'],['quiz','考我'],['hide','收起','off']]).map(([a,x,c])=>`<button type="button" data-a="${a}" class="${c||''}">${esc(x)}</button>`).join('')};
+const fx=(h,c='')=>{const s=document.createElement('span');s.className='kfx '+c;s.innerHTML=h;s.style.setProperty('--dx',Math.round(Math.random()*70-35)+'px');s.addEventListener('animationend',()=>s.remove());$('ktPat').append(s)};
+const replay=c=>{const k=$('kt');k.classList.remove(c);void k.getBoundingClientRect();k.classList.add(c);setTimeout(()=>k.classList.remove(c),1300)};
+function catLine(v){const h=v.head.replaceAll('|','');
+  if(stale())return['worry','資料還沒更新完，先不要看著舊資料下單喵。'];
+  if(v.lv==='go')return['go','有單要下！照上面的 1、2、3 慢慢做，做完記得更新部位喵。'];
+  if(v.lv==='out')return['worry','該出場了。先把上面的步驟做完，再來摸我。'];
+  const P=evPos();if(P?.mine&&P.lev>MAXLEV()+.15)return['worry',`你的部位約 ${P.lev.toFixed(1)} 倍，超過規則上限 ${MAXLEV()} 倍了。去下面拉拉看，跳一下會虧多少。`];
+  if(/離停損/.test(h))return['worry','離停損有點近。單子掛好，就不用一直盯著喵。'];
+  if(/外資快到/.test(h))return['worry','外資快到出場線了。還沒到就先抱著，明天傍晚再看喵。'];
+  if(/快有訊號/.test(h))return['calm','快有訊號了，但還沒成立。先不要搶喵。'];
+  if(v.lv==='near')return['worry','照上面那句話做就好喵。'];
+  const H=now().getHours();if(H>=23||H<6)return['sleep','單子掛好就去睡喵……Zzz'];
+  if(/繼續|空單/.test(h))return['calm','照規則抱著就好。停損單掛好，今天沒你的事喵。'];
+  return['calm','今天沒事，什麼都不用做。會等的貓才吃得到魚喵。']}
+function catSync(v){const [m,t]=catLine(v);CT.base=m;if(t===CT.key)return;const first=CT.key===null;CT.key=t;if(CT.q>=0)return;mood(m);say(first&&!CM.hi?`我是小季，住在季線上的貓。${t}`:t);if(first){CM.hi=1;cmSave()}}
+const peek=on=>{$('cat').classList.toggle('peek',on);$('ktPat').setAttribute('aria-label',on?'叫小季出來':'摸摸小季');CM.peek=on?1:0;cmSave()};
+function ask(){if(!CT.deck.length)CT.deck=QZ.map((_,i)=>i).sort(()=>Math.random()-.5);CT.q=CT.deck.pop();const q=QZ[CT.q];mood('go');say(q[0],q[1].map((x,i)=>['a'+i,x,'wide']).sort(()=>Math.random()-.5))}
+function act(a){if(a==='fish'){const n=CT.fish++;say(FEED[Math.min(n,3)]);if(n<3){fx(FISH,'fish');setTimeout(()=>{replay('chew');mood('happy',1900)},480)}else mood('sleep',2400)}
+  else if(a==='quiz')ask();
+  else if(a==='hide'){peek(true);mood(CT.base);$('ktPat').focus({preventScroll:true})}
+  else if(a==='end'){CT.q=-1;CT.run=0;mood(CT.base);say(CT.key||'喵。')}
+  else if(/^a\d$/.test(a)&&CT.q>=0){const q=QZ[CT.q],ok=a==='a0';CT.run=ok?CT.run+1:0;if(ok){mood('happy');fx(HEART);fx(HEART)}else mood('worry');
+    say(ok?`答對了！${q[2]}${CT.run>1?`連對 ${CT.run} 題喵。`:''}`:`不對喵，是「${q[1][0]}」。${q[2]}`,[['quiz','再一題'],['end','先這樣','off']])}}
+$('ktPat').innerHTML=catFull();$('jpCat').innerHTML=`<svg class="kt" id="kt2" data-mood="calm" viewBox="88 6 224 276" aria-hidden="true">${catHead('b')}</svg>`;if(CM.peek)peek(true);
+$('ktBtn').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const k=b.dataset.a;act(k);if(k!=='hide')$('ktBtn').querySelector('button')?.focus({preventScroll:true})}});
+$('ktPat').addEventListener('click',e=>{if($('cat').classList.contains('peek')){peek(false);mood('happy',1500);return}
+  if(e.target.closest?.('.tail')){replay('flick');mood('shock',900);if(CT.q<0)say('尾巴不行喵！');return}
+  mood('happy',1600);replay('wave');fx(HEART);if(CT.q<0)say(PATS[CT.pat++%PATS.length])});
+addEventListener('pointermove',e=>{const k=$('kt'),b=k.getBoundingClientRect();if(b.bottom<0||!b.width)return;const x=e.clientX-b.left-b.width*.5,y=e.clientY-b.top-b.height*.45,d=Math.hypot(x,y)||1,r=Math.min(1,d/120);k.querySelectorAll('.ball').forEach(g=>g.setAttribute('transform',`translate(${(x/d*3.6*r*(g.dataset.m?-1:1)).toFixed(1)} ${(y/d*2.8*r).toFixed(1)})`))},{passive:true});
+
+/* ---------- 拉拉看：台指一次跳 x%，帳戶約變動 倍數 × x%（倍數和突發消息那張卡用同一個） ---------- */
+let jpSet=false;const GAPS={dn:[[8,1],[5,5],[3,23]],up:[[8,2],[5,4],[3,17]]};   // 2015 年以來台指日盤開盤跳空次數
+function jpPos(){const P=evPos(),p=S.tx.close,a=S.tx.atr,ps=S.postShort,L=S.systems?.txLong||{},H=S.systems?.txShort||{};
+  if(!P||!(P.lev>0))return{who:calc()?.hit?'你的單已經碰到停損。下面先假設照規則做多':'沒有台指部位。先假設照規則做多',side:1,lev:split(CAPS.TW,p,szL(levCap(p,a),S.usFilter?.size||1)).lev,stop:p-2*a};
+  const st=P.mine?P.c.stop:P.plan?0:P.side>0?L.pos?.stop:ps?.status==='hold'?ps.stop:H.pos?.stop;return{who:P.who,side:P.side,lev:P.lev,stop:st||p-P.side*2*a}}
+function jumpShow(){const J=jpPos(),p=S.tx.close,C=CAPS.TW,el=$('jpIn');if(!jpSet)el.value=J.side>0?-3:3;
+  const x=+el.value,t=J.lev>0?EVMAX/J.lev:99,r=J.side*J.lev*x,np=p*(1+x/100),bad=x*J.side<0,ax=Math.abs(x),over=bad&&(J.side>0?np<=J.stop:np>=J.stop),big=r<=-EVMAX+.001;
+  $('jpWho').textContent=`${J.who}，約 ${J.lev.toFixed(1)} 倍。拉小季的頭，紅色那段是一次虧超過帳戶 15%。`;
+  const w=Math.max(0,(10-t)/20*100);$('jpBad').style.cssText=J.side>0?`left:0;width:${w}%`:`right:0;width:${w}%`;
+  $('jpCat').style.left=`calc(32px + (100% - 64px)*${(x+10)/20})`;$('kt2').dataset.mood=r>0?'happy':r===0?'calm':big?'shock':'worry';
+  const g=(x<0?GAPS.dn:GAPS.up).find(q=>ax>=q[0]),tx=`台指${x<0?'跌':'漲'} ${ax}%，帳戶約 ${pc(r)}`;el.setAttribute('aria-valuetext',x?tx:'不動');
+  $('jpOut').innerHTML=`<p class="sm mut">台指 <span class="num">${f0(p)}</span> → <span class="num">${f0(np)}</span>（${x?pc(x):'不動'}）</p><p><span class="big num ${r<0?'neg':r>0?'pos':''}">${r?yuan(C*r/100):'0 元'}</span> <span class="nw">約帳戶的 ${r?pc(r):'0%'}</span></p>
+  ${r<=-100?'<p class="sm neg">會虧掉整個帳戶，還要補錢。</p>':''}<p class="sm" style="margin-top:4px">${!x?`停損在 <b class="num">${f0(J.stop)}</b>。往左是跌，往右是漲。`:!bad?'方向對的時候不用做什麼，照規則抱。':over?`會直接跳過停損 <b class="num">${f0(J.stop)}</b>，只能用開盤價出場，虧得比停損多。`:`還沒碰到停損 <b class="num">${f0(J.stop)}</b>，還差 ${f0(Math.abs(np-J.stop))} 點。`}</p>
+  <p class="sm mut">${g?`2015 年以來，台指開盤往${x<0?'下':'上'}跳 ${g[0]}% 以上有 ${g[1]} 次，約 2,900 個交易日。`:x?'不到 3% 的跳空比較常見，口數已經把平常的波動算進去了。':''}</p>`}
+$('jpIn').addEventListener('input',()=>{jpSet=true;jumpShow()});
+
 /* ---------- 畫面 ---------- */
 const OPEN={};                                            // 重畫時保留折疊狀態
 document.addEventListener('toggle',e=>{if(e.target.id&&e.target.isConnected)OPEN[e.target.id]=e.target.open},true);
@@ -293,7 +398,7 @@ function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
   put('pos',posHtml());put('sig',sigHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
-  fairShow();states();sizeShow();$('trk').innerHTML=['txLong','txShort'].concat(CAPS.US>0?['soxLong']:[]).map(trkHtml).join('')}
+  fairShow();states();sizeShow();$('trk').innerHTML=['txLong','txShort'].concat(CAPS.US>0?['soxLong']:[]).map(trkHtml).join('');catSync(v);jumpShow()}
 function modes(v){const d=$('mDir').value;$('mMode').innerHTML=MODES[d].map(([k,t])=>`<option value="${k}">${t}</option>`).join('');$('mMode').value=MODES[d].some(x=>x[0]===v)?v:d==='1'?(S.usFilter?.boost?'boost':S.usFilter?.half?'half':'full'):'post2';$('lEtf').textContent=d==='1'?'正2 買進金額（元，沒有就留空）':'反1 買進金額（元，沒有就留空）'}
 function openForm(){editing=true;const m=MY||{dir:S.postShort&&['pending','hold'].includes(S.postShort.status)?-1:1,mul:10,qty:1,px:'',date:'',etf:0,avg:0,mode:''};
   $('mDir').value=String(m.dir);modes(m.mode);$('mMul').value=String(m.mul);$('mQty').value=m.qty;$('mPx').value=m.px||'';$('mEtf').value=m.etf?f0(m.etf):'';$('mAvg').value=m.avg||'';$('mErr').textContent='';

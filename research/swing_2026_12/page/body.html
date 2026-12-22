@@ -3,6 +3,7 @@
 <div aria-live="polite"><p id="vHead">讀取中…</p><p id="vSub"></p><ol id="vSteps"></ol></div>
 <p id="stale" hidden></p>
 <p id="vMeta"></p>
+<div id="cat"><div class="kbub"><p id="ktSay" aria-live="polite">喵。</p><div id="ktBtn"></div></div><button id="ktPat" type="button" aria-label="摸摸小季"></button></div>
 </div></header>
 <nav class="tabs" aria-label="分頁"><div class="in"><a href="#today" id="t-today">今天</a><a href="#rules" id="t-rules">規則</a><a href="#results" id="t-results">績效</a></div></nav>
 <main class="in">
@@ -11,6 +12,10 @@
 <section class="card"><div class="acct"><label for="capTW">台灣帳戶淨值</label><span class="fld"><input id="capTW" type="text" inputmode="numeric" autocomplete="off" value="400,000"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">口數和金額都用這個數字算。填現在的總值（含沒平倉的賺賠），賺賠多了就更新。</span></div></section>
 <section class="card" aria-labelledby="hMk"><h2 id="hMk">規則現在的部位和進出場時間</h2><div class="two" id="mkBox" style="margin-top:8px"></div></section>
 <section class="card" aria-labelledby="hEv"><h2 id="hEv">突發消息：要不要減倍數</h2><div id="evBox"></div></section>
+<section class="card" aria-labelledby="hJp"><h2 id="hJp">拉拉看：台指一次跳多少會怎樣</h2><p class="sm mut" id="jpWho" style="margin-top:4px"></p>
+<div class="jp"><div class="tr"><i id="jpBad"></i><u style="left:50%"></u></div><div id="jpCat"></div><input id="jpIn" type="range" min="-10" max="10" step="0.5" value="0" aria-label="台指一次跳的幅度"></div>
+<div class="jpl" aria-hidden="true"><span>−10%</span><span>−5%</span><span>0</span><span>+5%</span><span>+10%</span></div>
+<div id="jpOut"></div></section>
 <div class="two">
 <section class="card" aria-labelledby="hPos"><div class="hd"><h2 id="hPos">我的部位</h2><button id="edit" type="button">填寫部位</button></div>
 <form id="form" hidden autocomplete="off"><div class="grid">
@@ -105,6 +110,8 @@
 <p class="mut sm">回測 40 萬全放美國帳戶，2018/8～2026/12 到約 <span class="num" id="usFin"></span> 萬，年化 <span class="num" id="usCagr"></span>%，但最大回檔 <span class="num" id="usDd"></span>%，比台灣帳戶難抱得多。</p></div></details>
 <details><summary>2026/12/22 改了什麼</summary><div class="bd"><ul>
 <li><b>加上突發消息檢查。</b>每天查一次有沒有單一消息可能讓台指大跳空，部位跳一次會虧超過 15% 才提醒減倍數。進出場訊號、停損、口數算法都沒有變。</li>
+<li><b>小季搬進來了。</b>頁首多一隻貓娘，會照當天的狀態說話，可以摸、可以餵、可以考你規則，不想看就按「收起」。另外多一張「拉拉看」，拖著她的頭就知道台指跳幾 % 會虧多少。規則沒有變。</li>
+<li><b>改正停損的說明。</b>「規則現在的部位」原本寫碰到停損時日盤、夜盤都要馬上出，是 12/19 漏改的舊寫法。正確是只看日盤，空單的夜盤緊急停損例外。規則的計算和推播一直是對的。另外「我的部位」裡放空 2 天的夜盤緊急停損，改成固定用進場時的 ATR，和規則一致。</li>
 </ul></div></details>
 <details><summary>2026/12/20 改了什麼</summary><div class="bd"><ul>
 <li><b>做多總槓桿最多 3 倍。</b>VIX 加大、補口數都不超過。以前最多 3.75 倍，回測實際漂到 4.36 倍；跳空跳過停損時一次會虧一半。回測年化少約 7 個百分點，最大回檔從 −26% 變 −21%。</li>
