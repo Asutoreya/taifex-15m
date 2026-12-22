@@ -10,6 +10,7 @@
 <div class="tab" id="p-today">
 <section class="card"><div class="acct"><label for="capTW">台灣帳戶淨值</label><span class="fld"><input id="capTW" type="text" inputmode="numeric" autocomplete="off" value="400,000"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">口數和金額都用這個數字算。填現在的總值（含沒平倉的賺賠），賺賠多了就更新。</span></div></section>
 <section class="card" aria-labelledby="hMk"><h2 id="hMk">規則現在的部位和進出場時間</h2><div class="two" id="mkBox" style="margin-top:8px"></div></section>
+<section class="card" aria-labelledby="hEv"><h2 id="hEv">突發消息：要不要減倍數</h2><div id="evBox"></div></section>
 <div class="two">
 <section class="card" aria-labelledby="hPos"><div class="hd"><h2 id="hPos">我的部位</h2><button id="edit" type="button">填寫部位</button></div>
 <form id="form" hidden autocomplete="off"><div class="grid">
@@ -69,6 +70,15 @@
 <details id="d-size"><summary>要買多少<span class="x" id="sizeX"></span></summary><div class="bd"><div id="sizeT"></div>
 <p><b>目標槓桿</b>＝ 2.5 倍，但碰一次停損最多只能虧淨值的 15%。波動大的時候會自動變小。半倉就再除以 2；VIX 加大就乘 1.5。總槓桿最多 3 倍，補口數也不超過。</p>
 <p><b>先買微台整數口，不夠 1 口的零頭用正2（00631L）補。</b>正2 本身是 2 倍，所以金額是零頭的一半；不到 1 萬元就不買。期貨戶要留保證金，微台 1 口約 3.5 萬元（2026/12）。</p></div></details>
+<details id="d-ev"><summary>突發消息：什麼時候減倍數</summary><div class="bd"><p>進出場照訊號，不因為消息改方向。只有一種情況要動手：<b>某一個消息一出來，台指可能大跳空，而且手上的部位跳一次會虧超過帳戶的 15%</b>。這時把倍數減到「15% ÷ 可能的反向跳空」以下。</p>
+<ul class="rules">
+<li><div class="c">每天 17:41（週日到週五）自動查一次新聞</div><div class="a">「今天」那頁告訴你要不要減</div><div class="w">多單看往下跳、空單看往上跳。沒填「我的部位」就用規則的部位算</div></li>
+<li><div class="c">反向跳空 <b>5%</b>／<b>8%</b>／<b>10%</b>（漲跌停）</div><div class="a">最多 3 倍／1.9 倍／1.5 倍</div></li>
+<li><div class="c">消息有結果了，或過了時間</div><div class="a">多單照「補口數」的條件補回；放空 2 天不補回</div></li>
+</ul>
+<p><b>要四條都成立才算：</b>具名、還沒有結果的單一事件；近 7 天至少兩家可靠媒體報導；未來 5 個交易日內可能公布；估計會跳空 3% 以上。</p>
+<p><b>不算：</b>排定的聯準會、CPI、非農、財報、法說會。回測裡它們的跳空只比平常大約 1.5～1.9 倍，避開也沒有比較好。</p>
+<p class="mut sm">這是風險上限，不是賺錢的訊號，也沒有回測過（這種事太少，無法統計）。跳空幅度是看新聞和歷史例子估的，會估錯，也一定有事前查不到的消息。</p></div></details>
 <details><summary>訊號是什麼意思</summary><div class="bd"><dl>
 <div><dt>外資期貨 z</dt><dd>外資在台指期的淨部位，5 天變化比平常大多少。+1.5 以上是明顯轉多，−1.5 以下是明顯轉空。期交所每天約 15:00 公布。<span class="mut sm">（大台＋小台÷4 的淨未平倉，5 日變化 ÷ 近 60 日標準差）</span></dd></div>
 <div><dt>外資選擇權 z</dt><dd>同樣算法，看外資選擇權「買權 − 賣權」的淨金額。只拿來進場，出場只看期貨 z。</dd></div>
@@ -93,6 +103,9 @@
 <li><div class="c">空手，而且 0050 收盤在季線上</div><div class="a">當晚買 EWT，比例和台灣帳戶的 0050 一樣</div></li>
 </ul>
 <p class="mut sm">回測 40 萬全放美國帳戶，2018/8～2026/12 到約 <span class="num" id="usFin"></span> 萬，年化 <span class="num" id="usCagr"></span>%，但最大回檔 <span class="num" id="usDd"></span>%，比台灣帳戶難抱得多。</p></div></details>
+<details><summary>2026/12/22 改了什麼</summary><div class="bd"><ul>
+<li><b>加上突發消息檢查。</b>每天查一次有沒有單一消息可能讓台指大跳空，部位跳一次會虧超過 15% 才提醒減倍數。進出場訊號、停損、口數算法都沒有變。</li>
+</ul></div></details>
 <details><summary>2026/12/20 改了什麼</summary><div class="bd"><ul>
 <li><b>做多總槓桿最多 3 倍。</b>VIX 加大、補口數都不超過。以前最多 3.75 倍，回測實際漂到 4.36 倍；跳空跳過停損時一次會虧一半。回測年化少約 7 個百分點，最大回檔從 −26% 變 −21%。</li>
 <li><b>放空 2 天加夜盤緊急停損。</b>停損價再多 0.5 ATR，夜盤漲到就回補。回測數字不變。</li>

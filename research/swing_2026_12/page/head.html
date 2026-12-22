@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>日線波段規則</title>
-<meta name="claude:search" content="日線波段交易規則的每日操作頁，像一個簡單的交易 App。最上面用一句話說今天要不要動作、要下哪些單；下面是我的部位（停損、補倉、出場各要滿足什麼條件）和下一個進場訊號還差多少。另外兩個分頁是規則（空手、多單、放空 2 天、空單各看什麼做什麼，可折疊）和績效（實戰追蹤燈號、回測曲線、合理期待）。台指微台、正2、0050，外資期貨與選擇權 z 值、美股濾網、公道價。">
+<meta name="claude:search" content="日線波段交易規則的每日操作頁，像一個簡單的交易 App。最上面用一句話說今天要不要動作、要下哪些單；下面是我的部位（停損、補倉、出場各要滿足什麼條件）和下一個進場訊號還差多少，以及每天的突發消息檢查（要不要減倍數）。另外兩個分頁是規則（空手、多單、放空 2 天、空單各看什麼做什麼，可折疊）和績效（實戰追蹤燈號、回測曲線、合理期待）。台指微台、正2、0050，外資期貨與選擇權 z 值、美股濾網、公道價。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -83,6 +83,7 @@ input,select{font-size:16px;min-height:44px;padding:8px 12px;border:1px solid li
 .dl{list-style:none;margin:0;padding:0}.dl li{display:flex;justify-content:space-between;align-items:baseline;gap:4px 14px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line)}.dl li:first-child{border-top:0}.dl li>span:first-child{font-weight:700}.dl li>span:last-child{text-align:right;margin-left:auto}
 .box{background:var(--zone);border-radius:12px;padding:12px 14px;margin-top:10px}
 .box.g{background:var(--gbg)}.box.y{background:var(--abg)}.box.r{background:var(--rbg)}
+#evBox a{color:var(--co)}#evBox .box{margin-top:8px}
 /* 折疊 */
 details{border:1px solid var(--line);border-radius:16px;overflow:clip}
 details.in2{border:0;border-top:1px solid var(--line);border-radius:0;margin-top:6px}

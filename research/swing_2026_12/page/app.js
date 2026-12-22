@@ -51,7 +51,7 @@ const stamp=s=>{if(!s)return'—';let d=new Date(s);d=new Date(d.getTime()+(d.ge
 function dates(){const e=expTW(),u=expUS(),R=[],late=(d,x)=>d&&d<x?` <b class="neg">晚了，應有 ${md(x)}</b>`:'';
   R.push(['台指收盤',`${md(S.tx.date)}（${wk(S.tx.date)}）${late(S.tx.date,e)}`],['外資期貨 z',`${md(S.foreign?.date)}${late(S.foreign?.date,e)}`],['外資選擇權 z',`${md(S.optForeign?.date)}${late(S.optForeign?.date,e)}`]);
   R.push(['費半收盤',`${md(S.sox?.date)} 美股${late(S.sox?.date,u)}`],['美股濾網',`${md(S.usFilter?.usDate)} 美股（看訊號日前一晚）`],['VIX',`${md(S.usFilter?.vixDate)} 美股`],['0050',`${md(S.etf?.date)}${late(S.etf?.date,e)}`],['美國散戶 z',`${md(S.retail?.report)} 的部位，${md(S.retail?.release)} 公布`]);
-  if(S.fair?.date)R.push(['公道價',md(S.fair.date)]);
+  if(S.fair?.date)R.push(['公道價',md(S.fair.date)]);if(evAt())R.push(['突發消息檢查',`${stamp(EV.checkedAt)}${evOld()?' <b class="neg">晚了</b>':''}`]);
   return{rows:R,bad:R.filter(r=>/晚了/.test(r[1])).map(r=>r[0])}}
 function mkHtml(){const L=S.systems?.txLong||{},X=S.systems?.soxLong||{},H=S.systems?.txShort||{},ps=S.postShort,z=S.foreign?.z,c=S.tx.close,x=S.sox?.close,blk=[];
   const row=(k,v)=>`<li><div class="c">${k}</div><div class="a">${v}</div></li>`,TW='日盤 08:45–13:45、夜盤 15:00–05:00',US=`台北 ${usOpen(today())}–${usOpen(today())==='22:30'?'05:00':'04:00'}`;
@@ -106,6 +106,33 @@ const UNIT={10:'微台',50:'小台',200:'大台'};
 const posName=c=>`${[c.m.qty?`${UNIT[c.m.mul]||'台指'} ${f0(c.m.qty)} 口`:'',c.m.etf?`${c.side>0?'正2':'反1'} ${wan(c.m.etf)} 萬元`:''].filter(Boolean).join('＋')}`;
 const MODES={1:[['half','照規則的多單・半倉'],['full','照規則的多單・全倉'],['boost','照規則的多單・VIX 加大'],['own','自己另外下的單（不補倉）']],'-1':[['post2','放空 2 天'],['retail','美國散戶訊號的空單'],['own','自己另外下的單']]};
 const modeName=m=>({half:'半倉，之後可以補滿',full:'全倉',boost:'VIX 加大（1.5 倍，最多 3 倍）',own:'自己另外下的單',post2:'放空 2 天',retail:'美國散戶訊號'}[m]||'');
+
+/* ---------- 突發消息：只管倍數，不管方向（live/events，每天 17:41 由排程寫入） ---------- */
+let EV=null;const EVMAX=15;                               // 跳空一次最多虧帳戶的 15%
+const evAt=()=>{const t=Date.parse(EV?.checkedAt);return isNaN(t)?0:t},evOld=()=>!evAt()||Date.now()-evAt()>54*36e5;   // 週五到週日隔 48 小時
+const evItems=()=>(Array.isArray(EV?.items)?EV.items:[]).map(x=>({...x,up:Math.min(10,Math.max(0,+x?.up||0)),dn:Math.min(10,Math.max(0,+x?.dn||0))})).filter(x=>x.up||x.dn);
+function evPos(){const c=calc(),p=S.tx.close,a=S.tx.atr,C=CAPS.TW,T=S.systems?.txLong||{},H=S.systems?.txShort||{},ps=S.postShort,pe=T.pending?.action,he=H.pending?.action;
+  if(c)return c.hit||!C?null:{mine:true,who:'你的部位',side:c.side,lev:c.eff,c};
+  if(pe==='enter')return{plan:true,who:'規則要進場的多單',side:1,lev:split(C,p,szL(levCap(p,a),S.usFilter?.size||1)).lev};
+  if(ps&&['pending','hold'].includes(ps.status)){const q=shortQ(C,p,a);return{plan:ps.status==='pending',who:'規則的放空 2 天',side:-1,lev:q?q*p*10/C:1}}
+  if(T.pos&&pe!=='exit'&&T.lev)return{who:'規則的多單',side:1,lev:+T.lev.eff};
+  if(he==='enter'||H.pos&&he!=='exit')return{plan:he==='enter',who:'規則的空單',side:-1,lev:retailQ()*p*10/C};
+  return null}
+function evAct(){const P=evPos();if(!P||evOld())return null;let g=0,it=null;for(const x of evItems()){const v=P.side>0?x.dn:x.up;if(v>g){g=v;it=x}}
+  if(!it)return null;const cap=EVMAX/g,C=CAPS.TW,p=S.tx.close,m=P.mine?P.c.m:null,n=Math.floor(C*cap/((m?m.mul:10)*p)+1e-9),unit=UNIT[m?m.mul:10]||'台指',alt=P.side>0?['正2',2]:['00632R',1],e=Math.round(C*Math.min(cap/alt[1],1)/1e3)*1e3;
+  return{P,g,it,cap,n,alt:alt[0],need:P.lev*g>EVMAX+.05,plan:P.side>0?lots(split(C,p,cap)):n?`微台 <b class="nw">${f0(n)} 口</b>`:`00632R <b class="nw">約 ${wan(e)} 萬元</b>`,keep:n>0?`${unit}最多留 <b class="nw">${f0(n)} 口</b>${m?.etf?`，${P.side>0?'正2':'反1'}先賣掉`:''}`:`${unit} 1 口就太大，改用 ${alt[0]} <b class="nw">約 ${wan(e)} 萬元</b>`}}
+function evHtml(){const P=evPos(),A=evAct(),I=evItems(),h=[],box=(k,b,s='')=>h.push(`<div class="box ${k}"><b>${b}</b>${s?`<br><span class="sm">${s}</span>`:''}</div>`);
+  if(!evAt())box('y','還沒有檢查結果','每天 17:41 會自動查一次。');
+  else if(evOld())box('y',`檢查停在 ${stamp(EV.checkedAt)}，已經過期`,'不要當成沒事，先自己看一下新聞。');
+  else if(A?.need)box('r',`要減倍數，方向不變：${esc(P.who)}最多 ${A.cap.toFixed(1)} 倍`,`現在 ${P.lev.toFixed(1)} 倍，「${esc(A.it.title)}」${P.side>0?'往下':'往上'}跳 ${A.g}% 就會虧掉帳戶的 ${(P.lev*A.g).toFixed(0)}%。${P.mine?A.keep:'照這個帳戶，只做'+A.plan}。`);
+  else if(I.length)box('g',P?'不用減倍數':'沒有台指部位，不用動作',P?`有 ${I.length} 件要留意，但${esc(P.who)} ${P.lev.toFixed(1)} 倍，跳一次最多約虧 ${(P.lev*(A?.g||0)).toFixed(0)}%。`:`有 ${I.length} 件要留意。之後進場的倍數不要超過下面寫的上限。`);
+  else box('g','沒有需要防的單一消息','照規則做。');
+  if(P&&P.lev>0){const t=EVMAX/P.lev;h.push(`<p class="sm mut" style="margin-top:8px">${esc(P.who)}約 ${P.lev.toFixed(1)} 倍：台指反向一次跳 ${t.toFixed(1)}%，就會虧帳戶的 15%。</p>`);
+    if(P.mine&&P.lev>MAXLEV()+.15)h.push(`<p class="sm neg">你的倍數超過規則上限 ${MAXLEV()} 倍，不用等消息也有風險：2015 年以來，台指跳空 3% 以上有 40 次。</p>`)}
+  if(I.length&&!evOld())h.push(`<ul class="rules" style="margin-top:6px">${I.map(x=>`<li><div class="c"><b>${esc(x.title)}</b>：${esc(x.what)}</div><span class="pill near">機會${esc(['低','中','高'].includes(x.chance)?x.chance:'不明')}</span><div class="a">${[EVMAX/x.dn<MAXLEV()+.15?`多單最多 ${(EVMAX/x.dn).toFixed(1)} 倍`:'',EVMAX/x.up<MAXLEV()+.15?`空單最多 ${(EVMAX/x.up).toFixed(1)} 倍`:''].filter(Boolean).join('，')||`${MAXLEV()} 倍以內的部位不用減`}</div><div class="w">可能跳空：${[x.dn?`往下 ${x.dn}%`:'',x.up?`往上 ${x.up}%`:''].filter(Boolean).join('、')}。${esc(x.when)}。${esc(x.why)}${(Array.isArray(x.src)?x.src:[]).filter(s=>/^https:\/\//.test(s?.u||'')).slice(0,3).map(s=>` <a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.t||'來源')}</a>`).join('')}</div></li>`).join('')}</ul>`);
+  const n=(Array.isArray(EV?.seen)?EV.seen:[]).slice(0,4);if(n.length&&!evOld())h.push(`<details class="in2" id="dSeen"><summary>看過但不用防的<span class="x">${n.length} 件</span></summary><div class="bd sm"><ul>${n.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></details>`);
+  if(evAt())h.push(`<p class="sm mut" style="margin-top:8px">上次檢查 ${stamp(EV.checkedAt)}。跳空幅度是估的，會估錯。<a href="#rules">標準寫在規則頁</a></p>`);
+  return h.join('')}
 
 /* ---------- 最上面那句話 ---------- */
 const stopLine=(e,s=1)=>`成交價 ${s>0?'−':'+'} ${f0(2*S.tx.atr)} 點（照今天收盤估約 ${f0(e-s*2*S.tx.atr)}）`;
@@ -254,12 +281,15 @@ const put=(id,h)=>{$(id).innerHTML=h;$(id).querySelectorAll('details[id]').forEa
 function usAct(){if(!(CAPS.US>0))return null;const s=S.systems?.soxLong,pe=s?.pending,sl=S.sleeves?.us,C=CAPS.US;
   if(pe&&(pe.action==='enter'||s.pos)){const w=whenOf(pe.signalDate,/散戶/.test(pe.why),true);return{day:w.day,st:[pe.action==='enter'?`${w.day}美股開盤買進 USD <b>約 ${wan(C)} 萬元</b>${+sl?.held>0?'（先賣掉 EWT）':''}`:`${w.day}美股開盤賣掉全部 USD`,esc(pe.why)]}}
   if(sl&&['buy','sell','adjust'].includes(sl.action))return{day:'今晚',st:[sl.action==='sell'?'今晚美股開盤賣掉 EWT':`今晚美股開盤把 EWT ${sl.action==='buy'?'買到':'調整到'}<b>約 ${wan(C*sl.weight)} 萬元</b>`,esc(sl.why)]};return null}
-function render(){let v=verdict();const s=stale(),u=usAct();
+function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
+  if(ev){const w=`「${esc(ev.it.title)}」可能讓台指${ev.P.side>0?'往下':'往上'}跳 ${ev.g}%`,c=ev.P.c,st=[`這次只${ev.P.side>0?'買':'放空'}${ev.plan}`,`突發消息：${w}，最多做 ${ev.cap.toFixed(1)} 倍。<b>口數以這一步為準</b>，不要照下面寫的`];
+    if(c&&(c.top||c.add)&&(c.top?c.full:c.target)>ev.cap+.05&&/補/.test(v.head))v={lv:'near',head:'先不要補口數，|等消息有結果',sub:`${w}，現在補會超過 ${ev.cap.toFixed(1)} 倍的上限。停損不變：${f0(c.stop)}。`,steps:ev.need?[[ev.keep,'方向不變']]:[]};
+    else if(ev.need&&(c||ev.P.plan))v=v.lv==='go'||v.lv==='out'?(c?v:{...v,steps:[st,...(v.steps||[])]}):!c?v:{lv:'go',head:'先減倍數，|方向不變',sub:`${w}，${esc(ev.P.who)} ${ev.P.lev.toFixed(1)} 倍會虧掉帳戶的 ${(ev.P.lev*ev.g).toFixed(0)}%。`,steps:c?[[ev.keep,ev.n?'夜盤就可以減，不用等明天開盤':`微台夜盤就可以平倉，${ev.alt} 等下一個 09:00 開盤買`],[`停損不變：<b>${f0(c.stop)}</b>`,'觸價單口數記得改'],['回來這頁更新口數','']]:[st]}}
   if(u)v=v.lv==='go'||v.lv==='out'?{...v,steps:[...(v.steps||[]),['美國帳戶：'+u.st[0],u.st[1]]]}:{lv:'go',head:`${u.day}|美國帳戶|要下單`,sub:`台灣帳戶：${esc(v.head.replaceAll('|',''))}。${v.sub||''}`,steps:[u.st]};
   $('hero').dataset.lv=v.lv;$('vHead').innerHTML=v.head.split('|').map(x=>x===' '?x:`<span style="display:inline-block">${esc(x)}</span>`).join('');$('vSub').innerHTML=v.sub||'';$('vSteps').innerHTML=(v.steps||[]).map(([a,b])=>`<li><div>${a}${b?`<small>${b}</small>`:''}</div></li>`).join('');$('vSteps').hidden=!(v.steps||[]).length;
   const dt=dates();$('vMeta').innerHTML=`資料：台指和外資 ${md(S.tx.date)}（${wk(S.tx.date)}）收盤・費半 ${md(S.sox?.date)} 美股收盤・頁面同步 ${stamp(SYNC)}${dt.bad.length?`<br><b>還沒更新：${dt.bad.join('、')}</b>`:''}`;
   $('dates').innerHTML=`<ul class="dl">${dt.rows.map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join('')}</ul>`;$('datesX').textContent=dt.bad.length?`${dt.bad.length} 項還沒更新`:'都是最新的';
-  put('mkBox',mkHtml());autoSync(dt);
+  put('mkBox',mkHtml());put('evBox',evHtml());autoSync(dt);
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
   put('pos',posHtml());put('sig',sigHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
@@ -290,6 +320,7 @@ setInterval(()=>{if(!editing&&!document.querySelector('#capTW:focus,#capUS:focus
   if(!db){loaded=true;render();return}
   db.doc('live/signals').onSnapshot(s=>{if(!s.exists)return;const d=s.data()?.data;if(d?.systems&&d.tx&&d.updated>=S.updated){S=d;SYNC=s.data().syncedAt||SYNC;if(!editing)render();if($('refresh').dataset.w){$('refresh').dataset.w='';$('refresh').disabled=false;$('refresh').textContent='已更新'}}},()=>{});
   db.doc('live/eps').onSnapshot(s=>{if(s.exists&&s.data()?.eps){EPS=s.data();fairShow()}},()=>{});
+  db.doc('live/events').onSnapshot(s=>{if(s.exists&&s.data()?.checkedAt){EV=s.data();if(!editing)render()}},()=>{});
   const id=user?await user.id().catch(()=>null):null;if(!id){loaded=true;render();return}
   const P=db.doc('data/users/'+id+'/prefs');let tm=null,busy=false,ok=false;
   const flush=async()=>{if(busy){tm=setTimeout(flush,400);return}busy=true;try{await P.set({caps:{TW:CAPS.TW,US:CAPS.US},myPos:MY})}catch(e){}busy=false;tm=null};
