@@ -1,24 +1,21 @@
 {
- "lastBar": "2026-12-21",
- "pos": {
-  "entryDate": "2026-12-08",
-  "entry": 38800.0,
-  "atr0": 2031.5,
-  "signalDate": "2026-12-07",
-  "size": 0.5,
-  "lev": 1.4324,
-  "n": 1.8459266551809007e-05,
-  "eq": 1.019806793010091,
-  "mk": 39873.0,
-  "stop": 34937,
-  "high": 39965.0,
-  "z": null
- },
- "pending": {
-  "action": "exit",
-  "signalDate": "2026-12-21",
-  "z": -2.34
- },
- "trades": [],
- "sentKey": "2026-12-21|2026-12-21|exit"
+ "lastBar": "2026-12-22",
+ "pos": null,
+ "pending": null,
+ "trades": [
+  {
+   "entryDate": "2026-12-08",
+   "entry": 38800.0,
+   "exitDate": "2026-12-22",
+   "exit": 39713.0,
+   "pts": 913,
+   "R": 0.22,
+   "why": "外資 z ≤ −1.5",
+   "size": 0.5,
+   "top": null,
+   "adds": [],
+   "wR": 0.11
+  }
+ ],
+ "sentKey": "2026-12-22|2026-12-22|flat"
 }
