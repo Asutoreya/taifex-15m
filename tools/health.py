@@ -14,10 +14,10 @@
 
 另外每天記：零件帳本（拿掉一個零件差多少）、會讓訊號變弱的環境（WEAK）、資料檢查、把微台外資也算進去的 z（zTmf）、美元趨勢（觀察中的外匯方案，usd）。
 
-輸出：data/health.csv（一天一列，只往後加、不回頭改；2026/12/23 以前是回算，back=1）、data/health.json（最新一天＋文字，signals.json 也帶一份 health 給頁面）。
-燈號變色才推播。測試：python tests/test_health.py。用法：python tools/health.py [--data DIR] [--offline]
+輸出：data/health.csv（一天一列，只往後加、不回頭改；2026/12/23 以前是回算，back=1）、data/health.json（最新一天＋文字；縮小版放進 signals.json 的 health 給頁面卡片）。
+有狀況才推播：燈號變色、現行參數近一年比鄰近 9 組少賺超過 PAR_LOW、紀錄落後 GAP_DAYS 個交易日、程式出錯（一天最多一次）。測試：python tests/test_health.py。用法：python tools/health.py [--data DIR] [--offline]
 """
-import bisect, csv, json, math, os, sys, time
+import bisect, csv, json, math, os, sys, time, traceback
 from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,6 +37,7 @@ WIN = 250                                                         # 近一年
 WARM = 70                                                         # 往前多跑幾天，讓部位接上
 VOL_N, VOL_MIN = 60, 0.0015                                       # 訊號那一塊的波動：前 60 天、最低 0.15%（空手太久時不會除以 0）
 CLIP = 4.0
+PAR_LOW, GAP_DAYS = -10.0, 2                                      # 參數那一塊近一年低於幾個百分點、紀錄落後幾個交易日 → 各推一次
 SR_ALIVE, HAZARD, REVIVE, START_P = 1.1, 0.10, 0.10, 0.90          # 有效時的年化夏普、每年失效機率、失效後每年恢復機率、起始把握度
 YELLOW, RED = 0.60, 0.40
 LIVE = "2026-12-24"                                               # 這天起是真的每天記；以前的列是回算
@@ -438,7 +439,7 @@ def words(j, base):
         t.append("規則有賺，但靠的是大盤，不是外資訊號：不要因為賺錢就加碼。")
     if y["rule"] < 0 <= y["sig"]:
         t.append("規則在賠，但外資訊號還是正的：是環境差，不是規則壞掉。")
-    if y["par"] < -10:
+    if y["par"] < PAR_LOW:
         t.append(f"現行參數（5 天、1.5）近一年比鄰近 9 組平均少賺 {-y['par']:.0f}%，在 9 組裡第 {y['rank']} 名：以前多賺的部分可能是運氣。")
     on = [base["weak"][w["key"]]["name"] for w in j["weak"] if w["on"]]
     t.append("會讓訊號變弱的環境：" + ("、".join(on) if on else "現在一項都沒有") + "。")
@@ -449,7 +450,7 @@ def words(j, base):
 
 
 def build(data_dir, offline=False, now=None, nshift=SHIFTS):
-    """算到最後一個資料齊全的交易日，補上 health.csv 還沒有的日子。回傳 (health.json 內容, 新增幾列, 燈號有沒有變)。"""
+    """算到最後一個資料齊全的交易日，補上 health.csv 還沒有的日子。回傳 (health.json 內容, 新增幾列, 要推播的狀況)。"""
     log = {}
     t0 = time.time()
     base = json.load(open(os.path.join(data_dir, "health_base.json"), encoding="utf-8"))
@@ -468,6 +469,11 @@ def build(data_dir, offline=False, now=None, nshift=SHIFTS):
     full = [d for d in D if d in frows and d in orows and d <= es[-1]["d"]]      # 資料齊全的日子；最後一天不齊就等下一次再記
     todo = [d for d in D if d not in have and d <= full[-1] and (not rows or d > rows[-1]["date"])]
     light0 = rows[-1]["light"] if rows else None
+    par0 = sum(float(q["par"]) for q in rows[-WIN:])
+    try:
+        behind0 = json.load(open(os.path.join(data_dir, "health.json"), encoding="utf-8")).get("behind") or 0
+    except (OSError, ValueError):
+        behind0 = 0
     x = None
     if todo or not os.path.exists(os.path.join(data_dir, "health.json")):
         flt = filters(tx, spx, sox, vix)
@@ -534,24 +540,65 @@ def build(data_dir, offline=False, now=None, nshift=SHIFTS):
            "usd": u and {"date": max(k for k in usd if k <= r["date"]), "mid": u[0], "up": bool(u[1]), "since": u[2], "from": u[3], "exit": u[4]},
            "series": [[q["date"], round(float(q["conf"]), 3)] for q in rows[-WIN:]][::5] + [[r["date"], round(float(r["conf"]), 3)]],
            "log": log}
+    out["avg"] = {k: base["sum"]["2018/8～2026/12"][k] for k in ("rule", "env", "sig", "par")}
+    out["ago"] = round(float(rows[-21]["conf"]) * 100) if len(rows) > 20 else None      # 20 個交易日前的把握度（頁面卡片用）
+    mon = {}
+    for q in rows:
+        if q["date"] >= "2027":
+            mon[q["date"][:7]] = round(float(q["conf"]) * 100)
+    out["mon"] = [[k, v] for k, v in sorted(mon.items())]                              # 2027 起每月最後一天；以前的寫在頁面裡
     out["text"] = words(out, base)
+    out["behind"] = sum(q > r["date"] for q in D)                                # 還有幾個交易日沒記（當天資料還沒到是 1）
     out["secs"] = round(time.time() - t0, 1)
-    return out, len(todo), light0 is not None and light0 != r["light"]
+    ev = ["light"] if light0 is not None and light0 != r["light"] else []
+    ev += ["par"] if out["y1"]["par"] < PAR_LOW <= par0 else []
+    ev += ["behind"] if out["behind"] >= GAP_DAYS > behind0 else []
+    return out, len(todo), ev
 
 
-def notify(j, changed):
-    if not changed:
-        return None
-    pr = {"green": 3, "yellow": 4, "red": 5}[j["light"]]
-    return swing.send(f"規則健康檢查｜變成{LIGHT[j['light']]}（把握 {j['conf'] * 100:.0f}%）", "\n".join(j["text"]) + "\n燈號只提醒，不改口數和部位。", pr)
+def notify(j, ev):
+    """每種狀況各推一次。"""
+    msg = {"light": (f"規則健康檢查｜變成{LIGHT[j['light']]}（把握 {j['conf'] * 100:.0f}%）", {"green": 3, "yellow": 4, "red": 5}[j["light"]]),
+           "par": (f"規則健康檢查｜現行參數近一年比鄰近參數少賺 {-j['y1']['par']:.0f}%", 4),
+           "behind": (f"規則健康檢查｜紀錄停在 {j['date']}，資料沒到齊", 4)}
+    return [swing.send(msg[k][0], "\n".join(j["text"]) + "\n只提醒，不改規則、口數和部位。", msg[k][1]) for k in ev] or None
+
+
+def fail(data_dir, e, now=None):
+    """程式出錯：記在 health.json 的 err，一天最多推一次（update.yml 一天跑十幾次）。下次跑成功 err 就消失。"""
+    p = os.path.join(data_dir, "health.json")
+    try:
+        j = json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError):
+        j = {}
+    day = ((now or datetime.now(timezone.utc)) + timedelta(hours=8)).strftime("%Y-%m-%d")
+    first = (j.get("err") or {}).get("day") != day
+    j["err"] = {"day": day, "text": f"{type(e).__name__}: {e}"[:200]}
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(j, f, ensure_ascii=False, indent=1)
+    os.replace(p + ".tmp", p)
+    return swing.send("規則健康檢查｜今天沒跑成功", f"最後一筆是 {j.get('date', '－')}。原因：{j['err']['text']}\n進出場訊號和推播不受影響。", 4) if first else None
 
 
 if __name__ == "__main__":
     dd_ = os.path.join(ROOT, "data")
     if "--data" in sys.argv:
         dd_ = sys.argv[sys.argv.index("--data") + 1]
-    j, n, ch = build(dd_, offline="--offline" in sys.argv)
-    j["push"] = notify(j, ch)
+    try:
+        j, n, ev = build(dd_, offline="--offline" in sys.argv)
+    except Exception as e:  # noqa
+        traceback.print_exc()
+        print("推播", fail(dd_, e))
+        try:
+            S.put_health(dd_)
+        except Exception:  # noqa
+            pass
+        sys.exit(1)
+    j["push"] = notify(j, ev)
     json.dump(j, open(os.path.join(dd_, "health.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    try:
+        S.put_health(dd_)      # 頁面的「規則健康檢查」卡片讀 signals.json 的 health
+    except Exception as e:  # noqa
+        print("signals.json 沒補上 health：", e)
     print(f"規則健康檢查 {j['date']}：新增 {n} 天，{j['secs']} 秒", j["log"])
     print("\n".join(j["text"]))

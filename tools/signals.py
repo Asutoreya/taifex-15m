@@ -481,6 +481,29 @@ def load_fair(data_dir):
     return f
 
 
+def load_health(data_dir):
+    """tools/health.py 的規則健康檢查，縮成頁面卡片要用的幾個數字（signals.json 每天要抄好幾次，越短越好）。
+    health.py 在 signals.py 之後跑，算完會用 put_health 把新的一天補進 signals.json。"""
+    try:
+        h = json.load(open(os.path.join(data_dir, "health.json"), encoding="utf-8"))
+        y, a = h["y1"], h["avg"]
+        k = ("rule", "env", "sig", "par")
+        return {"date": h["date"], "conf": round(h["conf"] * 100), "ago": h.get("ago"), "light": h["light"], "y1": [round(y[q]) for q in k], "avg": [round(a[q]) for q in k],
+                "beat": round(y["beat"]), "rank": y["rank"], "weak": [w["key"] for w in h["weak"] if w["on"]], "behind": h.get("behind", 0),
+                "live": h["liveSum"]["n"], "err": (h.get("err") or {}).get("day"), "mon": h.get("mon", [])}
+    except Exception:  # noqa
+        return None
+
+
+def put_health(data_dir):
+    p = os.path.join(data_dir, "signals.json")
+    o = json.load(open(p, encoding="utf-8"))
+    o["health"] = load_health(data_dir)
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(o, f, ensure_ascii=False, indent=1)
+    os.replace(p + ".tmp", p)
+
+
 # ---------- 規則模擬 ----------
 def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None, topup=False, add=False):
     """events: {bar index: [(kind, why, signalDate)]}，kind=enter/exit，在該根開盤執行。
@@ -698,6 +721,7 @@ def build(data_dir, offline=False):
         "hol": mktdays.upcoming(t["d"]),
         "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
         "fair": load_fair(data_dir),
+        "health": load_health(data_dir),
     }
     acct = rule_equity(tx, txL, R_["runs"], txS, es)
     out["ruleAccount"] = acct
