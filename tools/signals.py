@@ -1049,7 +1049,7 @@ def notify(out, data_dir):
             when = us_when(s["pending"]["signalDate"] if "散戶" not in s["pending"]["why"] else release(s["pending"]["signalDate"])) if key == "soxLong" else WHEN[key]
             msg = (f"{NAMES[key]}｜{when}{act}", s["pending"]["why"] + (f"\n停損看費半：成交時指數 − 2×ATR（約 {2 * out['sox']['atr']:,.0f} 點）" if key == "soxLong" and act == "進場" else ""))
             if key == "txShort" and act == "進場" and (out.get("lev8") or {}).get("on"):
-                msg = (msg[0], msg[1] + "\n8 折標準成立中：口數用平常的 8 折")
+                msg = (msg[0], msg[1] + "\n現在打 8 折：口數用平常的 8 折")
         elif s["lastClosed"]:
             c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
         if msg:
@@ -1090,7 +1090,7 @@ def notify(out, data_dir):
             q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]) * POST_K)["micro"]
             msg = ("台指｜明天 08:45 開盤放空（抱 1～2 天）",
                    f"賣：{f'微台 {q} 口' if q else f'買 00632R 約 {capital / 10000:,.0f} 萬元（不夠 1 口微台）'}（資金以 {capital / 10000:,.0f} 萬算）\n"
-                   + (f"8 折標準成立中：這筆改成 {qty8(out, capital, 'post')}\n" if (out.get("lev8") or {}).get("on") else "") +
+                   + (f"現在打 8 折：這筆改成 {qty8(out, capital, 'post')}\n" if (out.get("lev8") or {}).get("on") else "") +
                    f"停損：成交價 + {ps['stopDist']:,} 點，日盤觸價單（隔天開盤還在停損上就開盤回補）\n"
                    f"夜盤另外掛緊急停損：成交價 + {ps['nightDist']:,} 點（停損再多 0.5 ATR），夜盤漲到就回補\n第 1 天收盤後看外資：單日回補超過門檻（現在約 {(out.get('foreignDay') or {}).get('next') or 0:,} 口）就隔天 08:45 回補，沒有就抱滿 2 天；要回補的前一晚會推播\n理由：外資轉空，多單出場的同一個開盤反手")
         elif ps["status"] == "cover":

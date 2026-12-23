@@ -431,7 +431,7 @@ def lev8_line(data_dir, out, capital, lev, risk):
         cap = lev_cap(px, out["atr"], lev, risk)
         if out["status"] == "enter" and v["on"]:
             sp = split(capital, px, size_lev(cap, out["sizing"].get("size", 1.0)) * v["k"])
-            return f"8 折標準成立中：這筆改買 {lots_text(sp)}（合計 {sp['lev']:.2f} 倍）"
+            return f"現在打 8 折：這筆改買 {lots_text(sp)}（合計 {sp['lev']:.2f} 倍）"
         if out["status"] in ("topup", "add") and signals.cut_at(v, pos["entryDate"]):
             z = out["sizing"]
             return f"這筆是打 8 折進場的：改成調整到 {lots_text(split(z['equity'], px, z['to']['target'] * v['k']))}"
