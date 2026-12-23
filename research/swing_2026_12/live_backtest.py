@@ -11,7 +11,7 @@ def adj(sym):
         c=float(r['close']); k=float(r['adjclose'])/c if c else 1
         out[r['date']]=(float(r['open'])*k,float(r['adjclose']))
     return out
-T=tx_rows(); END='2026-12-18'
+T=tx_rows(); END='2026-12-22'
 TX=S.add_ma(swing.add_atr([{'d':d,'o':T[d][0],'h':T[d][1],'l':T[d][2],'c':T[d][3]} for d in sorted(T)]))
 SX=swing.add_atr([{'d':d,'o':SOX[d][0],'h':SOX[d][1],'l':SOX[d][2],'c':SOX[d][3]} for d in sorted(SOX)])
 e0=etf_yahoo('0050'); ES=S.etf_state([{'d':d,'c':e0[d][3],'a':e0[d][3]} for d in sorted(e0)])
@@ -22,9 +22,10 @@ def filt(d):
     if d not in _f: b=TXI.get(d); _f[d]=usmkt.risk_filter(SPX,SOX,d,VIX,bool(b and b['ma'] and b['c']>b['ma']),LO200.get(d) if USE200 else None)
     return _f[d]
 NOF=lambda d:{'skip':False,'half':False,'size':1.,'text':''}
-def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU):
+DAY1=foreign.day_changes(foreign.load(R+'data/foreign.csv'))   # 外資單日變化：放空第 1 天大量回補 → 只放空 1 天（2026/12/23 起；D1=None＝以前一律 2 天）
+def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU,D1=DAY1):
     S.LIVE_START=start; tx=[b for b in TX if b['d']<=end]; sx=[b for b in SX if b['d']<=end]
-    return S.run_rules(tx,sx,ZT,ZO,ZU,f),tx,sx
+    return S.run_rules(tx,sx,ZT,ZO,ZU,f,D1),tx,sx
 def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=False,add=True,top=True,start='2018-08-09',cost=2.,min_etf=1e4,swv=None,hard=True,post_k=1.25):
     """台灣帳戶：逐日算帳。回傳 (淨值/本金, 每日持有敘述)。"""
     ix={b['d']:i for i,b in enumerate(tx)}; s=bisect.bisect_left([b['d'] for b in tx],start)

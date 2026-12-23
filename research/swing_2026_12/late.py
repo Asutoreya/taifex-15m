@@ -1,6 +1,6 @@
 """錯過訊號、晚 k 天才進（原單還在場）：平均 R；等跌回進場價以下才進。"""
 from live_backtest import *
-R_,tx,sx=rules(end='2026-12-17'); t=R_['txL'][1]; ix={b['d']:i for i,b in enumerate(tx)}
+R_,tx,sx=rules(); t=R_['txL'][1]; ix={b['d']:i for i,b in enumerate(tx)}
 def one(x,j):
     e=tx[j]['o']; a=tx[j-1]['atr']; st0=e-2*a; ext=e; z=ix[x['exitDate']]; sig='停損' not in x['why']
     for i in range(j,len(tx)):
