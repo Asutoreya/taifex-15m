@@ -1,7 +1,21 @@
 {
- "lastBar": "2026-12-17",
+ "lastBar": "2026-12-22",
  "pos": null,
  "pending": null,
- "trades": [],
- "sentKey": "2026-12-17|2026-12-17|flat"
+ "trades": [
+  {
+   "entryDate": "2026-12-08",
+   "entry": 38800.0,
+   "exitDate": "2026-12-22",
+   "exit": 39713.0,
+   "pts": 913,
+   "R": 0.22,
+   "why": "外資 z ≤ −1.5",
+   "size": 0.5,
+   "top": null,
+   "adds": [],
+   "wR": 0.11
+  }
+ ],
+ "sentKey": "2026-12-22|2026-12-22|flat"
 }

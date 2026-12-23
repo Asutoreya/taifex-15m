@@ -7,7 +7,10 @@
 - 初始停損：進場價 − 2×ATR20（訊號那天的日K ATR）。
 - 移動停損：每天收盤後改成「進場以來最高價 − 3×ATR20」，只往上移。
 - 出場：日K最低價碰到停損（以停損價出場，開盤就跳空過停損用開盤價），或 z ≤ −1.5 → 下一個日盤開盤出場。
-- 目標槓桿＝min(2.5, 0.15 ÷ (2×ATR ÷ 價格)) × 濾網倍數（半倉 ×0.5）。第二項是「停損一次最多虧資金 15%」的上限：波動大時自動減量。
+  停損只看日盤（2026/12/19 起明訂）：夜盤跌破不出場，隔天日盤開盤還在停損下就用開盤價出。回測一直是這樣算；
+  夜盤也停損的話 8 年多 10 次停損、年化 98.9%→93.9%（research/swing_2026_12/gemini/t2.py）。
+- 目標槓桿＝min(2.5, 0.15 ÷ (2×ATR ÷ 價格)) × 濾網倍數（半倉 ×0.5、VIX 加大 ×1.5），而且總槓桿最多 3 倍（MAX_LEV，2026/12/20 起；
+  VIX 加大、補倉、補口數都不超過）。第二項是「停損一次最多虧資金 15%」的上限：波動大時自動減量。
 - 買法（2026/12/17 起，split()）：微台口數＝floor(淨值 × 目標槓桿 ÷ (價格×10))；不夠 1 口的零頭買正2（00631L），
   金額＝(淨值 × 目標槓桿 − 口數 × 契約值) ÷ 2，不到 1 萬元就不買；期貨保證金先留著。
 - 半倉補倉：半倉的單，收盤時停損已移到成本以上、且收盤賺到 +1R（R＝2×ATR）、明天不出場
@@ -15,7 +18,8 @@
 - 補槓桿（2026/12/17 起，want_add()）：收盤賺錢、而且實際槓桿（持有契約值 ÷ 現在淨值）低於目標的 9 成、明天不出場
   → 下一個日盤開盤補回目標槓桿。只加不減，停損不變。實際槓桿用「不取整數」的理想部位算，所以哪天要補和資金大小無關。
 - 美股濾網（tools/usmkt.py，2026/12 加入）：訊號日看台股日期之前最後一個美股收盤。
-  標普 500 二十天跌超過 5% → 這次訊號不進場；否則費半距 200 日線不到 +10% → 口數減半。資料缺就不套用。
+  標普 500 二十天跌超過 5% → 這次訊號不進場；否則台指收盤在 200 日線下 → 最多半倉、不加大（2026/12/19 起）；否則 VIX ≥ 25 且台指收盤在季線上 → 不減半、目標槓桿 ×1.5（2026/12/19 起；總槓桿最多 3 倍）；
+  否則費半距 200 日線不到 +10% → 口數減半。資料缺就不套用。
 
 日K用 data/tx_15m.csv 的日盤（session=day）合成，ATR20 用簡單平均的真實區間。
 模擬部位照規則自動進出（假設你照做）；實際成交價不同沒關係，停損價以規則為準。
@@ -36,6 +40,8 @@ OPT_MA = 60  # 選擇權訊號要台指收盤在這條均線上
 INIT_K, TRAIL_K = 2.0, 3.0
 MULT = 10  # 微台每點 10 元
 LEV, RISK = 2.5, 0.15      # 槓桿上限、停損一次最多虧資金的比例
+MAX_LEV = 3.0              # 多單總槓桿上限：VIX 加大、補倉、補口數都不超過（2026/12/20 起；research/swing_2026_12/gemini/r2_caps.py：
+                           # 40 萬 103.7%→97.2%、回檔 −26.0%→−21.2%，−12.7% 跳空的損失約 −55%→−42%）
 ADD_BAND = 0.10            # 實際槓桿比目標低一成以上 → 補
 MARGIN = 0.10              # 買正2 前先留的期貨保證金（約契約值 10%；2026/12 原始保證金 35,050 元約 9%）
 MIN_ETF = 10000            # 正2 零頭不到 1 萬元就不買
@@ -94,6 +100,11 @@ def lev_cap(price, atr, lev=LEV, risk=RISK):
     return min(lev, risk / (INIT_K * atr / price)) if atr else lev
 
 
+def size_lev(full, k=1.0):
+    """全倉目標槓桿 × 濾網倍數，最多 MAX_LEV 倍。"""
+    return min(full * k, MAX_LEV)
+
+
 def split(equity, price, lev):
     """把目標槓桿換成實際要買的：微台整數口＋正2 補零頭。回傳 {micro, etf2, lev(實際), target}。"""
     one = price * MULT
@@ -115,7 +126,7 @@ def lots_text(sp):
 def open_lev(pos, lev=LEV, risk=RISK):
     """進場：記下全倉目標槓桿 lev、每 1 元淨值持有的點數 n、淨值 eq、上次結算價 mk。"""
     L = lev_cap(pos["entry"], pos["atr0"], lev, risk)
-    pos.update(lev=round(L, 4), n=L * pos.get("size", 1.0) / pos["entry"], eq=1.0, mk=pos["entry"])
+    pos.update(lev=round(L, 4), n=size_lev(L, pos.get("size", 1.0)) / pos["entry"], eq=1.0, mk=pos["entry"])
 
 
 def mark(pos, px):
@@ -125,7 +136,7 @@ def mark(pos, px):
 
 
 def target_lev(pos):
-    return pos["lev"] * (1.0 if pos.get("top") else pos.get("size", 1.0))
+    return size_lev(pos["lev"], 1.0 if pos.get("top") else pos.get("size", 1.0))
 
 
 def eff_lev(pos, px=None):
@@ -259,7 +270,7 @@ def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK):
 
 
 def add_ma60(bars, data_dir):
-    """tx_15m.csv 只有約 1～2 個月：用 data/tx_1d.csv（signals.py 滾動保存）補長，算每根的 60 日均線（b[\"ma60\"]）。"""
+    """tx_15m.csv 只有約 1～2 個月：用 data/tx_1d.csv（signals.py 滾動保存）補長，算每根的 60 日、200 日均線（b["ma60"]、b["ma200"]）。"""
     closes = {}
     p = os.path.join(data_dir, "tx_1d.csv")
     if os.path.exists(p):
@@ -272,6 +283,7 @@ def add_ma60(bars, data_dir):
     for b in bars:
         i = pos[b["d"]]
         b["ma60"] = sum(closes[d] for d in ds[i - OPT_MA + 1:i + 1]) / OPT_MA if i >= OPT_MA - 1 else None
+        b["ma200"] = sum(closes[d] for d in ds[i - 199:i + 1]) / 200 if i >= 199 else None
     return bars
 
 
@@ -307,7 +319,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
            "usFilter": fnow,
-           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場、費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場",
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則台指在 200 日線下最多半倉，否則 VIX ≥ 25 且台指在季線上不減半且槓桿 ×1.5（總槓桿最多 3 倍），否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場",
            "sizing": {"micro": full["micro"], "etf2": full["etf2"], "levCap": round(cap_lev, 2),
                       "lossPctPerStop": round(full["lev"] * stop_pct * 100, 1),
                       "note": f"微台＝floor(資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值)；正2＝剩下的金額÷2"}}
@@ -317,11 +329,11 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
     if pend and pend["action"] == "enter":
         est = round(b["c"] - INIT_K * pend["atr"])
         k = pend.get("size", 1.0)
-        sp = split(capital, b["c"], cap_lev * k)
+        sp = split(capital, b["c"], size_lev(cap_lev, k))
         out["sizing"].update({"size": k, "microAdj": sp["micro"], "etf2Adj": sp["etf2"], "lev": sp["lev"], "target": sp["target"]})
-        out["status"], out["title"] = "enter", "日線波段｜明天 08:45 開盤做多" + ("（口數減半）" if k < 1 else "")
-        lines = [f"買：{lots_text(sp)}（合計 {sp['lev']:.2f} 倍；目標 {sp['target']:.2f} 倍{'，費半弱已減半' if k < 1 else ''}）",
-                 f"停損：成交價 − {round(INIT_K * pend['atr']):,} 點（以今收 {b['c']:,.0f} 估約 {est:,}），成交後馬上掛觸價單；正2 同時賣",
+        out["status"], out["title"] = "enter", "日線波段｜明天 08:45 開盤做多" + ("（口數減半）" if k < 1 else "（VIX 高，加大）" if k > 1 else "")
+        lines = [f"買：{lots_text(sp)}（合計 {sp['lev']:.2f} 倍；目標 {sp['target']:.2f} 倍{'，已減半' if k < 1 else f'，VIX ≥ 25 已加大（×{k:g}，總槓桿最多 {MAX_LEV:g} 倍）' if k > 1 else ''}）",
+                 f"停損：成交價 − {round(INIT_K * pend['atr']):,} 點（以今收 {b['c']:,.0f} 估約 {est:,}），觸價單只掛日盤；日盤碰到就微台和正2 一起賣",
                  f"碰到停損一次約虧資金 {sp['lev'] * stop_pct * 100:.0f}%",
                  f"理由：{pend.get('why') or why_enter(pend.get('z'), pend.get('oz'))}",
                  f"（資金以 {capital / 10000:,.0f} 萬算；正2 09:00 開盤才買得到）"]
@@ -348,7 +360,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
                  f"（淨值以 {equity / 10000:,.1f} 萬估；請用自己帳戶的淨值在頁面重算）"]
     elif pend and pend["action"] == "exit":
         out["status"], out["title"] = "exit", "日線波段｜明天 08:45 開盤出場"
-        lines = ["微台和正2 全部出場；同一個開盤放空 2 天（放空另外推播）",
+        lines = ["微台和正2 全部出場；同一個開盤放空，抱 1～2 天（放空另外推播）",
                  f"理由：外資期貨 z {pend['z']:+.2f}（≤−1.5）",
                  f"進場 {pos['entryDate'][5:]} @ {pos['entry']:,.0f}，今收 {b['c']:,.0f}（{b['c'] - pos['entry']:+,.0f} 點）"]
     elif pos:
@@ -359,10 +371,10 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
         out["addPrice"] = round(ap) if ap else None
         lines = [f"停損 {pos['stop']:,}（進場後最高 {pos['high']:,.0f} − 3×ATR，只往上移）",
                  f"進場 {pos['entryDate'][5:]} @ {pos['entry']:,.0f}，今收 {b['c']:,.0f}（{b['c'] - pos['entry']:+,.0f} 點，{r:+.1f}R）"
-                 + ("；半倉" if half else ""),
+                 + ("；半倉" if half else "；VIX 加大" if pos.get("size", 1.0) > 1 else ""),
                  "接下來：",
-                 f"・盤中跌到 {pos['stop']:,} → 馬上全部出場",
-                 f"・外資期貨 z ≤ −1.5（現在 {z:+.2f}）→ 隔天開盤出場，同時放空 2 天" if z is not None else "・外資資料缺"]
+                 f"・日盤盤中跌到 {pos['stop']:,} → 馬上全部出場（夜盤跌破不用動，隔天 08:45 開盤還在停損下就開盤出）",
+                 f"・外資期貨 z ≤ −1.5（現在 {z:+.2f}）→ 隔天開盤出場，同時放空 1～2 天" if z is not None else "・外資資料缺"]
         if half:
             lines.append(f"・停損移到 {pos['entry']:,.0f} 以上，而且收盤 ≥ {pos['entry'] + INIT_K * pos['atr0']:,.0f} → 隔天補到全倉")
         elif ap:
@@ -370,9 +382,9 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
     else:
         out["status"], out["title"] = "flat", "日線波段｜今天沒訊號"
         k = 1.0 if not fnow else fnow["size"]
-        sp = split(capital, b["c"], cap_lev * (k or 1.0))
+        sp = split(capital, b["c"], size_lev(cap_lev, k or 1.0))
         lines = [(f"外資期貨 z {z:+.2f}" + (f"、選擇權 z {oz:+.2f}" if oz is not None else "") + "（期貨 z ≥+1.5，或選擇權 z ≥+1.5 且台指在季線上，才進場）") if z is not None else "外資資料缺",
-                 f"空手。現在若有訊號會買：{lots_text(sp)}" + ("（口數減半）" if k == 0.5 else "") if k else "空手。現在就算有訊號，美股濾網也會擋住"]
+                 f"空手。現在若有訊號會買：{lots_text(sp)}" + ("（口數減半）" if k == 0.5 else "（VIX 高，加大）" if k > 1 else "") if k else "空手。現在就算有訊號，美股濾網也會擋住"]
         if z is not None and z <= EXIT_Z and oz is not None and oz >= ENTER_Z:
             lines.append("選擇權 z 達標，但外資期貨 z ≤ −1.5（外資轉空）→ 不進場")
         if fnow:
@@ -421,7 +433,10 @@ def run(data_dir):
         oj = {}
     ozmap = {h["date"]: h["z"] for h in oj.get("history", []) if h.get("z") is not None}
     spx, sox = usmkt.load(data_dir)
-    filt = (lambda d: usmkt.risk_filter(spx, sox, d)) if (spx or sox) else None
+    vix = usmkt.load_vix(data_dir)
+    ma = {b["d"]: b.get("ma60") and b["c"] > b["ma60"] for b in bars}   # VIX 加大要台指收盤在季線上
+    lo200 = {b["d"]: bool(b.get("ma200") and b["c"] < b["ma200"]) for b in bars}   # 在 200 日線下最多半倉
+    filt = (lambda d: usmkt.risk_filter(spx, sox, d, vix, bool(ma.get(d)), lo200.get(d))) if (spx or sox or vix) else None
     capital, lev, risk = env_f("SWING_CAPITAL", 400000), env_f("SWING_LEV", LEV), env_f("SWING_RISK", RISK)
     ev = step(state, bars, z_by_date(fj), ozmap, filt, lev, risk)
     state["_events"] = ev

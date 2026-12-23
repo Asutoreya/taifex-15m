@@ -74,13 +74,13 @@ b0 = {"c": 1000}
 r = S.track("txLong", None, tr, b0, 1)
 assert r["level"] == "ok" and r["cumR"] == -2 and r["ddR"] == -2, r
 r = S.track("txLong", None, [{"R": 2.0}] + [{"R": -1.0}] * 3, b0, 1)
-assert r["level"] == "half" and r["ddR"] == -3 and r["nowR"] == -1, r            # −3R 碰到 −3.0 警戒線（含濾網後回測最大 −1.85R）
+assert r["level"] == "check" and "照常做" in r["text"] and r["ddR"] == -3 and r["nowR"] == -1, r            # −3R 碰到 −3.0 警戒線（含濾網後回測最大 −1.85R）
 r = S.track("txLong", None, [{"R": -2.0, "size": 0.5}] * 2, b0, 1)
 assert r["level"] == "ok" and r["cumR"] == -2, r                                  # 半倉的單 R×0.5 計入
 r = S.track("txLong", {"entry": 1000, "atr0": 50}, [{"R": -1.0}] * 4, {"c": 600}, 1)
 assert r["openR"] == -4 and r["level"] == "stop", r                               # 持倉未實現也算進回檔
 r = S.track("txLong", None, [{"R": -0.1}] * 7, b0, 1)
-assert r["level"] == "half" and "連虧 7" in r["text"], r                          # 連虧超過回測最長 5 筆
+assert r["level"] == "check" and "連虧 7" in r["text"], r                          # 連虧超過回測最長 5 筆
 r = S.track("txShort", None, [{"R": -1.0}] * 2, b0, -1)
 assert r["level"] == "ok", r                                                      # 做空樣本少，連虧門檻至少 4 筆
 r = S.track("soxLong", None, [{"R": 0.1}, {"R": -0.2}] * 13, b0, 1)
@@ -220,3 +220,185 @@ R_ = S.run_rules(tx, tx, {D[110]: 2.0}, {}, {D[107]: 2.0}, ok)           # 散�
 assert R_["txL"][0] or R_["txL"][1]
 assert all(not (t["entryDate"] >= D[111] and t["entryDate"] <= (R_["txL"][1][0]["exitDate"] if R_["txL"][1] else D[-1])) for t in R_["txS"][1] + ([R_["txS"][0]] if R_["txS"][0] else [])), R_["txS"]
 print("test_signals OK")
+
+# 16 規則部位從 RULE_START 連續跑；實戰追蹤只算 LIVE_START 以後進場的單
+S.LIVE_START = "2026-12-10"
+p0 = {"entryDate": "2026-12-08"}; tr = [{"entryDate": "2026-12-01", "R": 1}, {"entryDate": "2026-12-11", "R": -1}]
+assert S.live_part(p0, tr) == (None, [tr[1]]) and S.live_part({"entryDate": "2026-12-10"}, [])[0]
+assert S.us_open_tpe("2026-12-18") == "22:30" and S.us_open_tpe("2026-07-01") == "21:30" and S.us_open_tpe("2026-03-09") == "21:30" and S.us_open_tpe("2026-03-06") == "22:30"
+assert S.us_when("2026-12-18") == "12/21（一）台北 22:30 美股開盤"
+print("test_signals 16 OK")
+
+# 17 VIX 加大：濾網給 size 1.5 → 台指多單目標槓桿 ×1.5、進場理由註明、不會補倉（topup 只給半倉）
+S.LIVE_START = D[0]
+boost = lambda d: {"skip": False, "half": False, "boost": True, "vix": 31.2, "size": 1.5, "text": ""}
+R_ = S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, boost)
+p = R_["txL"][0] or R_["txL"][1][0]
+assert p["size"] == 1.5 and "VIX 31.2 ≥ 25，槓桿 ×1.5" in (p.get("entryWhy") or p.get("why")), p
+if R_["txL"][0]:
+    assert abs(swing.target_lev(p) - min(1.5 * p["lev"], swing.MAX_LEV)) < 1e-9 and not p.get("top"), p
+else:
+    assert p["lev"] == 3.0 and p["wR"] == -1.2 and not p["top"], p        # 總槓桿上限 3 倍：2.5×1.5 → 3.0，停損一次＝−1.2R（1R＝正常全倉停損一次）
+half = lambda d: {"skip": False, "half": True, "size": 0.5, "text": ""}
+p = (lambda r: r["txL"][0] or r["txL"][1][0])(S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, half))
+assert p["size"] == 0.5 and "費半弱，口數減半" in (p.get("entryWhy") or p.get("why")), p
+print("test_signals 17 OK")
+
+# 18 0050 合併：Yahoo 少了最新一天也不刪；收盤後用 regularMarketPrice 補當天；新的一年蓋掉舊的、更早的照比例接
+from datetime import datetime as _dt
+old = {"2026-12-15": [85.0, 85.0], "2026-12-16": [86.5, 86.5], "2026-12-17": [89.95, 89.95], "2026-12-18": [90.0, 90.0]}
+m = S.merge_etf(dict(old), {"2026-12-16": [86.5, 86.5], "2026-12-17": [89.95, 89.95]})
+assert m["2026-12-18"] == [90.0, 90.0] and m["2026-12-15"] == [85.0, 85.0], m
+m = S.merge_etf({"2026-12-16": [86.5, 86.5]}, {"2026-12-16": [86.5, 86.5], "2026-12-17": [89.95, 89.95]}, (90.0, _dt(2026, 12, 18, 13, 30)))
+assert m["2026-12-18"] == [90.0, 90.0], m
+m = S.merge_etf({"2026-12-16": [86.5, 86.5]}, {"2026-12-17": [89.95, 89.95]}, (90.0, _dt(2026, 12, 18, 11, 0)))   # 盤中的價格不算
+assert "2026-12-18" not in m, m
+m = S.merge_etf({"2026-12-15": [85.0, 80.0], "2026-12-16": [86.5, 81.4]}, {"2026-12-16": [86.5, 86.5], "2026-12-17": [89.95, 89.95]})
+assert m["2026-12-15"] == [85.0, round(80.0 * 86.5 / 81.4, 4)] and m["2026-12-16"] == [86.5, 86.5], m   # 配息後整段還原價重算
+print("test_signals 18 OK")
+
+# 19 台指在 200 日線下：濾網給 below200 → 半倉、理由寫 200 日線；放空口數係數
+lo = lambda d: {"skip": False, "half": True, "below200": True, "size": 0.5, "text": ""}
+p = (lambda r: r["txL"][0] or r["txL"][1][0])(S.run_rules(tx, tx, {D[110]: 2.0}, {}, {}, lo))
+assert p["size"] == 0.5 and "台指在 200 日線下，最多半倉" in (p.get("entryWhy") or p.get("why")), p
+assert S.POST_K == 1.25
+bars200 = S.add_ma([{"c": float(i)} for i in range(1, 251)], 200, "ma200")
+assert bars200[198]["ma200"] is None and bars200[199]["ma200"] == 100.5 and "ma" not in bars200[0], bars200[199]
+print("test_signals 19 OK")
+
+# 20 多單總槓桿上限 3 倍（2026/12/20）
+assert swing.MAX_LEV == 3.0 and swing.size_lev(2.5, 1.5) == 3.0 and abs(swing.size_lev(1.6, 1.5) - 2.4) < 1e-9 and swing.size_lev(2.5, 0.5) == 1.25
+q = {"entry": 1000.0, "atr0": 10.0, "size": 1.5}
+swing.open_lev(q)
+assert q["lev"] == 2.5 and abs(q["n"] * 1000 - 3.0) < 1e-9 and swing.target_lev(q) == 3.0, q
+q = {"entry": 1000.0, "atr0": 50.0, "size": 1.5}
+swing.open_lev(q)
+assert abs(swing.target_lev(q) - 2.25) < 1e-9, q                         # 低於上限照乘 1.5
+print("test_signals 20 OK")
+
+# 21 放空 2 天的夜盤緊急停損＝停損價＋0.5 ATR：夜盤漲到就在夜盤回補；只過停損不到緊急停損 → 照日盤規則；進場前那晚不算
+bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0, "atr": 2.0} for i in range(8)]
+zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
+r = S.post_runs(bb, None, [zt])[0]
+assert r["stop"] == 104.0 and r["nightStop"] == 105.0 and r["exitDate"] == "2026-02-07" and r["why"] == "放空 2 天到期", r
+b2 = [dict(b) for b in bb]; b2[4].update(no=100.0, nh=110.0)              # 進場（02-05）之前那晚：沒有部位
+assert S.post_runs(b2, None, [zt])[0]["why"] == "放空 2 天到期"
+b2 = [dict(b) for b in bb]; b2[5].update(no=101.0, nh=104.5)              # 過停損但沒到緊急停損：只看日盤
+assert S.post_runs(b2, None, [zt])[0]["why"] == "放空 2 天到期"
+b2 = [dict(b) for b in bb]; b2[5].update(no=101.0, nh=105.5)
+r = S.post_runs(b2, None, [zt])[0]
+assert r["why"] == "夜盤緊急停損" and r["exit"] == 105.0 and r["exitDate"] == "2026-02-06", r
+b2[5]["no"] = 106.0
+assert S.post_runs(b2, None, [zt])[0]["exit"] == 106.0                    # 夜盤一開就跳過 → 用夜盤開盤價
+b2 = [dict(b) for b in bb]; b2[6].update(no=101.0, nh=106.0)              # 回補那天開盤前的夜盤也還有部位
+r = S.post_runs(b2, None, [zt])[0]
+assert r["why"] == "夜盤緊急停損" and r["exitDate"] == "2026-02-07", r
+b2 = [dict(b) for b in bb[:6]]; b2[5].update(no=101.0, nh=105.5)
+ps = S.post_short(b2, None, [zt], [])
+assert ps["status"] == "stopped" and ps["night"] and ps["exit"] == 105.0 and ps["nightStop"] == 105.0, ps
+ps = S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")])
+assert ps["stopDist"] == 4 and ps["nightDist"] == 5, ps
+# 夜盤 K 棒掛到所屬交易日：15:00～隔天 05:00 屬於下一個日盤
+import tempfile
+tmp = tempfile.mkdtemp()
+rows = ["time,open,high,low,close,volume,contract,session",
+        "2026-02-05 13:30,100,100,100,100,1,202602,day",
+        "2026-02-05 15:00,101,102,100,101,1,202602,night", "2026-02-06 04:45,103,107,102,104,1,202602,night",
+        "2026-02-06 08:45,104,105,103,104,1,202602,day",
+        "2026-02-06 15:00,104,104,103,103,1,202602,night"]       # 週五夜盤 → 屬於下週一，還沒有日盤
+open(os.path.join(tmp, "tx_15m.csv"), "w").write("\n".join(rows) + "\n")
+nb = S.night_bars(os.path.join(tmp, "tx_15m.csv"))
+assert nb["2026-02-05"] == {"o": 101.0, "h": 107.0, "l": 100.0, "first": "2026-02-05 15:00"}, nb
+bars_ = S.attach_night([{"d": "2026-02-05"}, {"d": "2026-02-06"}], nb)
+assert bars_[1]["nh"] == 107.0 and bars_[1]["no"] == 101.0 and "nh" not in bars_[0], bars_
+print("test_signals 21 OK")
+
+# 22 暫停線改看台灣帳戶規則淨值：−25% 提醒、−35% 暫停；有帳戶時不看累積 R
+r = S.track("txLong", None, [{"R": -1.0}] * 4, b0, 1, {"dd": -0.10})
+assert r["level"] == "ok" and r["mode"] == "acct" and r["stopPct"] == -35 and r["checkPct"] == -25, r     # −4R 但帳戶只回 10%
+r = S.track("txLong", None, [], b0, 1, {"dd": -0.26})
+assert r["level"] == "check" and "回檔 -26.0%" in r["text"] and "警戒線 -25%" in r["text"], r
+r = S.track("txLong", None, [], b0, 1, {"dd": -0.351})
+assert r["level"] == "stop" and "暫停" in r["text"], r
+r = S.track("txLong", None, [{"R": -0.1}] * 7, b0, 1, {"dd": -0.05})
+assert r["level"] == "check" and "連虧 7" in r["text"], r
+# rule_equity：2.5 倍多單從 100 停損在 90 → 淨值 0.75（−25%）；之後放空 2 天 3.125 倍
+S.LIVE_START = "2026-03-01"
+tb = [{"d": f"2026-03-{i + 1:02d}", "o": 100.0, "h": 100.0, "l": 100.0, "c": 100.0, "atr": 1.0} for i in range(10)]
+L1 = {"entryDate": "2026-03-03", "exitDate": "2026-03-05", "exit": 90.0, "why": "碰到停損", "size": 1.0, "adds": []}
+a = S.rule_equity(tb, (None, [L1], []), [], (None, [], []), [])
+assert abs(a["eq"] - 0.75) < 1e-9 and abs(a["dd"] + 0.25) < 1e-9 and a["days"] == 9, a
+L2 = dict(L1, exit=100.0, why="外資期貨 z -1.60 ≤ −1.5")
+run = {"entryDate": "2026-03-05", "entry": 100.0, "exitDate": "2026-03-07", "exit": 100.0, "why": "放空 2 天到期"}
+tb2 = [dict(b) for b in tb]; tb2[5].update(c=96.0); tb2[6].update(o=96.0)
+a = S.rule_equity(tb2, (None, [L2], []), [run], (None, [], []), [])
+assert abs(a["eq"] - (1 + 2.5 * 1.25 * 0.04)) < 1e-9, a                  # 放空 3.125 倍、指數跌 4% → +12.5%
+L3 = dict(L1, exitDate=None, exit=None, why="", adds=[{"date": "2026-03-04", "px": 100.0, "to": 3.0}])
+tb3 = [dict(b, o=110.0, h=110.0, l=110.0, c=110.0) if i > 3 else dict(b) for i, b in enumerate(tb)]; tb3[3].update(o=100.0, h=110.0, c=110.0)
+a = S.rule_equity(tb3, (L3, [], []), [], (None, [], []), [])
+assert abs(a["eq"] - (1 + 3.0 * 0.10)) < 1e-9 and a["dd"] == 0, a        # 補口數後 3 倍、漲 10%
+print("test_signals 22 OK")
+
+# 23 放空第 1 天外資大量回補（> 0.5 倍標準差）→ 只放空 1 天（2026/12/23）
+zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
+hi, eqk, neg = ({"2026-02-05": {"chg": c, "sd": 3000.0, "k": c / 3000.0}} for c in (1501.0, 1500.0, -4000.0))
+r = S.post_runs(bb, None, [zt], hi)[0]
+assert r["exitDate"] == "2026-02-06" and r["exit"] == bb[5]["o"] and r["why"] == S.WHY1 and r["cut"], r
+for D1 in (None, {}, eqk, neg, {"2026-02-04": hi["2026-02-05"], "2026-02-06": hi["2026-02-05"]}):      # 沒資料、剛好等於、外資加空、別天的回補 → 照舊 2 天
+    r = S.post_runs(bb, None, [zt], D1)[0]
+    assert r["exitDate"] == "2026-02-07" and r["why"] == S.WHY2 and not r["cut"], (D1, r)
+assert "停損" not in S.WHY1 + S.WHY2 + S.WHYL
+ps = S.post_short(bb[:5], None, [zt], [], hi)                             # 第 1 天收盤 → 明天就回補
+assert ps["status"] == "cover" and ps["cut"] and ps["day1"] == {"date": "2026-02-05", "chg": 1501, "line": 1500, "k": 0.5}, ps
+ps = S.post_short(bb[:5], None, [zt], [], neg)
+assert ps["status"] == "hold" and ps["daysLeft"] == 1 and not ps["cut"] and ps["day1"]["chg"] == -4000, ps
+ps = S.post_short(bb[:5], None, [zt], [], {})
+assert ps["status"] == "hold" and ps["day1"] is None, ps                  # 外資資料還沒到：先照 2 天
+ps = S.post_short(bb[:6], None, [zt], [], hi)
+assert ps["status"] == "done" and ps["why"] == S.WHY1 and ps["coverDate"] == "2026-02-06", ps
+assert S.post_short(bb[:7], None, [zt], [], hi) is None
+b2 = [dict(b) for b in bb]; b2[4].update(h=104.5)                         # 第 1 天就碰停損：停損優先
+assert S.post_runs(b2, None, [zt], hi)[0]["why"] == "碰到停損"
+b2 = [dict(b) for b in bb]; b2[5].update(no=101.0, nh=105.5)              # 第 1 天晚上夜盤緊急停損：先於隔天開盤回補
+assert S.post_runs(b2, None, [zt], hi)[0]["why"] == "夜盤緊急停損"
+nx = {"entryDate": "2026-02-06", "exitDate": None, "why": ""}             # 隔天就有多單進場：原因寫多單
+r = S.post_runs(bb, nx, [zt], hi)[0]
+assert r["exitDate"] == "2026-02-06" and r["why"] == S.WHYL and r["cut"], r
+r = S.post_runs(bb, nx, [zt], neg)[0]
+assert r["exitDate"] == "2026-02-06" and r["why"] == S.WHYL, r
+assert not S.busy_open("2026-02-06", [(None, [S.post_runs(bb, None, [zt], hi)[0]])])       # 回補那個開盤可以進別的單
+# 下一個 08:45 過了沒
+from datetime import datetime as DT
+for d, now, want in (("2026-12-22", DT(2026, 12, 22, 17, 0), ""), ("2026-12-22", DT(2026, 12, 23, 8, 44), ""), ("2026-12-22", DT(2026, 12, 23, 8, 45), "now"),
+                     ("2026-12-22", DT(2026, 12, 23, 13, 45), "next"), ("2026-12-25", DT(2026, 12, 28, 8, 0), ""), ("2026-12-25", DT(2026, 12, 28, 9, 0), "now")):
+    assert S.cover_late(d, now) == want, (d, now, S.cover_late(d, now))
+# 推播：1 天／2 天的原因、時間過了、資料晚到補推一次，同一則不重複
+sent, keep = [], (S.swing.send, S.now_tpe)
+S.swing.send = lambda t, b, p=3: (sent.append((t, b)) or True, "ok")
+def push(ps, dt, tmp_, now):
+    S.now_tpe = lambda: now
+    sent.clear()
+    out_ = {"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": None, "lastClosed": None}, "txLong": {}}, "postShort": ps,
+            "tx": {"date": dt, "close": 100.0, "atr": 2.0}, "sox": {"atr": 1.0}, "foreignDay": {"rows": [], "next": 1617}, "sleeves": {}}
+    S.notify(out_, tmp_)
+    return list(sent)
+tmp2 = tempfile.mkdtemp()
+m = push(S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")]), "2026-02-04", tmp2, DT(2026, 2, 4, 17, 0))
+assert len(m) == 1 and "抱 1～2 天" in m[0][0] and "1,617 口" in m[0][1], m
+c1 = S.post_short(bb[:5], None, [zt], [], hi)
+m = push(c1, "2026-02-05", tmp2, DT(2026, 2, 5, 17, 0))
+assert len(m) == 1 and m[0][0] == "台指｜明天 08:45 開盤回補空單" and "1,501 口" in m[0][1] and "只放空 1 天" in m[0][1] and "還沒回補" not in m[0][1], m
+assert push(c1, "2026-02-05", tmp2, DT(2026, 2, 5, 18, 0)) == []                       # 同一則不重複
+d1_ = S.post_short(bb[:6], None, [zt], [], hi)
+assert push(d1_, "2026-02-06", tmp2, DT(2026, 2, 6, 17, 0)) == []                      # 昨晚推過了 → 不補推
+m = push(c1, "2026-02-05", tempfile.mkdtemp(), DT(2026, 2, 6, 10, 0))
+assert "照規則 08:45 就該回補" in m[0][0] and "現在就回補" in m[0][1], m
+tmp3 = tempfile.mkdtemp()
+m = push(d1_, "2026-02-06", tmp3, DT(2026, 2, 6, 17, 0))
+assert len(m) == 1 and "晚到" in m[0][1] and "下一個 08:45" in m[0][1], m               # 第 1 天的外資資料隔天才到
+assert push(d1_, "2026-02-06", tmp3, DT(2026, 2, 6, 18, 0)) == []
+m = push(S.post_short(bb[:6], None, [zt], [], neg), "2026-02-06", tempfile.mkdtemp(), DT(2026, 2, 6, 17, 0))
+assert "放空 2 天到期" in m[0][1] and "標準差" not in m[0][1], m
+assert push(S.post_short(bb[:5], None, [zt], [], neg), "2026-02-05", tempfile.mkdtemp(), DT(2026, 2, 5, 17, 0)) == []
+S.swing.send, S.now_tpe = keep
+print("test_signals 23 OK")
