@@ -112,7 +112,7 @@ sl = S.sleeve(es2, NONE, False, False, txv(20, 22))
 assert sl["action"] == "hold" and sl["held"] == 0.5 and sl["weight"] == 0.5 and sl["weightIf"] == 0.45, sl
 sl = S.sleeve(es2, NONE, False, False, txv(20, 40))
 assert sl["action"] == "adjust" and sl["held"] == 0.5 and sl["weight"] == 0.25 and "變大" in sl["why"], sl
-# 9 外資轉空後放空 2 天
+# 9 外資轉空後放空（沒給外資單日變化 → 一律 2 天）
 bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0 + i, "h": 101.0 + i, "l": 99.0 + i, "c": 100.5 + i} for i in range(10)]
 zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
 ps = S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")])
@@ -193,7 +193,7 @@ st = {"lastBar": D[23], "pos": None, "pending": None, "trades": []}
 swing.step(st, bars, {D[24]: 2.0})
 w = st["trades"][0]
 assert w["exitDate"] == tr[0]["exitDate"] and abs(w["wR"] - tr[0]["wR"]) < 0.03 and [a["date"] for a in w["adds"]] == [a["date"] for a in tr[0]["adds"]], (w, tr[0])
-# 14 放空 2 天的停損：進場價＋2×ATR20，盤中碰到就回補；跳空用開盤價
+# 14 外資轉空後放空的停損：進場價＋2×ATR20，盤中碰到就回補；跳空用開盤價
 bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0, "atr": 2.0} for i in range(8)]
 zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
 ps = S.post_short(bb[:4], {"entryDate": "2026-02-02"}, [], [("exit", "外資期貨 z -1.60 ≤ −1.5", "2026-02-04")])
@@ -205,7 +205,7 @@ assert ps["status"] == "stopped" and ps["exit"] == 104.0 and ps["pct"] == -4.0, 
 b5 = bb[:5] + [dict(bb[5], o=106.0, h=107.0)]
 assert S.post_short(b5, None, [zt], [])["exit"] == 106.0
 assert S.post_short(b5 + bb[6:7], None, [zt], []) is None                # 停損回補的隔天就沒有這個部位了
-# 15 整套規則：台指做空和多單／放空 2 天不同時持有
+# 15 整套規則：台指做空和多單／外資轉空後放空不同時持有
 n = 130
 px = [20000 - 20 * i for i in range(n)]
 tx = S.add_ma(swing.add_atr([{"d": (__import__("datetime").date(2026, 1, 1) + __import__("datetime").timedelta(days=i)).isoformat(),
@@ -276,7 +276,7 @@ swing.open_lev(q)
 assert abs(swing.target_lev(q) - 2.25) < 1e-9, q                         # 低於上限照乘 1.5
 print("test_signals 20 OK")
 
-# 21 放空 2 天的夜盤緊急停損＝停損價＋0.5 ATR：夜盤漲到就在夜盤回補；只過停損不到緊急停損 → 照日盤規則；進場前那晚不算
+# 21 外資轉空後放空的夜盤緊急停損＝停損價＋0.5 ATR：夜盤漲到就在夜盤回補；只過停損不到緊急停損 → 照日盤規則；進場前那晚不算
 bb = [{"d": f"2026-02-{i + 1:02d}", "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0, "atr": 2.0} for i in range(8)]
 zt = {"entryDate": "2026-02-02", "exitDate": "2026-02-05", "why": "外資期貨 z -1.60 ≤ −1.5"}
 r = S.post_runs(bb, None, [zt])[0]

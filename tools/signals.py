@@ -20,22 +20,22 @@
 5. 外資轉空後放空 1～2 天（postShort）：台指做多因外資 z ≤ −1.5 出場時，同一個開盤放空台指，最多持有 2 個交易日。
    第 1 天收盤後看外資台指期淨部位（大台＋小台÷4）的單日變化：回補超過前 60 天單日變化標準差的 0.5 倍（POST_CUT_K、foreign.day_changes）
    → 隔天開盤就回補，只抱 1 天（2026/12/23 起）；沒有就抱滿 2 天，第 2 天之後的開盤回補。外資資料還沒到就先照 2 天。
-   2015～2026 年 52 次：回補超過門檻的 17 次，第 2 天平均 −0.41%、勝率 24%；其他 35 次 +0.48%、63%。
+   2018/8～2026/12 抱滿 2 天的 42 筆裡，回補超過門檻的 16 筆第 2 天平均 −0.41%、勝率 25%；其他 26 筆 +0.45%、65%（research/swing_2026_12/post1/p1_main.py）。
    （下一筆多單先進場就提早回補；停損＝進場價＋2×ATR20，2026/12/17 起，回測沒碰到過）。口數＝全倉目標槓桿 × POST_K（1.25，2026/12/19 起）。
    夜盤緊急停損（2026/12/20 起）：停損價＋0.5×ATR（POST_NIGHT_K），夜盤漲到就在夜盤回補（tx_daily 從 tx_15m.csv 夜盤帶 no／nh／nl）；
-   2017/5 起回測沒碰到過，只防 V 型反彈的夜晚（research/swing_2026_12/gemini/r2_night_emergency.py）。2018/8～2026/12：45 筆，勝率 71%，每筆平均 +0.84%（1 倍，都抱 2 天時）；
+   2017/5 起回測沒碰到過，只防 V 型反彈的夜晚（research/swing_2026_12/gemini/r2_night_emergency.py）。2018/8～2026/12：45 筆，勝率 73%，每筆平均 +0.98%（1 倍）；
    第 4 天以後效果消失。費半出場後放空沒有效果，不做。
 共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），日盤盤中碰到就出（跳空用開盤價）。
 停損只看日盤（2026/12/19 明訂，和回測一致）：夜盤碰到不出場，隔天日盤開盤還過停損就用開盤價出（外資轉空的空單有夜盤緊急停損，例外）。
 實戰燈號（track）：累積回檔超過警戒線或連虧太多只提醒檢查（level "check"，2026/12/19 起不再自動減半；81 組鄰近參數裡自動減半 40/41 組讓總 R 變少），超過暫停線才暫停。
    台指做多（2026/12/20 起）改看台灣帳戶的規則淨值（rule_equity：LIVE_START 起，含多單、外資轉空的空單、台指做空、0050，理想部位不取整數）：
-   從高點回檔 −25% 提醒、−35% 暫停（ACCT_CHECK／ACCT_STOP）。假訊號裡累積 4R 碰到時帳戶已 −47%，−35% 線停在 −36%，真實 81 組只誤停 1 組
+   從高點回檔 −25% 提醒、−35% 暫停（ACCT_CHECK／ACCT_STOP）。假訊號裡累積 4R 碰到時帳戶已 −47%，−35% 線停在 −36%，真實 81 組只誤停 1 組（2026/12/23 放空 1～2 天上線後 0 組）
    （research/swing_2026_12/gemini/r2_fake_pause_lines.py、r2_pause_real_and_boost_test.py）。
 出場訊號：做多＝外資 z ≤ −1.5；做空＝外資 z ≥ +1.5 或美國散戶 z ≤ −1.5；都在下一個開盤出。
 
-整套回測（40 萬全台灣帳戶、今天的指數級距、含成本，2018/8/9～2026/12/17，research 分支 research/swing_2026_12/page_data.py）：
-舊規則 4,313 萬、年化 78.6%、Sharpe 2.25、回檔 −20.1% → 新規則 6,507 萬、87.9%、2.40、−17.9%。
-參數小改 81 組的中位數：年化 54%、Sharpe 1.8、回檔 −24%（最差 5%：−30%）→ 實際期待請用這一組。
+整套回測（40 萬全台灣帳戶、今天的指數級距、含成本，2018/8/9～2026/12/22，research 分支 research/swing_2026_12/page_data.py）：
+12/17 以前的規則 4,556 萬、年化 79.6%、Sharpe 2.27、回檔 −20.1% → 現在的規則 1.26 億、103.6%、2.52、−21.2%（放空一律 2 天時 1.01 億、98.2%、2.40、−21.2%）。
+參數小改 81 組的中位數：年化 61%、Sharpe 1.87、回檔 −24%（最差 5%：−29%）→ 實際期待請用這一組。
 
 狀態不存檔：每次從 LIVE_START（空手）照規則重跑到最後一根，結果可重現。
 美國散戶 z：CFTC TFF 那斯達克100（代碼 20974+）NonRept 淨部位 2 週變化 ÷ 前 52 週「2 週變化」母體標準差。
@@ -634,8 +634,8 @@ def build(data_dir, offline=False):
         "postK": POST_K, "postNightK": POST_NIGHT_K, "postDays": POST_DAYS, "postCutK": POST_CUT_K, "maxLev": swing.MAX_LEV,
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
         "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
-        # 外資單日變化（放空第 1 天收盤後看）：rows＝[日期, 單日變化, 門檻口數]；next＝下一個交易日的門檻口數
-        "foreignDay": {"rows": [[d, round(D1[d]["chg"]), round(POST_CUT_K * D1[d]["sd"])] for d in sorted(D1)[-10:]], "next": nsd and round(POST_CUT_K * nsd)},
+        # 外資單日變化（放空第 1 天收盤後看）：rows＝[日期, 單日變化, 門檻口數, 有沒有超過]；next＝下一個交易日的門檻口數
+        "foreignDay": {"rows": [[d, round(D1[d]["chg"]), round(POST_CUT_K * D1[d]["sd"]), int(D1[d]["k"] > POST_CUT_K)] for d in sorted(D1)[-10:]], "next": nsd and round(POST_CUT_K * nsd)},
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
                        "hist": [[d, round(ZO[d], 2)] for d in sorted(ZO)[-10:]]},
         "retail": {"report": ud, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
@@ -662,14 +662,15 @@ def build(data_dir, offline=False):
 # 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
 # （2026/12/19 用 run_rules 重跑（含 VIX 加大、季線條件）：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、VIX 加大、補倉、補槓桿都算進去）
 # 2026/12/20 多單總槓桿上限 3 倍後重算：台指做多 avgR 1.00→0.93；acctDD＝40 萬台灣帳戶回測最大回檔（%）
-HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.93, "perYear": 8.0, "acctDD": -21.2},
+# 2026/12/23 延到 12/22 重算（page_texts.py）：台指做多 68 筆 avgR 0.92，其他不變
+HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.92, "perYear": 8.0, "acctDD": -21.2},
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.54, "perYear": 8.4},
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
 ACCT_CHECK, ACCT_STOP = -0.25, -0.35   # 台指做多：台灣帳戶規則淨值從高點回檔 −25% 提醒、−35% 暫停（2026/12/20 起）
-# 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 67 筆平均 +0.11、標準差 0.64。
+# 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 68 筆平均 +0.10、標準差 0.63。
 # 跳空大的單後來不會比較差，所以單筆跳空大不是問題；要看的是「近幾筆平均跳空明顯變大、同時進場後報酬變差」＝訊號被別人先做了。
-GAP_HIST = {"txLong": {"mean": 0.11, "sd": 0.64, "n": 67}}
+GAP_HIST = {"txLong": {"mean": 0.10, "sd": 0.63, "n": 68}}
 GAP_MIN_N, GAP_LAST = 4, 8
 
 
