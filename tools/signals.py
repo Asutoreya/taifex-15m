@@ -38,7 +38,7 @@
 參數小改 81 組的中位數：年化 61%、Sharpe 1.87、回檔 −24%（最差 5%：−29%）→ 實際期待請用這一組。
 
 狀態不存檔：每次從 LIVE_START（空手）照規則重跑到最後一根，結果可重現。
-美國散戶 z：CFTC TFF 那斯達克100（代碼 20974+）NonRept 淨部位 2 週變化 ÷ 前 52 週「2 週變化」母體標準差。
+美國散戶 z：CFTC TFF 那斯達克100（代碼 20974+）NonRept 淨部位 2 週變化 ÷ 前 52 週「2 週變化」母體標準差（每週取一份，weekly_cftc：CFTC 2026/12/16 起一週公布兩次）。
 資料：TX 日K＝data/tx_1d.csv（hist 起始＋tx_15m.csv 日盤）；費半＝Yahoo ^SOX 日K（data/sox_1d.csv）；CFTC＝data/cftc_nq.csv（由 data/hist/cftc_tff.csv 起始，每次抓今年檔補上）。
 0050＝Yahoo 0050.TW 日K（data/etf_0050.csv，由 data/research/0050_1d.csv 起始）。
 用法：python tools/signals.py [--data DIR] [--offline]
@@ -78,12 +78,49 @@ def norm_date(raw):
     return raw[:10]
 
 
+# CFTC 2026/12/16 起一週公布兩次：週三公布週一的部位、週五公布週三的部位（美東 15:30；聖誕、新年等假期會少一次或延後）。
+# 規則和回測都是「每週一份、比 2 週前」，所以每週只取一份：週五公布的那份（週三的部位）；
+# 那週沒有（假期）就用週一的部位，等到週六早上才算，進場時間和以前一樣是下週一開盤。
+SEMI = "2026-12-14"
+
+
+def cftc_week(d):
+    x = date.fromisoformat(d)
+    return x - timedelta(days=x.weekday())
+
+
+def weekly_cftc(net, seen=None, now=None):
+    """{部位日期: 淨部位}（可能一週兩份）→ 每週一份。seen＝{部位日期: 第一次抓到的台北日期}：
+    週三那份如果過了週六才公布（元旦週延到下週一），那週已經用週一的部位了，不回頭改寫。"""
+    seen = seen or {}
+    t = (now or usmkt.now_utc()).astimezone(timezone(timedelta(hours=8)))
+    out, wk = {d: v for d, v in net.items() if d < SEMI}, {}
+    for d in sorted(net):
+        if d >= SEMI:
+            wk.setdefault(cftc_week(d), []).append(d)
+    for w, ds in wk.items():
+        full = [d for d in ds if date.fromisoformat(d).weekday() >= 2 and seen.get(d, "") <= (w + timedelta(days=5)).isoformat()]
+        sat = datetime(w.year, w.month, w.day, 5, 50, tzinfo=timezone(timedelta(hours=8))) + timedelta(days=5)
+        if full:
+            out[full[-1]] = net[full[-1]]
+        elif t >= sat:          # 只有週一的部位：到週六早上還沒有週三那份 → 這週就用它
+            mon = [d for d in ds if date.fromisoformat(d).weekday() < 2] or ds
+            out[mon[-1]] = net[mon[-1]]
+    return out
+
+
 def load_cftc(path):
     out = {}
     if os.path.exists(path):
         for r in csv.DictReader(open(path, encoding="utf-8")):
             out[r["date"]] = float(r["net"])
     return out
+
+
+def load_seen(path):
+    if not os.path.exists(path):
+        return {}
+    return {r["date"]: r["seen"] for r in csv.DictReader(open(path, encoding="utf-8")) if r.get("seen")}
 
 
 def seed_cftc(data_dir):
@@ -119,6 +156,7 @@ def fetch_cftc_year(y):
 def update_cftc(data_dir, offline, log):
     p = os.path.join(data_dir, "cftc_nq.csv")
     net = load_cftc(p) or seed_cftc(data_dir)
+    seen, had = load_seen(p), set(net)
     if not offline:
         y = date.today().year
         for yy in ([y - 1, y] if not net or max(net) < f"{y - 1}-12-15" else [y]):
@@ -127,10 +165,12 @@ def update_cftc(data_dir, offline, log):
             except Exception as e:  # noqa
                 log["cftc"] = f"ERR {yy} {repr(e)[:150]}"
     with open(p, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f); w.writerow(["date", "net"])
+        w = csv.writer(f); w.writerow(["date", "net", "seen"])
         for d in sorted(net):
-            w.writerow([d, int(net[d])])
-    return net
+            if d not in had and d >= SEMI:
+                seen[d] = now_tpe().strftime("%Y-%m-%d")
+            w.writerow([d, int(net[d]), seen.get(d, "")])
+    return net, seen
 
 
 def retail_z(net, k=2, win=52):
@@ -144,8 +184,10 @@ def retail_z(net, k=2, win=52):
 
 
 def release(d):
-    y, m, dd = map(int, d.split("-"))
-    return (date(y, m, dd) + timedelta(days=3)).isoformat()
+    """規則拿得到這份部位的日子（美國的週五）：下一個開盤（下週一）執行。"""
+    if d >= SEMI:
+        return (cftc_week(d) + timedelta(days=4)).isoformat()
+    return (date.fromisoformat(d) + timedelta(days=3)).isoformat()
 
 
 def update_sox(data_dir, offline, log):
@@ -183,10 +225,12 @@ def update_etf(data_dir, offline, log, sym="0050.TW"):
             meta = res.get("meta", {})
             mt = meta.get("regularMarketTime")
             mkt = (meta.get("regularMarketPrice"), datetime.fromtimestamp(mt + off, timezone.utc)) if mt else None
-            rows = merge_etf(rows, fresh, mkt)
+            fresh = {d: v for d, v in fresh.items() if usmkt.is_closed(d, "TW")}      # 盤中的當日K不算收盤
+            rows = merge_etf({d: v for d, v in rows.items() if usmkt.is_closed(d, "TW")}, fresh, mkt)
             log["etf"] = "ok " + (max(fresh) if fresh else "-") + (f"；meta {mkt[1]:%m-%d %H:%M} {mkt[0]}" if mkt else "")
         except Exception as e:  # noqa
             log["etf"] = "ERR " + repr(e)[:150]
+    rows = {d: v for d, v in rows.items() if usmkt.is_closed(d, "TW")}
     keep = sorted(rows)[-KEEP:]
     with open(p, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["date", "close", "adjclose"])
@@ -607,8 +651,8 @@ def build(data_dir, offline=False):
     ZO = {**opt_foreign.z_all(os.path.join(data_dir, "opt_foreign.csv")), **opt_foreign.z_by_date(oj)}
     frows = foreign.load(os.path.join(data_dir, "foreign.csv"))
     D1, nsd = foreign.day_changes(frows), foreign.next_sd(frows)
-    net = update_cftc(data_dir, offline, log)
-    ZU = retail_z(net)
+    net, seen = update_cftc(data_dir, offline, log)
+    ZU = retail_z(weekly_cftc(net, seen))
     global LIVE_START
     live0, LIVE_START = LIVE_START, RULE_START
     try:
@@ -638,13 +682,15 @@ def build(data_dir, offline=False):
         "foreignDay": {"rows": [[d, round(D1[d]["chg"]), round(POST_CUT_K * D1[d]["sd"]), int(D1[d]["k"] > POST_CUT_K)] for d in sorted(D1)[-10:]], "next": nsd and round(POST_CUT_K * nsd)},
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
                        "hist": [[d, round(ZO[d], 2)] for d in sorted(ZO)[-10:]]},
-        "retail": {"report": ud, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
+        "retail": {"report": ud, "latest": max(net) if net else None, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
                    "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]]},
         "systems": {},
         "etf": es and es[-1]["ma"] and {"date": es[-1]["d"], "close": round(es[-1]["c"], 2), "ma60": round(es[-1]["ma"] * es[-1]["c"] / es[-1]["a"], 2),
                                          "gap": round(es[-1]["gap"], 2), "above": es[-1]["above"]},
         "postShort": ps,
-        "usFilter": filt(t["d"]),
+        "usFilter": filt(t["d"]),      # 最後一個訊號日（tx.date）用的；明天要執行的單看這個
+        # 下一個訊號日的預覽：最新的美股收盤＋最新的台指收盤（頁面「下一個進場訊號」用）
+        "usNext": usmkt.risk_filter(spx_rows, sox_rows, usmkt.next_signal_day(t["d"], spx_rows, sox_rows, vix_rows), vix_rows, tw_above(t["d"]), tw_below200(t["d"])),
         "sleeves": {"tw": sleeve(es, longs + [(txS[0], txS[1])], tw_pend, tw_next, tx), "us": sleeve(es, [(soxL[0], soxL[1])], us_pend, us_next, tx)},
         "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
         "fair": load_fair(data_dir),

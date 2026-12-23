@@ -402,3 +402,31 @@ assert "放空 2 天到期" in m[0][1] and "標準差" not in m[0][1], m
 assert push(S.post_short(bb[:5], None, [zt], [], neg), "2026-02-05", tempfile.mkdtemp(), DT(2026, 2, 5, 17, 0)) == []
 S.swing.send, S.now_tpe = keep
 print("test_signals 23 OK")
+
+# 24 CFTC 一週公布兩次（2026/12/16 起）：每週只取一份、比 2 週前
+from datetime import date, datetime, timedelta, timezone
+old = {(date(2025, 6, 3) + timedelta(days=7 * i)).isoformat(): 1000.0 * (i % 5) for i in range(80)}     # 週二
+old = {d: v for d, v in old.items() if d < "2026-12-14"}
+assert S.weekly_cftc(old) == old                                          # 舊的一週一份：完全不變
+sm = {**old, "2026-12-14": 1.0, "2026-12-16": 2.0, "2026-12-21": 3.0}
+T8 = timezone(timedelta(hours=8))
+wk = S.weekly_cftc(sm, None, datetime(2026, 12, 24, 6, 0, tzinfo=T8))
+assert "2026-12-14" not in wk and wk["2026-12-16"] == 2.0 and "2026-12-21" not in wk            # 週一那份先不用
+wk = S.weekly_cftc(sm, None, datetime(2026, 12, 26, 5, 20, tzinfo=T8)); assert "2026-12-21" not in wk
+wk = S.weekly_cftc(sm, None, datetime(2026, 12, 26, 6, 0, tzinfo=T8)); assert wk["2026-12-21"] == 3.0     # 聖誕週沒有週三那份 → 週六早上用週一的
+sm.update({"2026-12-28": 4.0, "2026-12-30": 5.0})
+late = {"2026-12-30": "2027-01-05"}                                        # 元旦週：週三那份延到 1/4 公布
+wk = S.weekly_cftc(sm, late, datetime(2027, 1, 6, 6, 0, tzinfo=T8)); assert wk["2026-12-28"] == 4.0 and "2026-12-30" not in wk
+wk = S.weekly_cftc(sm, {"2026-12-30": "2027-01-02"}, datetime(2027, 1, 6, 6, 0, tzinfo=T8)); assert wk["2026-12-30"] == 5.0 and "2026-12-28" not in wk
+assert [S.release(d) for d in ("2026-12-08", "2026-12-16", "2026-12-21", "2026-12-28")] == ["2026-12-11", "2026-12-18", "2026-12-25", "2027-01-01"]
+tmp4 = tempfile.mkdtemp()
+with open(os.path.join(tmp4, "cftc_nq.csv"), "w") as fh:
+    fh.write("date,net\n2026-12-08,5\n2026-12-16,6\n")                  # 舊格式沒有 seen 也讀得到
+n_, s_ = S.update_cftc(tmp4, True, {})
+assert n_ == {"2026-12-08": 5.0, "2026-12-16": 6.0} and s_ == {}
+keep_f, keep_n = S.fetch_cftc_year, S.now_tpe
+S.fetch_cftc_year = lambda y: {"2026-12-21": 7.0}; S.now_tpe = lambda: datetime(2026, 12, 24, 5, 20, tzinfo=T8)
+n_, s_ = S.update_cftc(tmp4, False, {})
+assert s_ == {"2026-12-21": "2026-12-24"} and S.load_seen(os.path.join(tmp4, "cftc_nq.csv")) == s_ and S.load_cftc(os.path.join(tmp4, "cftc_nq.csv")) == n_
+S.fetch_cftc_year, S.now_tpe = keep_f, keep_n
+print("test_signals 24 OK")
