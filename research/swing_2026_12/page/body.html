@@ -1,24 +1,40 @@
-<header class="hero" id="hero" data-lv="calm"><div class="in">
-<div class="bar"><h1>日線波段規則</h1><button id="refresh" type="button" hidden>更新資料</button></div>
+<svg hidden aria-hidden="true"><symbol id="i-today" viewBox="0 0 24 24"><path d="M4 8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3ZM4 10h16M8 3v3M16 3v3M9 15l2 2 4-4"/></symbol><symbol id="i-rules" viewBox="0 0 24 24"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5ZM5 20.5A2.5 2.5 0 0 0 7.5 21H19M9 7.5h6M9 11h4"/></symbol><symbol id="i-results" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M12 16V5M17 16V9"/></symbol><symbol id="i-wallet" viewBox="0 0 24 24"><path d="M17 8V5H6.5a2.5 2.5 0 0 0 0 5M4 7.5V17a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H6.5M16 13.5h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 7.5V12l3 2"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12Z"/></symbol><symbol id="i-pull" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6 7-11.2a7 7 0 1 0-14 0C5 15 12 21 12 21ZM12 12.3a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></symbol><symbol id="i-signal" viewBox="0 0 24 24"><path d="M4.5 11.5a11 11 0 0 1 15 0M8 15.2a6 6 0 0 1 8 0M12 19h.01"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/></symbol><symbol id="i-data" viewBox="0 0 24 24"><path d="M5 6.5C5 5 8 4 12 4s7 1 7 2.5S16 9 12 9 5 8 5 6.5ZM5 6.5V12c0 1.5 3 2.5 7 2.5s7-1 7-2.5V6.5M5 12v5.5C5 19 8 20 12 20s7-1 7-2.5V12"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12.5V6a2 2 0 0 1 2-2h6.5l8 8-8.5 8.5ZM8.5 8.5h.01"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><path d="M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Z"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M4 16.5l5.5-5.5 3.5 3.5L20 7.5M14.5 7H20v5.5"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M4 7.5 9.5 13 13 9.5l7 7M14.5 17H20v-5.5"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7.5 4.5v14M4 15l3.5 3.5L11 15M16.5 19.5v-14M13 9l3.5-3.5L20 9"/></symbol><symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3.5 15 15 3.5 20.5 9 9 20.5ZM8 10.5l2 2M11.5 7l2 2"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 2M12 18h.01"/></symbol><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-2.5l-2.5 2.5.5 2 2 .5L22 6.5a4 4 0 0 1-5.5 4.7L8.5 19.5a2.1 2.1 0 0 1-3-3l8.2-8.2a4 4 0 0 1 .8-1.8Z"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6ZM12 8.5v4M12 15.8h.01"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M12 4v3M12 17v3M4 12h3M17 12h3M6.5 6.5l2 2M15.5 15.5l2 2M17.5 6.5l-2 2M8.5 15.5l-2 2"/></symbol><symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12.5h4l2.5-6 4.5 12 2.5-6H21"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol><symbol id="i-auto" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 4v16M12 8.5h4.5M12 12h5.5M12 15.5h4.5"/></symbol></svg>
+<div class="app">
+<nav class="tabs" aria-label="分頁"><div class="brand" aria-hidden="true"><svg viewBox="0 0 44 44"><defs><linearGradient id="bg1" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#7fe3cf"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><rect width="44" height="44" rx="13" fill="url(#bg1)"/><path d="M7 31c3 0 4-3 5.500-8L15 13.500l6 6.500h4l7-9.500 2.500 11C35.500 26 36 28 38 28" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>日線波段規則</span></div>
+<div class="tl"><a href="#today" id="t-today"><svg class="i" aria-hidden="true"><use href="#i-today"/></svg><span>今天</span></a><a href="#rules" id="t-rules"><svg class="i" aria-hidden="true"><use href="#i-rules"/></svg><span>規則</span></a><a href="#results" id="t-results"><svg class="i" aria-hidden="true"><use href="#i-results"/></svg><span>績效</span></a></div>
+<div class="sub" id="sub" role="group" aria-label="這一頁的段落"></div>
+<div class="look"><span>外觀</span><span class="seg" role="group" aria-label="外觀"><button type="button" data-th="light"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>淺色</button><button type="button" data-th="dark"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>深色</button><button type="button" data-th="auto"><svg class="i" aria-hidden="true"><use href="#i-auto"/></svg>自動</button></span></div></nav>
+<div class="pane">
+<header class="hero" id="hero" data-lv="calm"><svg class="sky" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<g class="st"><circle cx="60" cy="14" r="1.6"/><circle cx="180" cy="26" r="2.5"/><circle cx="300" cy="16" r="3.4"/><circle cx="545" cy="20" r="1.6"/><circle cx="590" cy="40" r="2.5"/><circle cx="700" cy="62" r="3.4"/><circle cx="748" cy="26" r="1.6"/><circle cx="784" cy="104" r="2.5"/><circle cx="845" cy="60" r="3.4"/><circle cx="900" cy="150" r="1.6"/><circle cx="960" cy="84" r="2.5"/><circle cx="1030" cy="40" r="3.4"/><circle cx="1080" cy="140" r="1.6"/><circle cx="1150" cy="80" r="2.5"/><circle cx="1010" cy="210" r="3.4"/><circle cx="880" cy="232" r="1.6"/><circle cx="1120" cy="220" r="2.5"/><circle cx="796" cy="186" r="3.4"/></g>
+<g class="cl"><path d="M768 214h116a21 21 0 0 0 2-42 30 30 0 0 0-54-17 35 35 0 0 0-62 19 20 20 0 0 0-2 40Z"/><path d="M1000 118h104a19 19 0 0 0 2-38 27 27 0 0 0-49-15 31 31 0 0 0-55 17 18 18 0 0 0-2 36Z"/></g></svg>
+<svg class="orb" viewBox="0 0 200 200" aria-hidden="true"><circle class="h2" cx="100" cy="100" r="96"/><circle class="h1" cx="100" cy="100" r="68"/><circle class="sun" cx="100" cy="100" r="42"/><path class="moon" d="M112 60a42 42 0 1 0 30 58 34 34 0 0 1-30-58Z"/></svg>
+<svg class="sky" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<path class="m1" d="M0 372c70-46 150-84 232-62 76 20 116 74 196 60 92-16 150-104 262-96 104 8 150 92 246 88 96-4 160-74 264-66v264H0Z"/>
+<path class="m2" d="M0 442c110-52 214-46 316-12 96 32 172 30 270-6 110-40 206-52 318-8 104 40 190 28 296-22v166H0Z"/><g class="t1" transform="translate(912 452) scale(0.56)"><rect x="-3" y="-14" width="6" height="26" rx="3"/><path d="M0-78c15 0 24 14 24 34S14-8 0-8s-24-16-24-36S-15-78 0-78Z"/></g>
+<g class="t1"><path d="M546 482v-26l22-18 22 18v30Z"/></g><rect class="w" x="561" y="461" width="13" height="14" rx="2"/>
+<path class="m3" d="M0 506c140-36 270-30 400-6 130 24 260 22 400-10 130-30 260-30 400 6v64H0Z"/><path class="rl" d="M0 506c140-36 270-30 400-6 130 24 260 22 400-10 130-30 260-30 400 6"/><g class="t2" transform="translate(628 520) scale(0.86)"><rect x="-3" y="-14" width="6" height="26" rx="3"/><path d="M0-78c15 0 24 14 24 34S14-8 0-8s-24-16-24-36S-15-78 0-78Z"/></g><g class="t2" transform="translate(676 520) scale(0.62)"><rect x="-3" y="-14" width="6" height="26" rx="3"/><path d="M0-78c15 0 24 14 24 34S14-8 0-8s-24-16-24-36S-15-78 0-78Z"/></g><g class="t2" transform="translate(1060 486) scale(0.86)"><rect x="-3" y="-14" width="6" height="26" rx="3"/><path d="M0-78c15 0 24 14 24 34S14-8 0-8s-24-16-24-36S-15-78 0-78Z"/></g>
+</svg><div class="in">
+<div class="bar"><h1>日線波段規則</h1><button id="refresh" type="button" hidden>更新資料</button><button id="thBtn" type="button"><svg class="i a" aria-hidden="true"><use href="#i-moon"/></svg><svg class="i b" aria-hidden="true"><use href="#i-sun"/></svg></button></div>
 <div aria-live="polite"><p id="vHead">讀取中…</p><p id="vSub"></p><ol id="vSteps"></ol></div>
 <p id="stale" hidden></p>
 <p id="vMeta"></p>
 <div id="cat"><div class="kbub"><p id="ktSay" aria-hidden="true">喵。</p><p id="ktSr" class="sr" aria-live="polite"></p><p id="ktTag" hidden>由 Claude 回答</p><div id="ktBtn"></div><form id="ktForm" hidden autocomplete="off"><input id="ktIn" type="text" maxlength="200" placeholder="跟小季說…" aria-label="打字跟小季說" enterkeyhint="send"><button type="submit">送出</button><small>寫好的話題不花額度，其他會用你的 Claude 額度回答。</small></form></div><button id="ktPat" type="button" aria-label="摸摸小季"></button></div>
 </div></header>
-<nav class="tabs" aria-label="分頁"><div class="in"><a href="#today" id="t-today">今天</a><a href="#rules" id="t-rules">規則</a><a href="#results" id="t-results">績效</a></div></nav>
 <main class="in">
+<div class="jumps" id="jumps" role="group" aria-label="這一頁的段落"></div>
 
 <div class="tab" id="p-today">
-<section class="card"><div class="acct"><label for="capTW">台灣帳戶淨值</label><span class="fld"><input id="capTW" type="text" inputmode="numeric" autocomplete="off" value="400,000"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">口數和金額都用這個數字算。填現在的總值（含沒平倉的賺賠），賺賠多了就更新。</span></div>
-<h2 id="hPlan" style="margin-top:18px">每種情況買多少、放空多少</h2><div id="plan"></div></section>
-<section class="card" aria-labelledby="hMk"><h2 id="hMk">規則現在的部位和進出場時間</h2><div class="two" id="mkBox" style="margin-top:8px"></div></section>
-<section class="card" aria-labelledby="hEv"><h2 id="hEv">突發消息：要不要減倍數</h2><div id="evBox"></div></section>
-<section class="card" aria-labelledby="hJp"><h2 id="hJp">拉拉看：台指一次跳多少會怎樣</h2><p class="sm mut" id="jpWho" style="margin-top:4px"></p>
+<section class="card" id="secPlan"><div class="acct"><label for="capTW">台灣帳戶淨值</label><span class="fld"><input id="capTW" type="text" inputmode="numeric" autocomplete="off" value="400,000"><span>元</span></span><span class="mut sm" style="flex:1 1 14em">口數和金額都用這個數字算。填現在的總值（含沒平倉的賺賠），賺賠多了就更新。</span></div>
+<h2 id="hPlan">每種情況買多少、放空多少</h2><div id="plan"></div></section>
+<section class="card" id="secMk" aria-labelledby="hMk"><h2 id="hMk">規則現在的部位和進出場時間</h2><div class="two" id="mkBox"></div></section>
+<div class="cols"><div class="col">
+<section class="card" id="secEv" aria-labelledby="hEv"><h2 id="hEv">突發消息：要不要減倍數</h2><div id="evBox"></div></section>
+<section class="card" id="secJp" aria-labelledby="hJp"><h2 id="hJp">拉拉看：台指一次跳多少會怎樣</h2><p class="sm mut" id="jpWho" style="margin-top:4px"></p>
 <div class="jp"><div class="tr"><i id="jpBad"></i><u style="left:50%"></u></div><div id="jpCat"></div><input id="jpIn" type="range" min="-10" max="10" step="0.5" value="0" aria-label="台指一次跳的幅度"></div>
 <div class="jpl" aria-hidden="true"><span>−10%</span><span>−5%</span><span>0</span><span>+5%</span><span>+10%</span></div>
 <div id="jpOut"></div></section>
-<div class="two">
-<section class="card" aria-labelledby="hPos"><div class="hd"><h2 id="hPos">我的部位</h2><button id="edit" type="button">填寫部位</button></div>
+<section class="card" id="secPos" aria-labelledby="hPos"><div class="hd"><h2 id="hPos">我的部位</h2><button id="edit" type="button">填寫部位</button></div>
 <form id="form" hidden autocomplete="off"><div class="grid">
 <label>方向<select id="mDir"><option value="1">多單</option><option value="-1">空單</option></select></label>
 <label>契約<select id="mMul"><option value="10">微台</option><option value="50">小台</option><option value="200">大台</option></select></label>
@@ -31,16 +47,18 @@
 </div><p class="sm mut" style="margin-top:10px">夜盤進場，選隔天日盤的日期。只有你自己看得到這裡填的資料。</p><p class="sm neg" id="mErr" role="alert"></p>
 <div class="btns"><button type="submit" class="pri">儲存</button><button type="button" id="mCancel">取消</button><button type="button" id="mClear">已經出場，清除</button></div></form>
 <div id="pos"></div></section>
-<section class="card" aria-labelledby="hSig"><h2 id="hSig">下一個進場訊號</h2><div id="sig"></div></section>
-</div>
+</div><div class="col">
+<section class="card" id="secSig" aria-labelledby="hSig"><h2 id="hSig">下一個進場訊號</h2><div id="sig"></div></section>
 <section class="card" id="usToday" hidden aria-labelledby="hUs"><h2 id="hUs">美國帳戶</h2><div id="usBox"></div></section>
 <details id="dDates"><summary>每項資料的日期<span class="x" id="datesX"></span></summary><div class="bd"><div id="dates"></div><p class="sm mut">台指、外資：期交所每天約 16:40 公布，頁面約 17:13 更新（晚了會在 18:13、20:13、21:13 再試）。費半、標普、VIX：美股收盤是台北清晨 05:00（夏天 04:00），頁面約 06:13 更新。只用收盤價，盤中的價格不算。0050 用 Yahoo，有時晚一天。休市日不算晚。</p></div></details>
 <details id="dFair"><summary>台股現在貴不貴<span class="x" id="fairX"></span></summary><div class="bd" id="fair"></div></details>
+</div></div>
 </div>
 
 <div class="tab" id="p-rules" hidden>
-<section class="card"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:15 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。<b>台指</b>：微台 08:45 開盤下，正2 和 0050 09:00 開盤下。<b>費半（USD）和 EWT</b>：訊號隔天晚上美股開盤下，台北 22:30（夏天 21:30）。</p><p class="mut sm" style="margin-top:6px">日盤盤中只有一件事要處理：碰到停損。進場後在券商掛好停損觸價單，<b>只掛日盤</b>（08:45～13:45）。夜盤跌破不用動，隔天開盤還在停損外就開盤出。外資轉空後的放空例外：夜盤另外掛一張緊急停損（停損價＋0.5 ATR）。</p></section>
-<h2>現在手上是什麼，就看哪一張</h2>
+<section class="card" id="secDay"><h2>每天只做一件事</h2><p style="margin-top:6px">下午 5:15 以後打開「今天」，看最上面那句話。沒說要動作，就什麼都不用做。<b>台指</b>：微台 08:45 開盤下，正2 和 0050 09:00 開盤下。<b>費半（USD）和 EWT</b>：訊號隔天晚上美股開盤下，台北 22:30（夏天 21:30）。</p><p class="mut sm" style="margin-top:6px">日盤盤中只有一件事要處理：碰到停損。進場後在券商掛好停損觸價單，<b>只掛日盤</b>（08:45～13:45）。夜盤跌破不用動，隔天開盤還在停損外就開盤出。外資轉空後的放空例外：夜盤另外掛一張緊急停損（停損價＋0.5 ATR）。</p></section>
+<div class="cols"><div><h2 class="gh">現在手上是什麼，就看哪一張</h2>
+<div class="group">
 <details id="s-flat"><summary>空手的時候<span class="x"></span></summary><div class="bd"><ul class="rules">
 <li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 做多</div></li>
 <li><div class="c">外資<b>選擇權 z ≥ +1.5</b>，而且台指收盤在<b>季線上</b></div><div class="a">隔天 08:45 做多</div><div class="w">外資期貨 z ≤ −1.5 的那天不算</div></li>
@@ -73,7 +91,9 @@
 <li><div class="c">外資<b>期貨 z ≥ +1.5</b></div><div class="a">隔天 08:45 回補，同時照做多規則進場</div></li>
 <li><div class="c">美國散戶 <b>z ≤ −1.5</b></div><div class="a">下週一 08:45 回補</div></li>
 </ul><p class="mut sm">口數是做多的一半：最多 1.25 倍，碰一次停損最多虧 7.5%。有多單，或外資轉空後正在放空時，不進場。</p></div></details>
-<h2>細節</h2>
+</div></div>
+<div><h2 class="gh">細節</h2>
+<div class="group">
 <details id="d-size"><summary>要買多少<span class="x" id="sizeX"></span></summary><div class="bd"><div id="sizeT"></div>
 <p><b>目標槓桿</b>＝ 2.5 倍，但碰一次停損最多只能虧淨值的 15%。波動大的時候會自動變小。半倉就再除以 2；VIX 加大就乘 1.5。總槓桿最多 3 倍，補口數也不超過。</p>
 <p><b>先買微台整數口，不夠 1 口的零頭用正2（00631L）補。</b>正2 本身是 2 倍，所以金額是零頭的一半；不到 1 萬元就不買。期貨戶要留保證金，微台 1 口約 3.5 萬元（2026/12）。</p></div></details>
@@ -86,7 +106,7 @@
 <p><b>要四條都成立才算：</b>具名、還沒有結果的單一事件；近 7 天至少兩家可靠媒體報導；未來 5 個交易日內可能公布；估計會跳空 3% 以上。</p>
 <p><b>不算：</b>排定的聯準會、CPI、非農、財報、法說會。回測裡它們的跳空只比平常大約 1.5～1.9 倍，避開也沒有比較好。</p>
 <p class="mut sm">這是風險上限，不是賺錢的訊號，也沒有回測過（這種事太少，無法統計）。跳空幅度是看新聞和歷史例子估的，會估錯，也一定有事前查不到的消息。</p></div></details>
-<details><summary>訊號是什麼意思</summary><div class="bd"><dl>
+<details id="d-word"><summary>訊號是什麼意思</summary><div class="bd"><dl>
 <div><dt>外資期貨 z</dt><dd>外資在台指期的淨部位，5 天變化比平常大多少。+1.5 以上是明顯轉多，−1.5 以下是明顯轉空。期交所每天約 15:00 公布。<span class="mut sm">（大台＋小台÷4 的淨未平倉，5 日變化 ÷ 近 60 日標準差）</span></dd></div>
 <div><dt>外資選擇權 z</dt><dd>同樣算法，看外資選擇權「買權 − 賣權」的淨金額。只拿來進場，出場只看期貨 z。</dd></div>
 <div><dt>美國散戶 z</dt><dd>美國 CFTC「交易人持倉報告」裡，那斯達克 100 期貨的「非報告部位」（部位小到不用申報的交易人，大多是散戶）。z＝淨多單 2 週變化 ÷ 過去 52 週「2 週變化」的標準差。CFTC 從 2026/12/16 起一週公布兩次，規則照回測的做法一週只用一份：週三的部位，台北週六清晨 04:30（夏天 03:30）公布；假期那週沒有就用週一的部位。用在兩條規則：z ≤ −1.5（散戶大賣）→ 下週一晚上美股開盤買費半兩倍（USD）；z ≥ +1.5（散戶大買）且台指在季線下 → 放空台指。</dd></div>
@@ -95,7 +115,7 @@
 <div><dt>R</dt><dd>1R＝全倉的單碰一次停損虧的錢。賺 +2R 就是賺了 2 次停損的錢。</dd></div>
 <div><dt>實際槓桿</dt><dd>手上部位的總值 ÷ 帳戶淨值。賺錢後淨值變大、口數沒變，這個數字就會變小。</dd></div>
 </dl></div></details>
-<details><summary>遇到這些情況怎麼辦</summary><div class="bd"><dl>
+<details id="d-faq"><summary>遇到這些情況怎麼辦</summary><div class="bd"><dl>
 <div><dt>錯過進場，晚了幾天</dt><dd>原本的單還沒出場，就照常進場，停損用自己的進場價算。回測晚 1～5 天進，平均還有 +0.62～+0.84R（準時是 +0.92R）。不要等跌回來才買：68 筆裡有 28 筆不會跌回來，而且那些平均賺 +1.03R。</dd></div>
 <div><dt>轉倉（換下個月的契約）</dt><dd>把進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」，停損會跟著移同樣的點數。</dd></div>
 <div><dt>正2 不能跟台指一起掛停損</dt><dd>停損只看日盤，所以兩個一起出：微台掛只在日盤有效的觸價單；正2 在券商設到價提醒，台指日盤碰到停損就手動賣。夜盤跌破不用動。</dd></div>
@@ -110,7 +130,21 @@
 <li><div class="c">空手，而且 0050 收盤在季線上</div><div class="a">當晚買 EWT，比例和台灣帳戶的 0050 一樣</div></li>
 </ul>
 <p class="mut sm">回測 40 萬全放美國帳戶，2018/8～2026/12 到約 <span class="num" id="usFin"></span> 萬，年化 <span class="num" id="usCagr"></span>%，但最大回檔 <span class="num" id="usDd"></span>%，比台灣帳戶難抱得多。</p></div></details>
+<details id="d-weak"><summary>這套規則的弱點</summary><div class="bd"><ul>
+<li>規則是在同一段歷史裡挑出來的，實際成績會比回測差。「績效」頁有比較保守的期待值。</li>
+<li>賺的錢很集中：{{N}} 筆裡，最好的 5 筆就佔了 {{TOP5}}% 的獲利。中間常常很久不賺錢。</li>
+<li>外資 z 用「5 天」變化效果最好，改成 6 天，年化就從約 {{Z5}}% 掉到約 {{Z6}}%（4 天 {{Z4}}%、7 天 {{Z7}}%）。這是整套規則最脆弱的地方。</li>
+<li>最近幾次的改動讓回測變好，但樣本都不多，實際好多少要打折看。</li>
+<li>美股濾網主要靠躲掉 2020 年 3 月那種大跌。拿掉濾網，回檔會從 −21% 變成 −35%。</li>
+<li>VIX 加大 8 年只有 {{BN}} 筆（{{BW}} 筆賺），而且集中在 5～6 段行情，統計上還證明不了比較好。最大回檔 −21% 就發生在 2026/3 那筆加大的單中途；拿掉那筆，規則還是賺錢（參數差一點的版本年化中位約 57%）。參數差一點的版本，最差 5% 回檔約 {{NBW}}%。剛加這條時沒有季線條件和 3 倍上限，最差會到 −47%（2022 年在季線下加大一再停損），所以後來加上這兩個限制。</li>
+<li>2018 年後回檔小，主要靠外資訊號在空頭前轉空。用「沒有預測力的假訊號」跑 1998～2026，停損和濾網只能把金融海嘯的回檔從買了不動的 −61% 壓到約 −33%：訊號如果在長空頭失靈，回檔可能到 −40%～−60%。</li>
+<li>半倉補滿 8 年只有 10 次、補口數 9 次、放空只放 1 天 {{P1}} 次、美國散戶放空 12 次（15 年），樣本都很少。</li>
+</ul></div></details>
+</div>
+<h2 class="gh" style="margin-top:26px">更新紀錄</h2>
+<div class="group" id="secLog">
 <details><summary>2026/12/23 改了什麼</summary><div class="bd"><ul>
+<li><b>介面重新設計。</b>手機改成底部分頁列，電腦改成左側邊欄，可以切換淺色、深色或跟系統。規則、數字、小季都沒有變。</li>
 <li><b>外資轉空後放空，改成 1 天或 2 天。</b>以前一律抱 2 天。現在第 1 天收盤後看外資：單日回補超過「前 60 天單日變化標準差的一半」，隔天 08:45 就回補；沒有就照舊抱滿 2 天。進場、口數、停損、夜盤緊急停損都沒有變。</li>
 <li><b>門檻不是固定口數。</b>外資的口數會隨成交量和市值變大，所以用外資自己最近 60 天的波動算，每天更新。改用台股總市值當標準測過，結果幾乎一樣。</li>
 <li><b>回測。</b>40 萬全放台灣帳戶，2018/8～2026/12/22：年化 98.2% → 103.6%，Sharpe 2.40 → 2.52，最大回檔一樣是 −21.2%。81 種參數版本裡，95% 的 Sharpe 變好，運氣差時的回檔從 −32% 變 −29%。改成 1 天的只有 16 次，樣本不多。</li>
@@ -151,24 +185,16 @@
 <li><b>兩支程式的進場條件統一。</b>手機推播和這個頁面現在用同一套規則。</li>
 <li><b>放空 2 天也掛停損。</b>進場價 ＋ 2×ATR，以前沒有。8 年 45 次都沒碰到過，是防意外用的。</li>
 </ul><p class="mut sm">另外修好一個錯誤：抱超過一個月的單，以前會從頁面上消失。</p></div></details>
-<details><summary>這套規則的弱點</summary><div class="bd"><ul>
-<li>規則是在同一段歷史裡挑出來的，實際成績會比回測差。「績效」頁有比較保守的期待值。</li>
-<li>賺的錢很集中：{{N}} 筆裡，最好的 5 筆就佔了 {{TOP5}}% 的獲利。中間常常很久不賺錢。</li>
-<li>外資 z 用「5 天」變化效果最好，改成 6 天，年化就從約 {{Z5}}% 掉到約 {{Z6}}%（4 天 {{Z4}}%、7 天 {{Z7}}%）。這是整套規則最脆弱的地方。</li>
-<li>最近幾次的改動讓回測變好，但樣本都不多，實際好多少要打折看。</li>
-<li>美股濾網主要靠躲掉 2020 年 3 月那種大跌。拿掉濾網，回檔會從 −21% 變成 −35%。</li>
-<li>VIX 加大 8 年只有 {{BN}} 筆（{{BW}} 筆賺），而且集中在 5～6 段行情，統計上還證明不了比較好。最大回檔 −21% 就發生在 2026/3 那筆加大的單中途；拿掉那筆，規則還是賺錢（參數差一點的版本年化中位約 57%）。參數差一點的版本，最差 5% 回檔約 {{NBW}}%。剛加這條時沒有季線條件和 3 倍上限，最差會到 −47%（2022 年在季線下加大一再停損），所以後來加上這兩個限制。</li>
-<li>2018 年後回檔小，主要靠外資訊號在空頭前轉空。用「沒有預測力的假訊號」跑 1998～2026，停損和濾網只能把金融海嘯的回檔從買了不動的 −61% 壓到約 −33%：訊號如果在長空頭失靈，回檔可能到 −40%～−60%。</li>
-<li>半倉補滿 8 年只有 10 次、補口數 9 次、放空只放 1 天 {{P1}} 次、美國散戶放空 12 次（15 年），樣本都很少。</li>
-</ul></div></details>
+</div></div></div>
 </div>
 
 <div class="tab" id="p-results" hidden>
-<section class="card"><h2>實戰追蹤</h2><p class="mut sm">從 2026/12/10 起，照規則做的結果。只看燈號就好：正常＝照做，要檢查＝照常做但看看最近幾筆有沒有照規則，暫停＝先停下來檢查。</p><div class="trk" id="trk" style="margin-top:12px"></div>
+<div class="cols"><section class="card" id="secTrk"><h2>實戰追蹤</h2><p class="mut sm">從 2026/12/10 起，照規則做的結果。只看燈號就好：正常＝照做，要檢查＝照常做但看看最近幾筆有沒有照規則，暫停＝先停下來檢查。</p><div class="trk" id="trk" style="margin-top:12px"></div>
 <details class="in2"><summary>燈號怎麼判斷</summary><div class="bd sm"><p><b>台指做多</b>看台灣帳戶照規則的淨值（含外資轉空後的放空、0050，從 2026/12/10 起算）從高點掉了多少：掉 25% 要檢查，掉 35% 就暫停（回測最大 −21%）。2026/12/20 起改成這樣：以前看累積 4R，可是 1R 差不多是帳戶的 15%，在訊號失靈的假訊號測試裡要等帳戶掉約 47% 才碰到；看帳戶 −35% 會停在約 −36%，而真實的 81 種參數版本沒有一種會被誤停。</p><p><b>費半和美國散戶放空</b>還是看累積損益（R）從高點掉了多少：掉超過回測最差的 1.25 倍（至少 3R）就要檢查，1.6 倍（至少 4R）就暫停。連虧超過回測最長（至少 4 筆）也要檢查。以前「要檢查」是自動減半，但 81 種參數版本裡自動減半有 40 種反而少賺（通常在空頭尾段減半、剛好錯過反彈），2026/12/19 起改成只提醒。滿 25 筆平均還沒賺錢，就當作規則失效。</p><p>台指做多另外看「開盤跳空」：訊號出來後，隔天開盤如果越跳越高、進場後又賺得少，代表訊號可能被別人搶先做了。</p><p>這裡算的是規則的單，你自己晚進或另外下的單不算。一年約 8 筆，要 3～4 年才看得出好壞。</p></div></details></section>
-<section class="card"><h2>實際可以期待多少</h2><p class="mut sm">把規則的參數稍微改一改，跑 81 種版本。用中間那一種當期待，比用最好看的那一種實在。</p>
+<section class="card" id="secExp"><h2>實際可以期待多少</h2><p class="mut sm">把規則的參數稍微改一改，跑 81 種版本。用中間那一種當期待，比用最好看的那一種實在。</p>
 <div class="kpi"><div><b id="nbC"></b><span>一年報酬（中間值）</span></div><div><b id="nbD"></b><span>最大回檔（中間值）</span></div><div><b id="nbW"></b><span>運氣差時的回檔（最差 5%）</span></div></div></section>
-<section class="card"><h2>回測：<span id="btH"></span></h2><p class="mut sm">2018/8～2026/12，40 萬全放台灣帳戶，已扣成本，口數照今天的指數高低換算。不含美國散戶放空。</p>
+</div>
+<section class="card" id="secBt"><h2>回測：<span id="btH"></span></h2><p class="mut sm">2018/8～2026/12，40 萬全放台灣帳戶，已扣成本，口數照今天的指數高低換算。不含美國散戶放空。</p>
 <div class="kpi"><div><b id="btC"></b><span>一年報酬<br>0050 不動 <span id="b5C" style="display:inline"></span></span></div><div><b id="btD"></b><span>最大回檔<br>0050 不動 <span id="b5D" style="display:inline"></span></span></div><div><b id="btS"></b><span>Sharpe<br>0050 不動 <span id="b5S" style="display:inline"></span></span></div></div>
 <div class="lg" style="margin-top:14px"><span><i></i>這套規則</span><span><i class="e"></i>0050 買了不動</span><span class="mut" id="scU"></span></div>
 <div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px"><span class="seg" role="group" aria-label="刻度"><button type="button" id="scLin">固定刻度</button><button type="button" id="scLog">對數刻度</button></span><span class="mut sm" id="scN" style="flex:1 1 15em"></span></div>
@@ -180,4 +206,5 @@
 <details class="in2"><summary>美國散戶放空，全部 12 筆（2011 年起）</summary><div class="bd"><div class="scroll"><table id="trS"></table></div><p class="sm mut">58% 賺錢，平均 +0.67R。加進台灣帳戶後，8 年回測從 <span class="num" id="rsA"></span> 萬變 <span class="num" id="rsB"></span> 萬，但只有 8 筆，當作加分就好。2018 年以前沒有外資資料。</p></div></details></section>
 </div>
 </main>
-<footer><div class="in"><p>資料：期交所（台指、外資）、Yahoo（費半、標普、VIX、0050、加權指數、美國 10 年債）、CFTC（美國散戶）、券商公開的 EPS 預估。每天收盤後自動計算，這頁在台北 06:13、17:13、18:13、20:13、21:13 自動更新；打開頁面時資料舊了也會自動更新一次。</p><p style="margin-top:6px">這是規則整理和試算，不是投資建議。</p></div></footer>
+<footer><div class="in"><div class="look"><span>外觀</span><span class="seg" role="group" aria-label="外觀"><button type="button" data-th="light"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>淺色</button><button type="button" data-th="dark"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>深色</button><button type="button" data-th="auto"><svg class="i" aria-hidden="true"><use href="#i-auto"/></svg>自動</button></span></div><p>資料：期交所（台指、外資）、Yahoo（費半、標普、VIX、0050、加權指數、美國 10 年債）、CFTC（美國散戶）、券商公開的 EPS 預估。每天收盤後自動計算，這頁在台北 06:13、17:13、18:13、20:13、21:13 自動更新；打開頁面時資料舊了也會自動更新一次。</p><p style="margin-top:6px">這是規則整理和試算，不是投資建議。</p></div></footer>
+</div></div>

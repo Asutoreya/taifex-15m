@@ -300,7 +300,7 @@ function draw(){const v=$('chart'),W=v.clientWidth,H=v.clientHeight;if(!W)return
   const tk=LOGY?[40,100,300,1000,3000,10000]:Array.from({length:TOPY/1000+1},(_,i)=>i*1000),lo=Math.log(28),hi=Math.log(TOPY),X=d=>l+(d-x0)/(x1-x0)*(W-l-r),Y=w=>LOGY?t+(hi-Math.log(w))/(hi-lo)*(H-t-bt):t+(1-w/TOPY)*(H-t-bt);
   const path=a=>a.map((p,i)=>(i?'L':'M')+X(+pd(p[0])).toFixed(1)+' '+Y(p[1]*40).toFixed(1)).join('');
   const ys=[];for(let y=2019;y<=2026;y+=W<520?2:1)ys.push(y);
-  v.innerHTML=tk.map(w=>`<line x1="${l}" x2="${W-r}" y1="${Y(w)}" y2="${Y(w)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(w)+4}" text-anchor="end">${f0(w)}</text>`).join('')+ys.map(y=>`<text x="${X(+new Date(y,0,1))}" y="${H-6}" text-anchor="middle">${y}</text>`).join('')+`<path d="${path(BT.h50)}" fill="none" stroke="var(--ch2)" stroke-width="2"/><path d="${path(A)}" fill="none" stroke="var(--chart)" stroke-width="2.5"/><line id="cx" y1="${t}" y2="${H-bt}" stroke="var(--mute)" visibility="hidden"/>`;
+  v.innerHTML=tk.map(w=>`<line x1="${l}" x2="${W-r}" y1="${Y(w)}" y2="${Y(w)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(w)+4}" text-anchor="end">${f0(w)}</text>`).join('')+ys.map(y=>`<text x="${X(+new Date(y,0,1))}" y="${H-6}" text-anchor="middle">${y}</text>`).join('')+`<defs><linearGradient id="eqFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--chart)" stop-opacity=".34"/><stop offset="1" stop-color="var(--chart)" stop-opacity="0"/></linearGradient></defs><path d="${path(A)}L${X(x1).toFixed(1)} ${H-bt}L${l} ${H-bt}Z" fill="url(#eqFill)"/><path d="${path(BT.h50)}" fill="none" stroke="var(--ch2)" stroke-width="2.5" stroke-linejoin="round"/><path d="${path(A)}" fill="none" stroke="var(--chart)" stroke-width="3" stroke-linejoin="round"/><line id="cx" y1="${t}" y2="${H-bt}" stroke="var(--mute)" visibility="hidden"/>`;
   HX={X,A,D,h,W}}
 function hover(e){if(!HX)return;const b=$('chart').getBoundingClientRect(),x=e.clientX-b.left;let i=0,m=1e9;HX.D.forEach((d,k)=>{const q=Math.abs(HX.X(d)-x);if(q<m){m=q;i=k}});const a=HX.A[i],cx=HX.X(HX.D[i]);let o=BT.h50[0][1];for(const q of BT.h50){if(q[0]>a[0])break;o=q[1]}
   const c=document.getElementById('cx');c.setAttribute('x1',cx);c.setAttribute('x2',cx);c.setAttribute('visibility','visible');const p=$('tip');p.hidden=false;p.innerHTML=`${a[0].replaceAll('-','/')}<br>規則 <b>${f0(a[1]*40)}</b> 萬<br>0050 <b>${f0(o*40)}</b> 萬`;p.style.left=Math.max(0,Math.min(HX.W-p.offsetWidth,cx+(cx>HX.W/2?-p.offsetWidth-10:10)))+'px'}
@@ -711,7 +711,7 @@ function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
   put('pos',posHtml());put('sig',sigHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
-  fairShow();states();sizeShow();$('trk').innerHTML=['txLong','txShort'].concat(CAPS.US>0?['soxLong']:[]).map(trkHtml).join('');catSync(v);jumpShow()}
+  fairShow();states();sizeShow();$('trk').innerHTML=['txLong','txShort'].concat(CAPS.US>0?['soxLong']:[]).map(trkHtml).join('');catSync(v);jumpShow();spy()}
 function modes(v){const d=$('mDir').value;$('mMode').innerHTML=MODES[d].map(([k,t])=>`<option value="${k}">${t}</option>`).join('');$('mMode').value=MODES[d].some(x=>x[0]===v)?v:d==='1'?(S.usFilter?.boost?'boost':S.usFilter?.half?'half':'full'):'post2';$('lEtf').textContent=d==='1'?'正2 買進金額（元，沒有就留空）':'反1 買進金額（元，沒有就留空）'}
 function openForm(){editing=true;const m=MY||{dir:S.postShort&&['pending','hold'].includes(S.postShort.status)?-1:1,mul:10,qty:1,px:'',date:'',etf:0,avg:0,mode:''};
   $('mDir').value=String(m.dir);modes(m.mode);$('mMul').value=String(m.mul);$('mQty').value=m.qty;$('mPx').value=m.px||'';$('mEtf').value=m.etf?f0(m.etf):'';$('mAvg').value=m.avg||'';$('mErr').textContent='';
@@ -724,9 +724,28 @@ $('mClear').addEventListener('click',()=>{MY=null;keep();closeForm()});
 $('form').addEventListener('submit',e=>{e.preventDefault();const m={dir:+$('mDir').value,mul:+$('mMul').value,qty:Math.floor(num($('mQty').value)),px:num($('mPx').value),date:$('mDate').value,etf:Math.round(num($('mEtf').value)),avg:num($('mAvg').value),mode:$('mMode').value};
   const er=!(m.px>0)?'請填進場價。':!m.qty&&!m.etf?'口數和 ETF 金額至少要填一個。':Math.abs(m.px/S.tx.close-1)>.6||m.avg&&Math.abs(m.avg/m.px-1)>.6?'進場價和現在的台指差太多，請再確認一次。':'';if(er){$('mErr').textContent=er;return}MY=m;keep();closeForm();$('hPos').scrollIntoView({block:'start'})});
 for(const k of ['TW','US']){const el=$('cap'+k);el.addEventListener('input',()=>{const r=el.value.replace(/[^\d]/g,''),v=+r;if(v>=10000||(k==='US'&&r!=='')){CAPS[k]=v;keep();render()}});el.addEventListener('blur',showCaps)}
+/* ---------- 介面：外觀切換、段落捷徑（手機在上面、電腦在側邊欄）。只管畫面，不碰資料 ---------- */
+const NAVS={today:[['secPlan','買多少','wallet','#2f6bff'],['secMk','規則的部位','clock','#12a594'],['secEv','突發消息','bolt','#f4552f'],['secJp','拉拉看','pull','#f0588f'],['secPos','我的部位','pin','#8a56f0'],['secSig','進場訊號','signal','#0c9bdc'],['usToday','美國帳戶','globe','#3f62d8'],['dDates','資料日期','data','#6b7489'],['dFair','貴不貴','tag','#d98a00']],
+  rules:[['secDay','每天做什麼','today','#2f6bff'],['s-flat','空手','circle','#6b7489'],['s-long','抱多單','up','#0f9d58'],['s-post','轉空後放空','swap','#e0701a'],['s-short','抱空單','down','#d63a2f'],['d-size','要買多少','ruler','#2f6bff'],['d-ev','減倍數','bolt','#f4552f'],['d-word','名詞','help','#8a56f0'],['d-faq','怎麼辦','wrench','#12a594'],['d-us','美國帳戶','globe','#3f62d8'],['d-weak','弱點','shield','#d98a00'],['secLog','更新紀錄','news','#6b7489']],
+  results:[['secTrk','實戰追蹤','pulse','#0f9d58'],['secExp','可以期待多少','target','#8a56f0'],['secBt','回測','results','#2f6bff']]};
+const ico=(k,c)=>`<span class="ic" style="--c:${c}"><svg class="i" aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
+for(const [id,,k,c] of Object.values(NAVS).flat())if(id!=='secLog')$(id).querySelector('h2,summary').insertAdjacentHTML('afterbegin',ico(k,c));
+let JT='',JL='',JA=0;   // JL＝剛點的捷徑：捲到定位後先維持亮著，自己捲走才換
+function jumps(t){JT=t;const h=NAVS[t].map(([id,n,k,c])=>`<button type="button" data-j="${id}">${ico(k,c)}${n}</button>`).join('');$('jumps').innerHTML=h;$('sub').innerHTML=h;$('jumps').scrollLeft=0;JL='';spy()}
+function spy(){if(JL&&Date.now()-JA>1200){const q=$(JL).getBoundingClientRect().top;if(q<-160||q>innerHeight*.75)JL=''}let on=JL,m=-1e9;const y=innerWidth>=1000?90:150;for(const [id] of NAVS[JT]||[]){const e=$(id),n=e.hidden;document.querySelectorAll(`[data-j="${id}"]`).forEach(b=>b.hidden=n);const t=e.getBoundingClientRect().top;if(!JL&&!n&&t<=y&&t>m+4){on=id;m=t}}   // 兩欄並排時算左邊那張
+  document.querySelectorAll('[data-j]').forEach(b=>{const s=b.dataset.j===on,w=b.getAttribute('aria-current')==='true';if(s===w)return;if(!s){b.removeAttribute('aria-current');return}b.setAttribute('aria-current','true');const p=b.parentElement;if(p.id==='jumps')p.scrollTo({left:b.offsetLeft-60,behavior:calmMotion()?'auto':'smooth'})})}
+for(const t of ['wheel','touchmove'])addEventListener(t,()=>{if(Date.now()-JA>300)JL=''},{passive:true});
+let spyT=0;addEventListener('scroll',()=>{if(!spyT)spyT=requestAnimationFrame(()=>{spyT=0;spy()})},{passive:true});
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-j]');if(!b)return;const d=$(b.dataset.j);if(d.tagName==='DETAILS')d.open=true;JL=b.dataset.j;JA=Date.now();spy();d.scrollIntoView({behavior:calmMotion()?'auto':'smooth',block:'start'})});
+const dark=()=>{const r=document.documentElement,u=r.dataset.ui||r.dataset.theme;return u?u==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
+function look(u,save){const go=()=>{const r=document.documentElement;if(u==='auto')delete r.dataset.ui;else r.dataset.ui=u;document.querySelectorAll('[data-th]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===u));$('thBtn').setAttribute('aria-label',dark()?'換成淺色':'換成深色')};
+  if(save){try{localStorage.setItem('swingUi',u)}catch(e){}}if(save&&document.startViewTransition&&!calmMotion())document.startViewTransition(go);else go()}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-th]');if(b)look(b.dataset.th,1)});$('thBtn').addEventListener('click',()=>look(dark()?'light':'dark',1));
+look(document.documentElement.dataset.ui||'auto');
+
 const TAB={today:'today',rules:'rules',results:'results',long:'rules',short:'rules'};
-function route(){const t=TAB[location.hash.slice(1)]||'today';for(const k of ['today','rules','results']){$('p-'+k).hidden=k!==t;k===t?$('t-'+k).setAttribute('aria-current','page'):$('t-'+k).removeAttribute('aria-current')}if(t==='results')draw()}
-addEventListener('hashchange',()=>{route();const n=document.querySelector('.tabs').offsetTop;if(scrollY>n)scrollTo(0,n)});
+function route(){const t=TAB[location.hash.slice(1)]||'today';document.body.dataset.tab=t;for(const k of ['today','rules','results']){$('p-'+k).hidden=k!==t;k===t?$('t-'+k).setAttribute('aria-current','page'):$('t-'+k).removeAttribute('aria-current')}jumps(t);if(t==='results')draw()}
+addEventListener('hashchange',()=>{route();scrollTo(0,0)});
 $('fig').addEventListener('pointermove',hover);$('fig').addEventListener('pointerdown',hover);$('fig').addEventListener('pointerleave',unhover);
 $('scLin').addEventListener('click',()=>scale(false));$('scLog').addEventListener('click',()=>scale(true));scale(false);
 const ro=new ResizeObserver(()=>draw());ro.observe($('chart'));
