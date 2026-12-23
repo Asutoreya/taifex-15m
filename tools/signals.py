@@ -12,27 +12,30 @@
    開盤跳空監測（gap_watch）：訊號日收盤→進場開盤的跳空（ATR），近 8 筆平均明顯高於回測且進場後變差 → 可能被搶跑。
 2. 費半兩倍做多（soxLong）：外資期貨 z ≥ +1.5 → 下一個美股交易日開盤；或美國散戶 z ≤ −1.5（CFTC 週二部位、週五公布）→ 下週一美股開盤。
 3. 台指做空（txShort）：美國散戶 z ≥ +1.5（散戶大買）且台指收盤在 60 日均線下 → 公布後第一個日盤開盤放空微台。
-   有台指多單或放空 2 天的空單時不進場；多單進場的同一個開盤先回補。
+   有台指多單或外資轉空的空單時不進場；多單進場的同一個開盤先回補。
 4. 空手部位（etf）：台灣帳戶沒有微台多空單、美國帳戶沒有費半時，0050 收盤（還原）在自己的 60 日均線上
    → 台灣帳戶抱 0050、美國帳戶（複委託）抱 EWT；跌破就賣。期貨／費半要進場時先賣。
    買幾成（2026/12/17 起）：min(1, 1% ÷ (台指 ATR20 ÷ 台指收盤))，每天收盤重算，和手上差 2 成以上才調（sleeve 的 weight／held／action=adjust）。
    季線換成月線／半年線／20-60 交叉結果相近；空手抱費半自己反而變差。
-5. 外資轉空後放空（postShort）：台指做多因外資 z ≤ −1.5 出場時，同一個開盤放空台指，持有 2 個交易日，第 2 天之後的開盤回補
+5. 外資轉空後放空 1～2 天（postShort）：台指做多因外資 z ≤ −1.5 出場時，同一個開盤放空台指，最多持有 2 個交易日。
+   第 1 天收盤後看外資台指期淨部位（大台＋小台÷4）的單日變化：回補超過前 60 天單日變化標準差的 0.5 倍（POST_CUT_K、foreign.day_changes）
+   → 隔天開盤就回補，只抱 1 天（2026/12/23 起）；沒有就抱滿 2 天，第 2 天之後的開盤回補。外資資料還沒到就先照 2 天。
+   2018/8～2026/12 抱滿 2 天的 42 筆裡，回補超過門檻的 16 筆第 2 天平均 −0.41%、勝率 25%；其他 26 筆 +0.45%、65%（research/swing_2026_12/post1/p1_main.py）。
    （下一筆多單先進場就提早回補；停損＝進場價＋2×ATR20，2026/12/17 起，回測沒碰到過）。口數＝全倉目標槓桿 × POST_K（1.25，2026/12/19 起）。
    夜盤緊急停損（2026/12/20 起）：停損價＋0.5×ATR（POST_NIGHT_K），夜盤漲到就在夜盤回補（tx_daily 從 tx_15m.csv 夜盤帶 no／nh／nl）；
-   2017/5 起回測沒碰到過，只防 V 型反彈的夜晚（research/swing_2026_12/gemini/r2_night_emergency.py）。2018/8～2026/12：45 筆，勝率 71%，每筆平均 +0.84%（1 倍）；
+   2017/5 起回測沒碰到過，只防 V 型反彈的夜晚（research/swing_2026_12/gemini/r2_night_emergency.py）。2018/8～2026/12：45 筆，勝率 73%，每筆平均 +0.98%（1 倍）；
    第 4 天以後效果消失。費半出場後放空沒有效果，不做。
 共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），日盤盤中碰到就出（跳空用開盤價）。
-停損只看日盤（2026/12/19 明訂，和回測一致）：夜盤碰到不出場，隔天日盤開盤還過停損就用開盤價出（放空 2 天的夜盤緊急停損例外）。
+停損只看日盤（2026/12/19 明訂，和回測一致）：夜盤碰到不出場，隔天日盤開盤還過停損就用開盤價出（外資轉空的空單有夜盤緊急停損，例外）。
 實戰燈號（track）：累積回檔超過警戒線或連虧太多只提醒檢查（level "check"，2026/12/19 起不再自動減半；81 組鄰近參數裡自動減半 40/41 組讓總 R 變少），超過暫停線才暫停。
-   台指做多（2026/12/20 起）改看台灣帳戶的規則淨值（rule_equity：LIVE_START 起，含多單、放空 2 天、台指做空、0050，理想部位不取整數）：
-   從高點回檔 −25% 提醒、−35% 暫停（ACCT_CHECK／ACCT_STOP）。假訊號裡累積 4R 碰到時帳戶已 −47%，−35% 線停在 −36%，真實 81 組只誤停 1 組
+   台指做多（2026/12/20 起）改看台灣帳戶的規則淨值（rule_equity：LIVE_START 起，含多單、外資轉空的空單、台指做空、0050，理想部位不取整數）：
+   從高點回檔 −25% 提醒、−35% 暫停（ACCT_CHECK／ACCT_STOP）。假訊號裡累積 4R 碰到時帳戶已 −47%，−35% 線停在 −36%，真實 81 組只誤停 1 組（2026/12/23 放空 1～2 天上線後 0 組）
    （research/swing_2026_12/gemini/r2_fake_pause_lines.py、r2_pause_real_and_boost_test.py）。
 出場訊號：做多＝外資 z ≤ −1.5；做空＝外資 z ≥ +1.5 或美國散戶 z ≤ −1.5；都在下一個開盤出。
 
-整套回測（40 萬全台灣帳戶、今天的指數級距、含成本，2018/8/9～2026/12/17，research 分支 research/swing_2026_12/page_data.py）：
-舊規則 4,313 萬、年化 78.6%、Sharpe 2.25、回檔 −20.1% → 新規則 6,507 萬、87.9%、2.40、−17.9%。
-參數小改 81 組的中位數：年化 54%、Sharpe 1.8、回檔 −24%（最差 5%：−30%）→ 實際期待請用這一組。
+整套回測（40 萬全台灣帳戶、今天的指數級距、含成本，2018/8/9～2026/12/22，research 分支 research/swing_2026_12/page_data.py）：
+12/17 以前的規則 4,556 萬、年化 79.6%、Sharpe 2.27、回檔 −20.1% → 現在的規則 1.26 億、103.6%、2.52、−21.2%（放空一律 2 天時 1.01 億、98.2%、2.40、−21.2%）。
+參數小改 81 組的中位數：年化 61%、Sharpe 1.87、回檔 −24%（最差 5%：−29%）→ 實際期待請用這一組。
 
 狀態不存檔：每次從 LIVE_START（空手）照規則重跑到最後一根，結果可重現。
 美國散戶 z：CFTC TFF 那斯達克100（代碼 20974+）NonRept 淨部位 2 週變化 ÷ 前 52 週「2 週變化」母體標準差。
@@ -289,13 +292,16 @@ def sleeve(es, systems, pend_enter, busy_next, tx=None):
             "action": action, "why": why, "near": near}
 
 
-POST_DAYS = 2
-POST_K = 1.25   # 放空 2 天的口數＝全倉目標槓桿 × 1.25（2026/12/19 起；research/swing_2026_12/gemini/t8.py：40 萬 98.9%→103.7%、Sharpe 2.32→2.34）
-POST_NIGHT_K = 0.5   # 放空 2 天的夜盤緊急停損＝停損價 ＋ 0.5×ATR（2026/12/20 起）
+POST_DAYS = 2      # 外資轉空後最多放空幾天
+POST_CUT_K = 0.5   # 放空第 1 天外資單日回補 ÷ 前 60 天單日變化標準差 > 0.5 → 只放空 1 天（2026/12/23 起；研究分支 research/swing_2026_12/post1/）
+WHY2, WHY1, WHYL = "放空 2 天到期", "放空 1 天，外資大量回補", "多單進場，提早回補"
+POST_K = 1.25   # 外資轉空後放空的口數＝全倉目標槓桿 × 1.25（2026/12/19 起；research/swing_2026_12/gemini/t8.py：40 萬 98.9%→103.7%、Sharpe 2.32→2.34）
+POST_NIGHT_K = 0.5   # 這種空單的夜盤緊急停損＝停損價 ＋ 0.5×ATR（2026/12/20 起）
 
 
-def post_runs(bars, pos, trades):
-    """每一筆「外資轉空出場後放空 2 天」：[{entryDate, entry, stop, nightStop, exitDate, exit, why, x, c}]，還沒回補的 exitDate＝None。
+def post_runs(bars, pos, trades, D1=None):
+    """每一筆「外資轉空出場後放空 1～2 天」：[{entryDate, entry, stop, nightStop, exitDate, exit, why, x, c, d1, cut}]，還沒回補的 exitDate＝None。
+    D1＝foreign.day_changes()：進場那天 k > POST_CUT_K（外資大量回補）→ cut，隔天開盤就回補；沒給或那天還沒有資料就照 POST_DAYS 天。
     停損＝進場價 ＋ 2×ATR20，日盤盤中碰到就回補（跳空用開盤價）；夜盤漲到 nightStop（停損 ＋ 0.5×ATR）就在夜盤回補
     （bars 有 no／nh 才算；why＝"夜盤緊急停損"，exitDate＝那個夜盤所屬的交易日）；第 POST_DAYS 天之後的開盤回補；多單先進場就同一開盤回補。"""
     ix = {b["d"]: i for i, b in enumerate(bars)}
@@ -305,12 +311,15 @@ def post_runs(bars, pos, trades):
         if "外資" not in t.get("why", "") or t["exitDate"] not in ix:
             continue
         x = ix[t["exitDate"]]
-        c = min([x + POST_DAYS] + [i for i in ent if i > x])
+        d1 = (D1 or {}).get(t["exitDate"])
+        cut = bool(d1 and d1["k"] > POST_CUT_K)
+        nent = min([i for i in ent if i > x], default=None)
+        c = min([x + (1 if cut else POST_DAYS)] + ([nent] if nent else []))
         a = bars[x - 1].get("atr") if x else None
         e = bars[x]["o"]
         r = {"entryDate": t["exitDate"], "entry": e, "stop": round(e + swing.INIT_K * a, 2) if a else None,
              "nightStop": round(e + (swing.INIT_K + POST_NIGHT_K) * a, 2) if a else None,
-             "exitDate": None, "exit": None, "why": None, "x": x, "c": c}
+             "exitDate": None, "exit": None, "why": None, "x": x, "c": c, "d1": d1, "cut": cut}
         for i in range(x, min(c + 1, len(bars))):
             b = bars[i]   # 第 i 根之前的夜盤（屬於第 i 個交易日）：進場那天之後才有部位
             if i > x and r["nightStop"] and b.get("nh") is not None and b["nh"] >= r["nightStop"]:
@@ -322,13 +331,14 @@ def post_runs(bars, pos, trades):
                 r.update(exitDate=b["d"], exit=max(r["stop"], b["o"]), why="碰到停損")
                 break
         if not r["exitDate"] and c < len(bars):
-            r.update(exitDate=bars[c]["d"], exit=bars[c]["o"], why="放空 2 天到期" if c == x + POST_DAYS else "多單進場，提早回補")
+            r.update(exitDate=bars[c]["d"], exit=bars[c]["o"], why=WHY2 if c == x + POST_DAYS else WHYL if c == nent else WHY1)
         out.append(r)
     return out
 
 
-def post_short(bars, pos, trades, pend):
-    """外資轉空出場後放空 POST_DAYS 天。回傳 {status, entryDate, entry, stop, nightStop, coverDate, close} 或 None。
+def post_short(bars, pos, trades, pend, D1=None):
+    """外資轉空出場後放空 1～POST_DAYS 天。回傳 {status, entryDate, entry, stop, nightStop, coverDate, close, cut, day1} 或 None。
+    cut＝第 1 天外資大量回補、只放空 1 天；day1＝{date, chg, line, k}（第 1 天外資單日變化、門檻口數；資料還沒到＝None）。
     status：pending＝明天開盤放空；hold＝持有中；cover＝明天開盤回補；done＝今天開盤已回補；
     stopped＝今天盤中碰停損回補，或昨晚夜盤碰到緊急停損回補（night＝True）。"""
     last = len(bars) - 1
@@ -336,18 +346,19 @@ def post_short(bars, pos, trades, pend):
         a = bars[last].get("atr")
         return {"status": "pending", "entryDate": None, "entry": None, "coverDate": None, "stopDist": round(swing.INIT_K * a) if a else None,
                 "nightDist": round((swing.INIT_K + POST_NIGHT_K) * a) if a else None}
-    runs = post_runs(bars, pos, trades)
+    runs = post_runs(bars, pos, trades, D1)
     if not runs:
         return None
     r = runs[-1]
     e = r["entry"]
     base = {"entryDate": r["entryDate"], "entry": e, "stop": r["stop"], "nightStop": r["nightStop"], "close": bars[last]["c"],
-            "pct": round((e - bars[last]["c"]) / e * 100, 2)}
+            "pct": round((e - bars[last]["c"]) / e * 100, 2), "cut": r["cut"],
+            "day1": r["d1"] and {"date": r["entryDate"], "chg": round(r["d1"]["chg"]), "line": round(POST_CUT_K * r["d1"]["sd"]), "k": round(r["d1"]["k"], 2)}}
     if r["exitDate"]:
         if r["exitDate"] != bars[last]["d"]:
             return None
         return {**base, "status": "stopped" if "停損" in r["why"] else "done", "coverDate": r["exitDate"], "exit": r["exit"],
-                "night": r["why"] == "夜盤緊急停損", "pct": round((e - r["exit"]) / e * 100, 2)}
+                "night": r["why"] == "夜盤緊急停損", "why": r["why"], "pct": round((e - r["exit"]) / e * 100, 2)}
     early = any(p[0] == "enter" for p in pend) and not pos
     if last < r["c"] - 1 and not early:
         return {**base, "status": "hold", "coverDate": None, "daysLeft": r["c"] - 1 - last}
@@ -512,9 +523,10 @@ def map_events(D, items, rule):
     return ev
 
 
-def run_rules(tx, sox, ZT, ZO, ZU, filt):
+def run_rules(tx, sox, ZT, ZO, ZU, filt, D1=None):
     """從 LIVE_START（空手）照規則跑到最後一根。線上和回測（research/swing_2026_12/live_backtest.py）用同一份。
-    tx／sox：日K（有 atr，tx 另有 ma）；ZT／ZO／ZU：外資期貨／外資選擇權／美國散戶 z；filt(日期)＝美股濾網。"""
+    tx／sox：日K（有 atr，tx 另有 ma）；ZT／ZO／ZU：外資期貨／外資選擇權／美國散戶 z；filt(日期)＝美股濾網；
+    D1＝foreign.day_changes()，決定外資轉空後放空 1 天還是 2 天（不給就都 2 天，2026/12/23 以前的規則）。"""
     Dtx, Dsox = [b["d"] for b in tx], [b["d"] for b in sox]
     ft = lambda z: f"外資期貨 z {z:+.2f}"
     ut = lambda z: f"美國散戶 z {z:+.2f}"
@@ -541,7 +553,7 @@ def run_rules(tx, sox, ZT, ZO, ZU, filt):
             kept.append(x)
     it = kept + [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
     txL = simulate(tx, map_events(Dtx, it, "after"), +1, sizes=sizes, topup=True, add=True)
-    runs = post_runs(tx, txL[0], txL[1])
+    runs = post_runs(tx, txL[0], txL[1], D1)
     longs = [(txL[0], txL[1]), (None, [r if r["exitDate"] else {**r, "exitDate": "9999", "why": ""} for r in runs])]
     # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
     it = [(d, "enter", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
@@ -561,7 +573,7 @@ def run_rules(tx, sox, ZT, ZO, ZU, filt):
         if z <= -1.5:
             it.append((r, "exit", ut(z) + " ≤ −1.5", d))
     it += [(d, "exit", ft(z) + " ≥ +1.5", d) for d, z in ZT.items() if z >= 1.5 and live(d)]
-    evS = map_events(Dtx, it, "after")      # 有台指多單或放空 2 天時不進場；多單進場的同一個開盤回補
+    evS = map_events(Dtx, it, "after")      # 有台指多單或外資轉空的空單時不進場；多單進場的同一個開盤回補
     for j in list(evS):
         if j < len(Dtx) and busy_open(Dtx[j], longs):
             evS[j] = [e for e in evS[j] if e[0] != "enter"]
@@ -593,12 +605,14 @@ def build(data_dir, offline=False):
     ZT = {**foreign.z_all(os.path.join(data_dir, "foreign.csv")), **swing.z_by_date(fj)}
     oj = opt_foreign.load_json(data_dir)
     ZO = {**opt_foreign.z_all(os.path.join(data_dir, "opt_foreign.csv")), **opt_foreign.z_by_date(oj)}
+    frows = foreign.load(os.path.join(data_dir, "foreign.csv"))
+    D1, nsd = foreign.day_changes(frows), foreign.next_sd(frows)
     net = update_cftc(data_dir, offline, log)
     ZU = retail_z(net)
     global LIVE_START
     live0, LIVE_START = LIVE_START, RULE_START
     try:
-        R_ = run_rules(tx, sox, ZT, ZO, ZU, filt)
+        R_ = run_rules(tx, sox, ZT, ZO, ZU, filt, D1)
     finally:
         LIVE_START = live0
     txL, soxL, txS, longs, skipped = R_["txL"], R_["soxL"], R_["txS"], R_["longs"], R_["skipped"]
@@ -606,7 +620,7 @@ def build(data_dir, offline=False):
     zd = max(ZT) if ZT else None
     ud = max(ZU) if ZU else None
     es = etf_state(update_etf(data_dir, offline, log))
-    ps = post_short(tx, *txL)
+    ps = post_short(tx, *txL, D1)
     tw_pend = any(p[0] == "enter" for p in txL[2] if not txL[0]) or any(p[0] == "enter" for p in txS[2] if not txS[0]) \
         or bool(ps and ps["status"] == "pending")
     leaving = lambda sy: any(p[0] == "exit" for p in sy[2])
@@ -617,9 +631,11 @@ def build(data_dir, offline=False):
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "ruleStart": RULE_START, "log": log,
         "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1), "ma200": t.get("ma200") and round(t["ma200"], 1)},
-        "postK": POST_K, "postNightK": POST_NIGHT_K, "maxLev": swing.MAX_LEV,
+        "postK": POST_K, "postNightK": POST_NIGHT_K, "postDays": POST_DAYS, "postCutK": POST_CUT_K, "maxLev": swing.MAX_LEV,
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
         "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
+        # 外資單日變化（放空第 1 天收盤後看）：rows＝[日期, 單日變化, 門檻口數, 有沒有超過]；next＝下一個交易日的門檻口數
+        "foreignDay": {"rows": [[d, round(D1[d]["chg"]), round(POST_CUT_K * D1[d]["sd"]), int(D1[d]["k"] > POST_CUT_K)] for d in sorted(D1)[-10:]], "next": nsd and round(POST_CUT_K * nsd)},
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
                        "hist": [[d, round(ZO[d], 2)] for d in sorted(ZO)[-10:]]},
         "retail": {"report": ud, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
@@ -646,14 +662,15 @@ def build(data_dir, offline=False):
 # 回測（2018/8～2026/12，台指做空 2011/6～）的最大累積回檔（R）與最長連虧：實戰追蹤的警戒線用
 # （2026/12/19 用 run_rules 重跑（含 VIX 加大、季線條件）：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、VIX 加大、補倉、補槓桿都算進去）
 # 2026/12/20 多單總槓桿上限 3 倍後重算：台指做多 avgR 1.00→0.93；acctDD＝40 萬台灣帳戶回測最大回檔（%）
-HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.93, "perYear": 8.0, "acctDD": -21.2},
+# 2026/12/23 延到 12/22 重算（page_texts.py）：台指做多 68 筆 avgR 0.92，其他不變
+HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.92, "perYear": 8.0, "acctDD": -21.2},
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.54, "perYear": 8.4},
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
 ACCT_CHECK, ACCT_STOP = -0.25, -0.35   # 台指做多：台灣帳戶規則淨值從高點回檔 −25% 提醒、−35% 暫停（2026/12/20 起）
-# 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 67 筆平均 +0.11、標準差 0.64。
+# 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 68 筆平均 +0.10、標準差 0.63。
 # 跳空大的單後來不會比較差，所以單筆跳空大不是問題；要看的是「近幾筆平均跳空明顯變大、同時進場後報酬變差」＝訊號被別人先做了。
-GAP_HIST = {"txLong": {"mean": 0.11, "sd": 0.64, "n": 67}}
+GAP_HIST = {"txLong": {"mean": 0.10, "sd": 0.63, "n": 68}}
 GAP_MIN_N, GAP_LAST = 4, 8
 
 
@@ -704,7 +721,7 @@ def track(key, pos, trades, bar, side, acct=None):
 
 def rule_equity(tx, txL, runs, txS, es):
     """台灣帳戶照規則的淨值（LIVE_START 起＝1，理想部位不取整數、不含成本）：台指做多（目標槓桿、補倉、補口數）、
-    放空 2 天（全倉目標槓桿 × POST_K）、台指做空（做多的一半）、0050（sleeve_path 的權重）。只算 LIVE_START 以後進場的單。
+    外資轉空後放空 1～2 天（全倉目標槓桿 × POST_K）、台指做空（做多的一半）、0050（sleeve_path 的權重）。只算 LIVE_START 以後進場的單。
     回傳 {start, date, eq, peak, dd, maxDD, days}；dd／maxDD 是從高點的回檔比例（負數）。"""
     longs = [t for t in txL[1] + ([txL[0]] if txL[0] else []) if t["entryDate"] >= LIVE_START]
     shorts = [dict(r, kind="post") for r in runs if r["entryDate"] >= LIVE_START]
@@ -862,6 +879,19 @@ def us_when(sig):
     return f"{x.month}/{x.day}（{'一二三四五六日'[x.weekday()]}）台北 {us_open_tpe(x.isoformat())} 美股開盤"
 
 
+def now_tpe():
+    return datetime.now(timezone(timedelta(hours=8)))
+
+
+def cover_late(d, now=None):
+    """資料日 d 的下一個 08:45 開盤過了沒（用星期推，不扣國定假日）：""＝還沒；"now"＝過了、日盤還在走；"next"＝那個日盤也收了。"""
+    x = date.fromisoformat(d) + timedelta(days=1)
+    while x.weekday() >= 5:
+        x += timedelta(days=1)
+    n, x = (now or now_tpe()).strftime("%Y-%m-%d %H:%M"), x.isoformat()
+    return "" if n < f"{x} 08:45" else "now" if n < f"{x} 13:45" else "next"
+
+
 def notify(out, data_dir):
     """費半與做空的進出場推播（台指做多由 swing.py 推）。"""
     sp = os.path.join(data_dir, "signals_state.json")
@@ -892,16 +922,25 @@ def notify(out, data_dir):
                 st["gap"] = k
     ps = out.get("postShort")
     capital = swing.env_f("SWING_CAPITAL", 400000)
-    if ps and ps["status"] in ("pending", "cover", "stopped"):
+    # 第 1 天的外資資料晚到（隔天才有）：規則已經在今天開盤回補，但昨晚沒推過 → 補推一次
+    missed = bool(ps and ps["status"] == "done" and ps.get("cut") and ps.get("why") == WHY1 and st.get("post") != f"post|cover|{ps['entryDate']}")
+    if ps and (ps["status"] in ("pending", "cover", "stopped") or missed):
         tx = out["tx"]
+        d1 = ps.get("day1")
+        cut_s = f"放空第 1 天外資單日回補 {d1['chg']:,} 口，超過門檻 {d1['line']:,} 口（{POST_CUT_K:g} 倍標準差）→ 只放空 1 天" if ps.get("cut") and d1 else ""
         if ps["status"] == "pending":
             q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]) * POST_K)["micro"]
-            msg = ("台指｜明天 08:45 開盤放空 2 天",
+            msg = ("台指｜明天 08:45 開盤放空（抱 1～2 天）",
                    f"賣：{f'微台 {q} 口' if q else f'買 00632R 約 {capital / 10000:,.0f} 萬元（不夠 1 口微台）'}（資金以 {capital / 10000:,.0f} 萬算）\n"
                    f"停損：成交價 + {ps['stopDist']:,} 點，日盤觸價單（隔天開盤還在停損上就開盤回補）\n"
-                   f"夜盤另外掛緊急停損：成交價 + {ps['nightDist']:,} 點（停損再多 0.5 ATR），夜盤漲到就回補\n第 2 天收盤後會提醒你回補\n理由：外資轉空，多單出場的同一個開盤反手")
+                   f"夜盤另外掛緊急停損：成交價 + {ps['nightDist']:,} 點（停損再多 0.5 ATR），夜盤漲到就回補\n第 1 天收盤後看外資：單日回補超過門檻（現在約 {(out.get('foreignDay') or {}).get('next') or 0:,} 口）就隔天 08:45 回補，沒有就抱滿 2 天；要回補的前一晚會推播\n理由：外資轉空，多單出場的同一個開盤反手")
         elif ps["status"] == "cover":
-            msg = ("台指｜明天 08:45 開盤回補空單", f"放空 2 天到期（{ps['entryDate']} 進場 {ps['entry']:,.0f}，今收 {ps['close']:,.0f}，{ps['pct']:+.1f}%）")
+            late = cover_late(tx["date"])
+            msg = ("台指｜空單照規則 08:45 就該回補" if late else "台指｜明天 08:45 開盤回補空單",
+                   (cut_s or WHY2) + f"（{ps['entryDate']} 進場 {ps['entry']:,.0f}，{tx['date'][5:]} 收 {ps['close']:,.0f}，{ps['pct']:+.1f}%）"
+                   + {"": "", "now": "\n還沒回補的話，現在就回補", "next": "\n還沒回補的話，下一個 08:45 開盤就回補"}[late])
+        elif missed:
+            msg = ("台指｜空單照規則 08:45 就該回補", cut_s + f"（{ps['entryDate']} 進場 {ps['entry']:,.0f}，照規則回補在 {ps['exit']:,.0f}，{ps['pct']:+.1f}%）\n外資資料晚到，現在才能確定。還沒回補的話，下一個 08:45 開盤就回補")
         elif ps.get("night"):
             msg = ("台指｜空單夜盤碰到緊急停損，已回補", f"{ps['entryDate']} 進場 {ps['entry']:,.0f}，夜盤緊急停損 {ps['nightStop']:,.0f}，回補在 {ps['exit']:,.0f}（{ps['pct']:+.1f}%）。還沒回補的話，現在就回補")
         else:
@@ -935,5 +974,5 @@ if __name__ == "__main__":
     json.dump(o, open(os.path.join(d, "signals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     for k, s in o["systems"].items():
         print(NAMES[k], s["status"], s["pending"], s["near"], s["pos"] and s["pos"]["stop"])
-    print("0050", o["etf"], o["sleeves"], "放空2天", o["postShort"])
+    print("0050", o["etf"], o["sleeves"], "外資轉空後放空", o["postShort"])
     print("外資", o["foreign"]["date"], o["foreign"]["z"], "散戶", o["retail"], o["log"])

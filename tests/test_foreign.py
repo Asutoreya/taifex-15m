@@ -57,4 +57,23 @@ with tempfile.TemporaryDirectory() as d:
     back = F.load(cp)
     assert abs(back[last]["net"] - rows[last]["net"]) < 1e-6
 
+# 7. 單日變化與門檻（外資轉空後放空 1 天還是 2 天）
+import statistics
+import random
+rnd = random.Random(7)
+nets, cur = [], 0.0
+for _ in range(80):
+    cur += rnd.randint(-3000, 3000)
+    nets.append(cur)
+days = [f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}" for i in range(80)]
+rw = {d: {"net": n} for d, n in zip(days, nets)}
+dc = F.day_changes(rw)
+chg = [b - a for a, b in zip(nets, nets[1:])]
+x = dc[days[79]]
+assert x["chg"] == chg[78] and abs(x["sd"] - statistics.stdev(chg[18:78])) < 1e-9, x      # 前 60 天、不含當天
+assert abs(x["k"] - chg[78] / x["sd"]) < 1e-12
+assert days[40] not in dc and days[41] in dc                                             # 至少要有 40 個單日變化
+assert abs(F.next_sd(rw) - statistics.stdev(chg[-60:])) < 1e-9                            # 明天的門檻含今天
+assert F.next_sd({d: rw[d] for d in days[:30]}) is None
+
 print("test_foreign OK")

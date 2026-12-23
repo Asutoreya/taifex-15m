@@ -130,7 +130,7 @@ def daily_msg(m, c):
                                 "還沒賣的話：下一個開盤（08:45）就出。", head]
     if c["zExit"]:
         return 5, "明天開盤出場", [f"外資期貨 z {zs}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 明天 08:45 日盤開盤出場。",
-                                  "規則的多單這時會同一個開盤放空 2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
+                                  "規則的多單這時會同一個開盤放空 1～2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
                                   head, f"停損 {c['stop']:,}（只看日盤）"]
     lines = [head, f"停損 {c['stop']:,}（離收盤 {c['dist']:,} 點，ATR20 {c['atr']:,.0f}）：日盤盤中碰到就出，觸價單只掛日盤。"
              + (f"夜盤另外掛緊急停損 {round(c['stop'] + NIGHT_EMERG * c['atr']):,}（停損 ＋ 0.5 ATR）。" if side < 0 else ""),
