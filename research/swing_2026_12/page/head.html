@@ -30,7 +30,11 @@ button{min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:
 button.pri{background:var(--co);color:var(--on)}
 button:disabled{opacity:.65;cursor:default}
 :is(button,input,select,summary,a):focus-visible{outline:3px solid #ff9d2e;outline-offset:2px}
-.ic{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;color:#fff;background:linear-gradient(165deg,color-mix(in srgb,var(--c),#fff 26%),var(--c))}.ic svg.i{width:17px;height:17px}
+.ic{position:relative;display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;color:#fff;background:linear-gradient(165deg,color-mix(in srgb,var(--c),#fff 26%),var(--c))}.ic svg.i{width:17px;height:17px}
+/* 紅點：data-n="1"＝有沒看過的新東西；data-n="!"＝要處理。邏輯在 app.js 的 badges() */
+.ic[data-n]::after,.tl a[data-n]::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:99px;background:#e5281e;box-shadow:0 0 0 2px var(--rg,var(--card))}
+.ic[data-n="!"]::after,.tl a[data-n="!"]::after{content:"!";top:-6px;right:-7px;width:15px;height:15px;color:#fff;font:800 11px/15px var(--rd);text-align:center}
+.jbar,.sub{--rg:var(--bg)}
 svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
 /* ---------- 外框：手機＝底部分頁列；電腦＝左邊側欄 ---------- */
 .in{padding-left:max(var(--g),env(safe-area-inset-left,0px));padding-right:max(var(--g),env(safe-area-inset-right,0px))}
@@ -41,18 +45,19 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tl a{position:relative;flex:1;display:grid;justify-items:center;padding:6px 4px 5px;border-radius:999px;color:var(--mute);text-decoration:none;font-size:12px;line-height:1.35;font-weight:600;transition:color .2s}
 .tl svg.i{width:22px;height:22px}
 .tl a[aria-current=page]{color:var(--co)}
-:root:has(#hero:is([data-lv=go],[data-lv=out])) #t-today::after{content:"";position:absolute;top:5px;left:calc(50% + 7px);width:9px;height:9px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 2px var(--card)}
+.tl a[data-n]::after{top:4px;right:auto;left:calc(50% + 7px)}.tl a[data-n="!"]::after{top:2px;right:auto;left:calc(50% + 5px)}
 .brand,.sub,.tabs .look{display:none}
 .jbar{position:sticky;top:0;z-index:6;margin:0 calc(var(--g)*-1);background:var(--bg);overflow-x:clip;transition:top .32s cubic-bezier(.3,.8,.3,1)}.down .jbar:not(:has(:focus-visible)){top:-64px}   /* 還沒黏住時留在原位，黏住了才會收上去 */
 .jumps{padding:5px calc(var(--g) - 4px);display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;user-select:none;-webkit-user-select:none}.jumps::-webkit-scrollbar{display:none}
-.jumps button{flex:none;padding:6px 11px;min-height:42px;font-size:15px;font-weight:600;background:none;color:var(--mute)}
+.jumps button{flex:none;display:flex;align-items:center;gap:7px;padding:6px 10px 6px 8px;min-height:44px;font-size:15px;font-weight:600;background:none;color:var(--mute)}
 .jumps button[aria-current=true]{color:var(--co);background:light-dark(rgba(36,87,245,.09),rgba(154,178,255,.14))}
+.jumps .ic{width:22px;height:22px;border-radius:7px}.jumps .ic svg.i{width:14px;height:14px}
 .jumps.back{transition:translate .42s cubic-bezier(.2,.85,.25,1)}
 /* 有滑鼠才有箭頭（.ms 由 app.js 加上） */
-.jm{display:none}.ms .jumps.more,.ms .jumps.more button{cursor:grab}.ms .jumps.drag,.ms .jumps.drag button{cursor:grabbing;scale:none}
-.ms .jm{display:grid;place-items:center;position:absolute;z-index:1;top:0;bottom:0;width:38px;min-height:0;padding:0;border-radius:0;background:none;color:var(--mute)}.ms .jm:hover{color:var(--ink)}#jL{left:0}#jR{right:0}
+.jm{display:none}.jm:not([hidden])[data-n]{display:grid}.ms .jumps.more,.ms .jumps.more button{cursor:grab}.ms .jumps.drag,.ms .jumps.drag button{cursor:grabbing;scale:none}
+.ms .jm{display:grid}.jm{place-items:center;position:absolute;z-index:1;top:0;bottom:0;width:38px;min-height:0;padding:0;border-radius:0;background:none;color:var(--mute)}.jm:hover{color:var(--ink)}#jL{left:0}#jR{right:0}.jm[data-n]{color:#e5281e}.jm[data-n]::after{content:"";position:absolute;top:9px;right:8px;width:9px;height:9px;border-radius:50%;background:#e5281e;box-shadow:0 0 0 2px var(--bg)}
 .jbar::before,.jbar::after{content:"";position:absolute;z-index:1;top:0;bottom:0;width:64px;pointer-events:none;opacity:0;transition:opacity .2s}.jbar::before{left:0;background:linear-gradient(90deg,var(--bg) 50%,transparent)}.jbar::after{right:0;background:linear-gradient(-90deg,var(--bg) 50%,transparent)}
-.ms .jbar:has(#jL:not([hidden]))::before,.ms .jbar:has(#jR:not([hidden]))::after{opacity:1}.ms .jm{z-index:2}
+.ms .jbar:has(#jL:not([hidden]))::before,.ms .jbar:has(#jR:not([hidden]))::after,.jbar:has(#jL[data-n]:not([hidden]))::before,.jbar:has(#jR[data-n]:not([hidden]))::after{opacity:1}.jm{z-index:2}
 main{position:relative;z-index:1;margin-top:-22px;padding-top:7px;padding-bottom:20px;background:var(--bg);border-radius:24px 24px 0 0}
 .tab{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .two,.cols{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}.col{display:grid;gap:14px;align-content:start;grid-template-columns:minmax(0,1fr)}
@@ -183,9 +188,9 @@ svg text{font:500 13px var(--rd);fill:var(--mute)}
 .tabs,.down .tabs:not(:has(:focus-visible)){position:sticky;top:0;left:auto;bottom:auto;translate:none;width:auto;height:100vh;height:100dvh;border-radius:0;display:flex;flex-direction:column;padding:24px 0 18px 18px;background:none;box-shadow:none;transition:none}
 .brand{display:flex;align-items:center;gap:10px;padding:0 8px 20px;font-size:15px;font-weight:700}.brand svg{width:32px;height:32px;flex:none}
 .tl{flex-direction:column;gap:2px}.tl a{display:flex;align-items:center;gap:11px;padding:9px 12px;font-size:15px;border-radius:13px}.tl a:hover{color:var(--ink)}.tl a[aria-current=page]{background:var(--card);box-shadow:var(--shadow)}.tl svg.i{width:20px;height:20px}
-#t-today::after{position:static!important;margin-left:auto}
-.sub{display:block;flex:1;overflow-y:auto;margin:14px 0 0 21px;padding-left:9px;border-left:1px solid light-dark(#d9dfee,#2c2f3b);scrollbar-width:none}
-.sub button{display:block;width:100%;text-align:left;background:none;color:var(--mute);font-size:14px;font-weight:500;min-height:34px;padding:5px 12px;border-radius:10px}.sub button:hover{color:var(--ink)}.sub button[aria-current=true]{color:var(--co);font-weight:700}
+.tl a[data-n]::after{position:static;margin-left:auto}
+.sub{display:block;flex:1;overflow-y:auto;margin-top:12px;padding:12px 0 0;border-top:1px solid light-dark(#d9dfee,#2c2f3b);scrollbar-width:none}
+.sub button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;color:var(--mute);font-size:14px;font-weight:500;min-height:36px;padding:5px 12px;border-radius:10px}.sub button:hover{color:var(--ink)}.sub button[aria-current=true]{color:var(--co);font-weight:700}.sub .ic{width:20px;height:20px;border-radius:6.5px}.sub .ic svg.i{width:13px;height:13px}
 .tabs .look{display:block;padding:12px 0 0 6px}.tabs .look>span:first-child{display:none}.tabs .look .lt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tabs .look .seg button{width:40px;min-height:34px;padding:0;justify-content:center;border-radius:999px}
 footer .look,#thBtn,.jbar{display:none}
 .pane{padding:16px 24px 0;max-width:1320px;width:100%;justify-self:center}.pane>*>.in,main.in{padding-left:0;padding-right:0}
@@ -194,7 +199,7 @@ footer .look,#thBtn,.jbar{display:none}
 #vHead{font-size:42px;margin-top:2px}#vMeta{margin-bottom:24px}#cat{margin:0!important}
 body:not([data-tab=today]) .hero>.in{min-height:0}
 main{margin-top:18px;padding-top:0;border-radius:0;background:none}.tab,.cols,.col,.two{gap:18px}footer{padding:22px 4px 40px}}
-@media(prefers-reduced-motion:no-preference){button{transition:scale .14s}button:active:not(:disabled){scale:.96}.tab{animation:tabin .26s ease-out}@keyframes tabin{from{opacity:.2;translate:0 10px}}}
+@media(prefers-reduced-motion:no-preference){button{transition:scale .14s}button:active:not(:disabled){scale:.96}.tab{animation:tabin .26s ease-out}.ic[data-n]::after,.tl a[data-n]::after{animation:rdin .36s cubic-bezier(.3,1.7,.5,1)}@keyframes rdin{from{scale:0}}@keyframes tabin{from{opacity:.2;translate:0 10px}}}
 @media(prefers-reduced-motion:reduce){.tabs,.tl a,summary::after{transition:none}}
 /* 小季（貓娘）＋拉拉看 */
 #cat{display:flex;align-items:flex-end;gap:14px;margin:10px 0 0}
