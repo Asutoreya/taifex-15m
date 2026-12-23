@@ -43,16 +43,29 @@ const chgTxt=x=>`外資單日${x.chg>=0?'回補':'加空'} ${f0(Math.abs(x.chg))
 const shortTxt=()=>{const q=shortQ(CAPS.TW,S.tx.close,S.tx.atr);return q?`微台 <b class="nw">${f0(q)} 口</b>`:`00632R <b class="nw">約 ${wan(CAPS.TW)} 萬元</b>（不夠 1 口微台）`};
 function retailQ(){const C=CAPS.TW,p=S.tx.close,a=S.tx.atr;let q=Math.floor(C*levCap(p,a,1.25,.075)/(p*10));if(!q&&2*a*10<=.15*C)q=1;return q}
 
+/* ---------- 「行情差」的標準：規則帳戶從最高點回檔 15% 以上，下一筆起打 8 折；回到 5% 以內恢復（signals.json 的 lev8）。只提醒，其他地方寫的都是平常的口數 ---------- */
+const K8=()=>S.lev8?.k||.8,on8=()=>!!S.lev8?.on,cutAt=d=>(S.lev8?.spans||[]).some(([a,b])=>a<d&&(!b||d<=b));   // cutAt：那天開盤進場的單要不要打折（同 signals.py cut_at）
+const long8=k=>lots(split(CAPS.TW,S.tx.close,szL(levCap(S.tx.close,S.tx.atr),k)*K8())),q8=()=>Math.floor(CAPS.TW*levCap(S.tx.close,S.tx.atr)*POSTK()*K8()/(S.tx.close*10)+1e-9);
+const short8=()=>q8()?`微台 <b class="nw">${f0(q8())} 口</b>`:`00632R <b class="nw">約 ${wan(CAPS.TW*K8())} 萬元</b>`,ret8=()=>{let q=Math.floor(CAPS.TW*levCap(S.tx.close,S.tx.atr,1.25,.075)*K8()/(S.tx.close*10)+1e-9);if(!q&&2*S.tx.atr*10<=.15*CAPS.TW*K8())q=1;return q?`微台 <b class="nw">${f0(q)} 口</b>`:'這次不做'};
+const tag8=x=>on8()?`<b class="k8">打 8 折：${x}</b><br>`:'';
+function l8Html(){const v=S.lev8;if(!v||v.dd==null)return'';const d=Math.abs(v.dd*100),X=x=>Math.min(100,x/40*100),on=!!v.on;
+  const say=on?`下一筆進場起打 8 折。回到離最高點 ${-v.offAt}% 以內，才恢復平常的口數。`:`用平常的口數。掉到 ${-v.onAt}% 以上，下一筆才打 8 折。`;
+  return `<div class="sig" id="l8"><div class="t"><span>規則帳戶離最高點<b class="v">${d.toFixed(1)}%</b><span class="dt">${md(v.date)} 收盤，最高點在 ${md(v.peakDate)}${v.lowDate&&d+1<Math.abs(v.low*100)?`，中間最多掉過 ${Math.abs(v.low*100).toFixed(1)}%（${md(v.lowDate)}）`:''}</span></span><span class="pill ${on?'near':'ok'}">${on?'打 8 折':'平常'}</span></div>
+<div class="mt" role="img" aria-label="離最高點 ${d.toFixed(1)}%。15% 起打 8 折，25% 要檢查，35% 暫停"><i class="g" style="left:0;width:37.5%"></i><i class="y" style="left:37.5%;width:50%"></i><i class="r" style="left:87.5%;right:0"></i><em style="left:37.5%">15%</em><em style="left:62.5%">25%</em><em style="left:87.5%">35%</em><b style="left:${X(d)}%"></b></div>
+${on?`<div class="box y" style="margin-top:0"><b>${say}</b></div>`:`<p><b>${say}</b></p>`}</div>`}
+const l8How=()=>S.lev8?`<details class="in2" id="l8How"><summary>什麼時候打 8 折、什麼時候恢復</summary><div class="bd sm"><p><b>開始</b>：照規則做的帳戶，收盤淨值從最高點掉 15% 以上，下一筆台指進場起打 8 折（做多、放空都算）。<br><b>恢復</b>：回到離最高點 5% 以內，下一筆用平常的口數。<br>已經抱著的單不動；8 折時進場的單，之後補口數也只補到 8 折。0050 和美國帳戶不打折。</p><p>再往下，掉 25% 要檢查，掉 35% 就暫停。</p><p><b>它能做什麼</b>：規則慢慢失效、一筆接一筆賠的時候少賠一點。模擬 5 年，掉到 35% 的機率從 23% 降到 11%（行情普通時從 72% 降到 56%）。<br><b>它擋不住</b>：前面的 15%，還有突然大跌。</p><p>2018 年 8 月起回測，一年 108.1% 變 107.7%，最大回檔一樣是 21.2%。只成立過兩次：2023 年 9～12 月、2026 年 3/23～4/8。</p><p>為什麼不看大盤：試過 26 種看大盤的標準（均線、VIX、波動等），都沒有比不挑時機、少做一樣多好。</p><p class="mut">看的是照規則做的帳戶（從 2026/6/1 算起，不含成本），不是你自己的淨值。只提醒，不會自動改口數；開始和恢復都會推播。</p></div></details>`:'';
+
 /* ---------- 這個金額，每種情況買多少、放空多少（算法和下單步驟同一套） ---------- */
 function planHtml(){const C=CAPS.TW,p=S.tx.close,a=S.tx.atr,L=levCap(p,a),f=FNOW(),ps=S.postShort,e=S.etf,tw=S.sleeves?.tw,cur=f.skip?'skip':f.boost?'boost':f.half?'half':'full';
   const st=l=>`約 ${l.toFixed(1)} 倍，碰一次停損約虧 ${wan(l*C*2*a/p)} 萬元（${(l*200*a/p).toFixed(0)}%）`,row=(n,q,w,tag)=>`<li${tag?' class="on"':''}><b>${n}${tag?`<span class="pill ok">${tag}</span>`:''}</b><span class="q">${q}</span><small>${w}</small></li>`,ul=(h,r)=>`<div><h3>${h}</h3><ul class="plan">${r.join('')}</ul></div>`;
-  const lg=(n,k,key,w)=>{const s=split(C,p,szL(L,k));return row(n,lots(s),`${w}。${s.q||s.e?st(s.lev):''}`,cur===key?'有訊號就買這個':'')};
+  const lg=(n,k,key,w)=>{const s=split(C,p,szL(L,k));return row(n,lots(s),`${tag8(long8(k))}${w}。${s.q||s.e?st(s.lev):''}`,cur===key?'有訊號就買這個':'')};
   const long=[lg('全倉',1,'full','台指在 200 日線上，費半離 200 日線 +10% 以上'),lg('半倉',.5,'half','台指在 200 日線下，或費半離 200 日線不到 +10%'),lg('VIX 加大',1.5,'boost','VIX 25 以上，而且台指在季線和 200 日線上'),row('不買','0','標普 500 二十天跌超過 5%，有訊號也不進場',cur==='skip'?'現在有訊號也不買':'')];
   const q=shortQ(C,p,a),rq=retailQ(),D=DN(),pt=(D?{pending:'規則正在放空',hold:'規則正在放空'}:{pending:`規則${twDay(S.tx.date)}放空`,hold:'規則正在放空',cover:`規則${twDay(S.tx.date)}回補`})[ps?.status]||'';
-  const sh=[row('外資轉空後放空',shortTxt(),`外資期貨 z ≤ −1.5，規則的多單出場，同一個開盤放空，抱 1～2 天。${st(q?q*p*10/C:1)}`,pt),row('美國散戶放空',rq?`微台 <b class="nw">${f0(rq)} 口</b>`:'不夠 1 口，不做',`美國散戶 z ≥ +1.5，而且台指在季線下。${rq?st(rq*p*10/C):''}`,S.systems?.txShort?.pos&&!(D&&S.systems.txShort.pending?.action==='exit')?'規則正在放空':'')];
+  const sh=[row('外資轉空後放空',shortTxt(),`${tag8(short8())}外資期貨 z ≤ −1.5，規則的多單出場，同一個開盤放空，抱 1～2 天。${st(q?q*p*10/C:1)}`,pt),row('美國散戶放空',rq?`微台 <b class="nw">${f0(rq)} 口</b>`:'不夠 1 口，不做',`${rq?tag8(ret8()):''}美國散戶 z ≥ +1.5，而且台指在季線下。${rq?st(rq*p*10/C):''}`,S.systems?.txShort?.pos&&!(D&&S.systems.txShort.pending?.action==='exit')?'規則正在放空':'')];
   const w=tw?.weightIf??0,on=+tw?.held>0,et=e&&tw?ul('沒有台指部位時',[row('0050',e.above||on?`約 <b class="nw">${wan(C*(on?tw.held:w))} 萬元</b>`:'先不買',`0050 收盤在季線上才買，隔天 09:00 買帳戶的 ${Math.round((on?tw.held:w)*100)}%。${e.above?'':`現在在季線下，放現金。站上季線的話約買 ${wan(C*w)} 萬元`}`,on?'規則正抱著':'')]):'';
   const us=CAPS.US>0?ul('美國帳戶',[row('USD（費半兩倍）',`約 <b class="nw">${wan(CAPS.US)} 萬元</b>`,'外資期貨 z ≥ +1.5，或美國散戶 z ≤ −1.5。全部買，美股開盤下單')]):'';
-  return `<div class="two">${ul('做多：外資轉多，隔天 08:45 買',long)}<div>${ul('放空',sh)}${et}${us}</div></div><p class="sm mut" style="margin-top:10px">停損設在成交價的 ${f0(2*a)} 點外（多單在下面、空單在上面）。正2＝00631L，09:00 開盤買。用 ${md(S.tx.date)} 收盤和波動算，每天會變；要下單那天以最上面那句話為準。${evItems().length&&!evOld()?'<b>現在有突發消息，倍數可能要再減，看下面那張卡。</b>':''}</p>`}
+  const v8=S.lev8,h8=!v8||v8.dd==null?'':v8.on?`<div class="box y"><b>現在打 8 折：下一筆進場改用橘字的口數</b><br><span class="sm">照規則做的帳戶離最高點 ${Math.abs(v8.dd*100).toFixed(1)}%（掉到 ${-v8.onAt}% 以上開始，回到 ${-v8.offAt}% 以內恢復）。已經抱著的單不動。</span></div>`:`<p class="sm mut" style="margin-top:6px">現在用<b>平常的口數</b>。照規則做的帳戶離最高點 ${Math.abs(v8.dd*100).toFixed(1)}%，掉到 ${-v8.onAt}% 以上才打 8 折。</p>`;
+  return `${h8}<div class="two">${ul('做多：外資轉多，隔天 08:45 買',long)}<div>${ul('放空',sh)}${et}${us}</div></div><p class="sm mut" style="margin-top:10px">停損設在成交價的 ${f0(2*a)} 點外（多單在下面、空單在上面）。正2＝00631L，09:00 開盤買。用 ${md(S.tx.date)} 收盤和波動算，每天會變；要下單那天以最上面那句話為準。${evItems().length&&!evOld()?'<b>現在有突發消息，倍數可能要再減，看下面那張卡。</b>':''}</p>`}
 
 /* ---------- 日期 ---------- */
 function whenOf(sig,retail,us){const ex=nextWd(retail?friOf(sig):sig,us),t=today(),d=ex===t?(us?'今晚':'今天'):ex===addD(t,1)?(us?'明晚':'明天'):`${md(ex)}（${wk(ex)}）${us?'晚上':''}`;return{ex,past:ex<t,day:d}}
@@ -123,7 +136,7 @@ function calc(){const m=MY;if(!m)return null;
   const z=S.foreign?.z,zu=S.retail?.z;
   c.zx=z!=null&&(side>0?z<=-1.5:z>=1.5);c.zn=z!=null&&!c.zx&&(side>0?z<=-1:z>=1);c.ux=m.mode==='retail'&&zu!=null&&zu<=-1.5&&S.retail.release>=m.date;
   c.d1=post?dayOf(m.date):null;c.cut=!!c.d1?.cut&&c.days>=1;c.cover=post&&!hit&&(c.days>=2||c.cut);
-  if(side>0&&!hit&&(m.mode==='half'||m.mode==='full'||m.mode==='boost')){const L=levCap(m.px,a0);c.full=L;c.target=szL(L,m.mode==='half'?.5:m.mode==='boost'?1.5:1);
+  if(side>0&&!hit&&(m.mode==='half'||m.mode==='full'||m.mode==='boost')){const L=levCap(m.px,a0),k8=c.k8=cutAt(m.date)?K8():1;c.full=L*k8;c.target=szL(L,m.mode==='half'?.5:m.mode==='boost'?1.5:1)*k8;
     if(m.mode==='half'){c.topP=m.px+2*a0;c.topStop=stop>=m.px;c.topClose=px>=c.topP;c.top=c.topStop&&c.topClose&&!c.zx}
     const T=c.target*.9,w=u+k*val(px)/px;                        // 收盤漲到 P 時：槓桿＝w×P ÷（C＋w×(P−px)）
     c.low=c.eff<T;c.add=!c.top&&!c.zx&&c.low&&px>m.px;
@@ -140,13 +153,15 @@ const HC=__HC__;   // 以前每月最後一天的把握度（回算）；2027 �
 const HL={green:['ok','正常'],yellow:['near','要檢查'],red:['bad','可能失效']};
 function hpSay(h){const r=h.y1[0]>=0;return h.light==='green'?(r?['訊號還有效，照規則做就好。','']:['帳戶近一年在賠，但訊號還有效。是環境差，不是規則壞了。',''])
   :h.light==='yellow'?['證據變弱了。規則照做，先看成交有沒有照規則、資料有沒有晚。','y']:r?['近一年有賺，但多半是靠大盤，不是靠外資訊號。先不要加碼，重新檢查規則。','r']:['外資訊號很可能沒用了。先停下來，重新檢查規則再做。','r']}
-function hpHtml(){const h=S.health;if(!h||!h.y1)return'';const [cl,nm]=HL[h.light]||HL.green,[say,bx]=hpSay(h),a=h.y1,b=h.avg,p=h.conf,n=x=>sg(x,0),mx=Math.max(...a.slice(1).map(Math.abs),1);
+function hpHtml(){const h=S.health;if(!h||!h.y1)return l8Html()+l8How();const [cl,nm]=HL[h.light]||HL.green,[say,bx]=hpSay(h),a=h.y1,b=h.avg,p=h.conf,n=x=>sg(x,0),mx=Math.max(...a.slice(1).map(Math.abs),1);
   const bad=h.err||h.behind>=2,W={net:'外資期貨淨多單超過 2 萬口',calm:'波動很低',ma200:'台指貼近 200 日線'},wk_=(h.weak||[]).map(k=>W[k]).filter(Boolean);
   const bar=(t,v,w)=>`<div class="hb"><b>${t}</b><span class="tk"><i class="${v<0?'m':''}" style="width:${Math.abs(v)/mx*100}%"></i></span><span class="n">${n(v)}%</span><small>${w}</small></div>`;
   return `<div class="sig" style="padding-top:2px"><div class="t"><span>外資訊號還有效的把握<b class="v">${p}%</b><span class="dt">${md(h.date)} 收盤${h.ago!=null&&Math.abs(h.ago-p)>=1?`，20 個交易日前 ${h.ago}%`:''}</span></span><span class="pill ${cl}">${nm}</span></div>
 <div class="mt" role="img" aria-label="把握度 ${p}%，60% 以上正常，40% 以下可能失效"><i class="r" style="left:0;width:40%"></i><i class="y" style="left:40%;width:20%"></i><i class="g" style="left:60%;right:0"></i><em style="left:40%">40</em><em style="left:60%">60</em><b style="left:${Math.min(100,Math.max(0,p))}%"></b></div>
 ${bx?`<div class="box ${bx}" style="margin-top:0"><b>${say}</b></div>`:`<p><b>${say}</b></p>`}</div>
 ${bad?`<div class="box y">${h.err?`${md(h.err)} 沒有跑成功，`:'後面幾天的資料還沒到齊，'}上面是 ${md(h.date)} 的結果。進出場訊號不受影響。</div>`:''}${a[3]<-10?`<div class="box y">現行參數近一年比鄰近參數少賺 ${-a[3]}%，以前多賺的可能是運氣。</div>`:''}
+${l8Html()}
+${l8How()}
 <details class="in2" id="hpSrc"><summary>近一年的賺賠從哪來</summary><div class="bd"><p>到 ${md(h.date)} 的 250 個交易日，照規則做 <b>${n(a[0])}%</b>（回測，每天報酬直接相加）：</p><div class="hbs">${bar('大盤環境',a[1],'訊號亂給也會賺到的')}${bar('外資訊號',a[2],'真正靠外資資料多賺的')}${bar('剛好選到的參數',a[3],'最可能是運氣，以後會變少')}</div><p class="sm mut">2018 年 8 月起平均一年 ${n(b[0])}%＝環境 ${b[1]}＋訊號 ${b[2]}＋參數 ${b[3]}。真的外資訊號贏過 ${h.beat}% 的假訊號。</p></div></details>
 <details class="in2" id="hpTrend"><summary>把握度走勢</summary><div class="bd">${hpFig(h)}<p class="sm mut">每月最後一天。2026/12/23 以前是用歷史資料回算，那段期間每天最低 64%（2017/4）。</p></div></details>
 <details class="in2" id="hpHow"><summary>燈號怎麼看</summary><div class="bd sm"><p><b>60% 以上</b>正常、<b>40～60%</b>要檢查、<b>40% 以下</b>可能失效。只看外資訊號那一塊，不受大盤漲跌影響。</p><p><b>帳戶在賠、燈號正常</b>：環境差，規則沒壞。<br><b>帳戶在賺、燈號變紅</b>：靠大盤賺的，不要加碼。</p><p><b>它不會很快。</b>訊號真的失效，一半的機會要 14 個月才變黃、25 個月才變紅。訊號其實有效，一年也有 13% 機率誤亮黃燈。</p><p>它只提醒，不會自動改規則、口數或停損。燈號變了會推播。</p>${wk_.length?`<p>現在有讓訊號變弱的環境：${wk_.join('、')}。當背景看就好，不用做什麼。</p>`:''}</div></details>`}
@@ -185,12 +200,13 @@ const stopLine=(e,s=1)=>`成交價 ${s>0?'−':'+'} ${f0(2*S.tx.atr)} 點（照�
 function verdict(){const c=calc(),sy=S.systems||{},L=sy.txLong||{},H=sy.txShort||{},ps=S.postShort,tw=S.sleeves?.tw,p=S.tx.close,C=CAPS.TW;
   const W=whenOf(S.tx.date),T=`${W.day} 08:45`,T9=`${W.day} 09:00`,pe=L.pending,ent=pe?.action==='enter',z=S.foreign?.z;
   const enterSteps=()=>{const half=/減半|最多半倉/.test(pe.why),big=/×1\.5/.test(pe.why),s=split(C,p,szL(levCap(p,S.tx.atr),half?.5:big?1.5:1)),st=[];
+    if(on8()&&(s.q||s.e))st.push([`這筆打 8 折：${long8(half?.5:big?1.5:1)}`,'現在是打 8 折的期間。下面寫的是平常的口數，請照這一行下']);
     if(tw&&+tw.held>0)st.push(['先賣掉 0050','09:00 開盤賣。期貨戶要先有足夠的保證金']);
     if(s.q)st.push([`${T} 買進微台 <b>${f0(s.q)} 口</b>`,'開盤就買，不用等價位']);
     if(s.e)st.push([`${T9} 買進正2（00631L）<b>約 ${wan(s.e)} 萬元</b>`,s.q?'補不夠 1 口的零頭':'資金不夠 1 口微台，全部用正2']);
     if(s.q||s.e)st.push([`成交後馬上掛停損：${stopLine(p)}`,`觸價單只掛日盤。碰到一次大約虧 ${wan(s.lev*C*2*S.tx.atr/p)} 萬元`],['回來這頁按「填寫部位」','之後停損和補倉會自動幫你算']);
     return{st,half,big,none:!s.q&&!s.e}};
-  const postStep=(t,n=0)=>{const q=shortQ(C,p,S.tx.atr);return[`${t} 放空${shortTxt()}，抱 1～2 天`,`${n&&q?`跟上面一起下，就是賣出 ${f0(n+q)} 口。`:''}停損：${stopLine(p,-1)}，日盤觸價單。夜盤另外掛緊急停損：成交價 + ${f0((2+NIGHTK())*S.tx.atr)} 點`]};
+  const postStep=(t,n=0)=>{const q=shortQ(C,p,S.tx.atr);return[`${t} 放空${shortTxt()}，抱 1～2 天`,`${on8()?`現在打 8 折：放空改成${short8()}。`:''}${n&&q&&!on8()?`跟上面一起下，就是賣出 ${f0(n+q)} 口。`:''}停損：${stopLine(p,-1)}，日盤觸價單。夜盤另外掛緊急停損：成交價 + ${f0((2+NIGHTK())*S.tx.atr)} 點`]};
   if(c){const sell=[c.m.qty?`${T} ${c.side>0?'賣出':'回補'}全部${UNIT[c.m.mul]} <b>${f0(c.m.qty)} 口</b>`:'',c.m.etf?`${T9} 賣掉全部${c.side>0?'正2':'反1'}`:''].filter(Boolean).map(x=>[x,'']);
     if(c.hit)return{lv:'out',head:'停損碰到了，|全部出場',sub:`${md(c.hit.d)} 已經碰到停損 ${f0(c.stop)}。還沒${c.side>0?'賣掉':'回補'}的話，下一個開盤就全部${c.side>0?'賣出':'回補'}。`,steps:[['確認部位都出掉了',c.side>0?'停損出場不放空':''],['按「填寫部位」→「已經出場，清除」','頁面就會改成找下一個訊號']]};
     if(c.side<0&&ent&&!W.past){const e=enterSteps();return{lv:'go',head:`${T}| |空單回補，|改做多`,sub:esc(pe.why),steps:[...sell,...e.st]}}
@@ -204,7 +220,7 @@ function verdict(){const c=calc(),sy=S.systems||{},L=sy.txLong||{},H=sy.txShort|
     return{lv:'calm',head:c.post?`繼續放空，|今天第 ${Math.max(1,c.days)} 天`:c.side>0?'繼續抱，|不用動作':'空單繼續抱，|不用動作',sub:`停損單掛在 ${f0(c.stop)}（只掛日盤）${c.nstop?`，夜盤緊急停損 ${f0(c.nstop)}（夜盤漲到就回補）`:''}。${c.days?gl:'損益等收盤後開始算。'}`}}
   if(ent){const e=enterSteps();if(e.none)return{lv:'near',head:'有做多訊號，|但資金太少|買不到',sub:`${esc(pe.why)}。淨值 ${f0(C)} 元不夠買 1 萬元的正2。`};return{lv:'go',head:`${T}| |做多${e.half?'（半倉）':e.big?'（VIX 加大）':''}`,sub:`${esc(pe.why)}。`,steps:e.st}}
   if(ps?.status==='pending')return{lv:'go',head:`${T}| |放空`,sub:'外資轉空，規則的多單在同一個開盤出場。抱 1～2 天，你沒有多單也可以做這筆。',steps:[postStep(T),['回來這頁按「填寫部位」','種類選「外資轉空後放空」，該回補時會提醒你']]};
-  if(H.pending?.action==='enter'){const w=whenOf(H.pending.signalDate,true),q=retailQ();return{lv:'go',head:`${w.day}| |08:45 放空`,sub:`${esc(H.pending.why)}。`,steps:q?[[`放空微台 <b>${f0(q)} 口</b>`,'是做多的一半'],[`停損：${stopLine(p,-1)}`,'']]:[['資金不夠 1 口微台，這次不做','']]}}
+  if(H.pending?.action==='enter'){const w=whenOf(H.pending.signalDate,true),q=retailQ();return{lv:'go',head:`${w.day}| |08:45 放空`,sub:`${esc(H.pending.why)}。`,steps:q?[[`放空微台 <b>${f0(q)} 口</b>`,on8()?`是做多的一半。現在打 8 折：${ret8()}`:'是做多的一半'],[`停損：${stopLine(p,-1)}`,'']]:[['資金不夠 1 口微台，這次不做','']]}}
   if(L.pos)return{lv:'calm',head:'規則抱著多單，|你目前空手',sub:`${md(L.pos.entryDate)} 在 ${f0(L.pos.entry)} 進場。想跟的話照常進場就好，停損用自己的進場價算；已經有單就按「填寫部位」。`};
   if(tw&&['buy','adjust','sell'].includes(tw.action)){const a=tw.action,amt=C*tw.weight;return{lv:a==='sell'?'out':'go',head:`${T9}| |${a==='buy'?'買進':a==='sell'?'賣掉':'調整'} 0050`,sub:`${esc(tw.why)}。`,steps:a==='sell'?[['全部賣掉，放現金','']]:[[`${a==='buy'?'買進':'調整到'}<b>約 ${wan(amt)} 萬元</b>（帳戶的 ${Math.round(tw.weight*100)}%）`,a==='buy'?'波動越大買越少':'和原本差 2 成以上才需要調']]}}
   const near=(L.near||[]).concat(H.near||[]);
@@ -233,7 +249,7 @@ function posHtml(){const c=calc();if(!c)return `<p>你還沒有填部位，頁�
     if(c.add||(c.target&&!c.topP)){const x=c.to(c.target),far=!c.addP||c.addP>c.px*1.15;R.push(rule(c.add?'go':'far',c.low&&!c.add?`收盤高於進場價 <b class="num nw">${f0(c.m.px)}</b>`:c.add||far?'賺錢後，實際槓桿低於目標的 9 成':`收盤 ≥ <b class="num nw">${f0(c.addP)}</b>`,'隔天開盤補口數，停損不變',`實際 ${c.eff.toFixed(2)} 倍，目標 ${c.target.toFixed(2)} 倍。${c.add?x.buy:c.low?`到時候大約${x.buy}`:far?'還很遠，先不用管':est(c.target,c.addP)}`))}
     if(!R.some(x=>/pill (go|bad)/.test(x)))R.push(rule('ok','以上都沒有',c.post?'繼續放空，不用看盤':'繼續抱，不用看盤',c.post?'停損固定不動':`${L?'最高價':'最低價'}${L?'超過':'低於'} ${f0(c.stop+c.side*3*c.atr)}，停損才會再往${L?'上':'下'}移`))}
   const tb=c.rows.slice().reverse().map(r=>`<tr><td>${md(r.d)}（${wk(r.d)}）</td><td class="n">${f0(r.c)}</td><td class="n">${f0(r.a)}</td><td class="n">${f0(r.stop)}${r.hit?' 碰到':r.moved?`（${r.moved>0?'+':'−'}${f0(Math.abs(r.moved))}）`:''}</td><td class="n ${c.pnlAt(r.hit?r.stop:r.c)<0?'neg':'pos'}">${yuan(c.pnlAt(r.hit?r.stop:r.c)).replace(' 元','')}</td></tr>`).join('');
-  return `<p class="mut sm">${L?'多單':'空單'}・${posName(c)}・${md(c.m.date)} 進場・${modeName(c.m.mode)}</p>
+  return `<p class="mut sm">${L?'多單':'空單'}・${posName(c)}・${md(c.m.date)} 進場・${modeName(c.m.mode)}${c.k8<1?'・進場時打 8 折，補口數也只補到 8 折':''}</p>
   ${c.days?'':'<p class="sm" style="margin-top:4px">剛進場，損益等收盤後開始算。</p>'}<p style="margin-top:4px"${c.days?'':' hidden'}><span class="big num ${c.pnl<0?'neg':'pos'}">${yuan(c.pnl)}</span></p><p class="mut sm"${c.days?'':' hidden'}>${c.hit?'碰到停損時的結果':`照 ${md(S.tx.date)} 收盤算`}，約淨值的 ${pc(c.pnl/c.C*100)}（${sg(c.R)}R），實際槓桿 ${c.eff.toFixed(2)} 倍</p>
   ${c.hit?'':ladder(c)}<h3 style="margin-top:14px">什麼情況要做什麼</h3><ul class="rules">${R.join('')}</ul>
   <details class="in2" id="dDay"><summary>停損怎麼算、每天的紀錄</summary><div class="bd sm"><p>一開始的停損＝進場價 ${f0(c.m.px)} ${L?'−':'+'} 2 × ATR ${f0(c.a0)} ＝ ${f0(c.stop0)}。${c.post?'這種空單的停損固定不動。':`之後每天收盤算「進場後${L?'最高':'最低'}價 ${f0(c.ext)} ${L?'−':'+'} 3 × 當天 ATR」，比較${L?'高':'低'}就移過去。`}</p>
@@ -488,6 +504,7 @@ const NOW=[
  ['0050 可以買嗎？',()=>{const e=S.etf;return !e?'think|0050 的資料還沒到。':e.above?'happy|0050 在季線上。沒有台指部位的時候，照規則可以抱。':`calm|0050 收 ${(+e.close).toFixed(2)}，在季線 ${(+e.ma60).toFixed(2)} 下面，照規則先不買。`},'0050'],
  ['台股現在貴嗎？',()=>{const c=fair();return !c?'think|公道價還沒算好。':`think|${c.idx>c.hi?'偏貴':c.idx<c.lo?'偏便宜':'在合理範圍'}，比中間值 ${pc((c.idx/c.mid-1)*100)}。不過貴可以更貴，所以規則不看這個進出場。`},'貴|便宜|公道'],
  ['下次什麼時候看？',()=>'calm|平日下午 5:15 以後看一次就好。中間不用一直開喵。','什麼時候看|幾點|多久看'],
+ ['現在要打 8 折嗎？',()=>{const v=S.lev8;return !v?'think|這個資料還沒到。':v.on?`worry|要。照規則做的帳戶離最高點 ${Math.abs(v.dd*100).toFixed(1)}%，下一筆進場打 8 折。已經抱著的單不用動。`:`happy|不用，用平常的口數。照規則做的帳戶離最高點 ${Math.abs(v.dd*100).toFixed(1)}%，掉到 15% 以上才打折。`},'8 ?折|八折|打折'],
  ['規則最近成績？',()=>{const a=S.ruleAccount;return !a?'think|還沒開始算。':`${a.eq>=1?'happy':'calm'}|從 ${md(a.start)} 到 ${md(a.date)}，照規則是 ${pc((a.eq-1)*100)}，離高點 ${Math.abs(a.dd*100).toFixed(1)}%。才幾天，看不出好壞喵。`},'成績|績效|最近.*(賺|賠)']];
 
 const TEACH=[
@@ -511,7 +528,7 @@ const TEACH=[
  ['補口數又是什麼？','teach|賺錢以後，同樣口數的槓桿會變小。掉到目標 9 成以下就補回來，這樣才有複利喵。','補口數|複利'],
  ['跳空是什麼？','teach|昨天收盤和今天開盤之間的那個洞。停損單在洞裡沒有用，所以倍數不能太大。','跳空',[['會跳多大？','think|2015 年以來，往下跳 3% 以上有 23 次，往上 17 次。去玩「拉拉看」就知道會虧多少。']]],
  ['回檔是什麼？',`teach|從最高點掉下來多少。回測最大是 −${Math.abs(BT.s.dd).toFixed(0)}%，可是參數差一點的版本，運氣差時會到約 −${Math.abs(BT.nb.dd[0]).toFixed(0)}%。要先想好自己受不受得了。`,'回檔'],
- ['回測能信嗎？',`think|只能信一半。規則是在同一段歷史裡挑出來的，真的做一定比較差。所以要看「中間值」：一年大約 ${BT.nb.cagr[2].toFixed(0)}%，回檔大約 ${Math.abs(BT.nb.dd[2]).toFixed(0)}%。`,'回測|能信|準嗎',[['那為什麼還要做？','calm|因為有規則，至少知道自己什麼時候會進、什麼時候會出。沒規則的時候，只剩心情。'],['規則會失效嗎？','worry|會有可能。所以有燈號：帳戶從高點掉 25% 要檢查，掉 35% 就暫停。']]],
+ ['回測能信嗎？',`think|只能信一半。規則是在同一段歷史裡挑出來的，真的做一定比較差。所以要看「中間值」：一年大約 ${BT.nb.cagr[2].toFixed(0)}%，回檔大約 ${Math.abs(BT.nb.dd[2]).toFixed(0)}%。`,'回測|能信|準嗎',[['那為什麼還要做？','calm|因為有規則，至少知道自己什麼時候會進、什麼時候會出。沒規則的時候，只剩心情。'],['規則會失效嗎？','worry|會有可能。所以有燈號：帳戶從高點掉 15%，下一筆打 8 折；掉 25% 要檢查，掉 35% 就暫停。']]],
  ['弱點是什麼？',`think|賺的錢很集中。${BT.n} 筆裡，最好的 5 筆就佔了 ${BT.top5}%。所以中間會無聊很久，而且不能漏掉那幾筆。`,'弱點|缺點'],
  ['錯過進場怎麼辦？','teach|原本的單還在，就照常進場，停損用自己的進場價。回測晚 1～5 天，平均還是賺的。','錯過|晚了',[['等跌回來再買？','worry+shake|不要等。68 筆裡有 28 筆不會跌回來，而且那些平均賺比較多。']]],
  ['轉倉怎麼做？','teach|進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」，停損跟著移一樣的點數。','轉倉|結算'],
@@ -590,7 +607,7 @@ const QZ=[   // 題目和答案都照「規則」分頁；第一個選項是正�
  ['微台 1 點是多少錢？',['10 元','50 元','200 元'],'小台 50 元，大台 200 元。'],
  ['美國散戶 z 到 −1.5，代表什麼？',['散戶大賣，買費半兩倍','散戶大買，放空台指','可以放假了'],'反著看。下週一晚上美股開盤買 USD。'],
  ['可能有大消息，照規則要做什麼？',['看倍數要不要減，方向不變','全部出清','反手放空'],'跳一次會虧超過帳戶 15% 才減。'],
- ['帳戶從高點掉了 35%，怎麼辦？',['先暫停，檢查規則','加倍賺回來','假裝沒看到'],'−25% 提醒檢查，−35% 暫停。'],
+ ['帳戶從高點掉了 35%，怎麼辦？',['先暫停，檢查規則','加倍賺回來','假裝沒看到'],'−15% 下一筆打 8 折，−25% 提醒檢查，−35% 暫停。'],
  ['VIX 26，可是台指在季線下，要加大嗎？',['不加大','加大 1.5 倍','加大 3 倍'],'要同時在季線和 200 日線上才加大。'],
  ['停損單可以往不利的方向移嗎？',['不可以','賠錢時可以','心情不好時可以'],'停損只往賺錢的方向移。'],
  ['這套規則一年大約出手幾次？',['8 次左右','每天','100 次'],'大部分的日子都不用動。']];
@@ -726,7 +743,7 @@ function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
   $('hero').dataset.lv=v.lv;$('vHead').innerHTML=v.head.split('|').map(x=>x===' '?x:`<span style="display:inline-block">${esc(x)}</span>`).join('');$('vSub').innerHTML=v.sub||'';$('vSteps').innerHTML=(v.steps||[]).map(([a,b])=>`<li><div>${a}${b?`<small>${b}</small>`:''}</div></li>`).join('');$('vSteps').hidden=!(v.steps||[]).length;
   const dt=dates();$('vMeta').innerHTML=`資料：台指和外資 ${md(S.tx.date)}（${wk(S.tx.date)}）收盤・費半 ${md(S.sox?.date)} 美股收盤・頁面同步 ${stamp(SYNC)}${dt.bad.length?`<br><b>還沒更新：${dt.bad.join('、')}</b>`:''}`;
   $('dates').innerHTML=`<ul class="dl">${dt.rows.map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join('')}</ul>`;$('datesX').textContent=dt.bad.length?`${dt.bad.length} 項還沒更新`:'都是最新的';
-  $('plan').innerHTML=planHtml();put('mkBox',mkHtml());put('evBox',evHtml());$('secHp').hidden=!S.health?.y1;put('hpBox',hpHtml());autoSync(dt);
+  $('plan').innerHTML=planHtml();put('mkBox',mkHtml());put('evBox',evHtml());$('secHp').hidden=!S.health?.y1&&!S.lev8;put('hpBox',hpHtml());autoSync(dt);
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
   put('pos',posHtml());put('sig',sigHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
@@ -787,12 +804,12 @@ addEventListener('scroll',bars,{passive:true});
 let rdSeen={},rdAl={},rdNew={},rdT={},rdLive=false;try{rdSeen=JSON.parse(localStorage.getItem('swingSeen')||'{}')||{}}catch(e){}
 const rdSave=()=>{try{localStorage.setItem('swingSeen',JSON.stringify(rdSeen))}catch(e){}};
 function rdSig(){const y=S.systems||{},L=y.txLong||{},X=y.soxLong||{},H=y.txShort||{},f=FNOW(),cur=f.skip?'skip':f.boost?'boost':f.half?'half':'full',p=S.tx.close,a=S.tx.atr,C=CAPS.TW,c=calc(),o={},ps=s=>[s.pos?.entryDate||'',s.pending?.action||''];
-  o.secPlan=[C,[cur,split(C,p,szL(levCap(p,a),{half:.5,boost:1.5}[cur]||1)).q,shortQ(C,p,a),retailQ()].join(),'口數或狀況變了'];
+  o.secPlan=[C,[cur,split(C,p,szL(levCap(p,a),{half:.5,boost:1.5}[cur]||1)).q,shortQ(C,p,a),retailQ(),+on8()].join(),'口數或狀況變了'];
   o.secMk=['',[ps(L),ps(X),ps(H),S.postShort?.status||''].join(),'規則的部位有變'];
   const t=evOld()?'':evItems().map(x=>x.title).sort().join();if(evAt())o.secEv=['',t,t&&'有新的消息要留意'];
   if(c)o.secPos=[JSON.stringify(MY),[Math.round(c.stop),+!!c.near,+!!c.zn].join(),`停損 ${f0(c.stop)}，狀態有變`];
   o.secSig=['',[S.foreign?.date,S.optForeign?.date,NX().usDate].join(),`新資料：外資 ${md(S.foreign?.date)}、美股 ${md(NX().usDate)}`];
-  const hp=S.health;if(hp?.y1)o.secHp=['',[hp.light,+(hp.y1[3]<-10),+!!(hp.err||hp.behind>=2)].join(),'健康檢查有變化'];
+  const hp=S.health;if(hp?.y1)o.secHp=['',[hp.light,+(hp.y1[3]<-10),+!!(hp.err||hp.behind>=2),+on8()].join(),'健康檢查有變化'];
   if(CAPS.US>0)o.usToday=['',[ps(X),S.sleeves?.us?.action||''].join(),'美國帳戶有變'];
   const q=EPS&&fair();if(q)o.dFair=['',q.idx>q.hi?'貴':q.idx<q.lo?'便宜':'合理','台股估值換區間了'];
   o.secTrk=[CAPS.US>0,['txLong','txShort',...(CAPS.US>0?['soxLong']:[])].map(k=>y[k]?.track?.n||0).join(),'有新的平倉紀錄'];

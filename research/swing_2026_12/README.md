@@ -80,7 +80,7 @@ lev8/ 資料夾：`python lev8/lev8.py`（回測、81 組）、`python lev8/lev8
 - 只有多單打折、放空照舊：84.3%、2.54、−17.2%，但 81 組夏普只有一半比較好，最差 5% 回檔 −25.8% → 沒有明顯比較好。
 
 ## 「行情差」的標準與油價（2026-12-24）
-regime/ 資料夾：先 `python regime/t0.py`（存 health/_cache/regime.pkl），再跑 r1.py（各種標準）、r2.py（帳戶回檔切換，含 5 年模擬）、oil.py（油價影響力）、oil2.py（放進規則、200 份錯開日期的油價）、oil3.py（靠幾次事件）。油價＝Yahoo CL=F（夏令時間日期早標一天，程式會修正）＋EIA 現貨（health/_cache/wti_spot.csv，FRED DCOILWTICO）。線上規則沒改。理想部位、不含成本。
+regime/ 資料夾：先 `python regime/t0.py`（存 health/_cache/regime.pkl），再跑 r1.py（各種標準）、r2.py（帳戶回檔切換，含 5 年模擬）、oil.py（油價影響力）、oil2.py（放進規則、200 份錯開日期的油價）、oil3.py（靠幾次事件）。油價＝Yahoo CL=F（夏令時間日期早標一天，程式會修正）＋EIA 現貨（health/_cache/wti_spot.csv，FRED DCOILWTICO）。12/24 上線成提醒（main 的 tools/signals.py lev8_state、頁面 l8Html），規則的口數沒改。理想部位、不含成本。線上算法和這裡比對過：打折的單相同，恢復日差 1 天。
 
 - 比法：每筆單用訊號日收盤的狀態決定用現在的倍數或 8 折，和「同樣平均倍數、不分時機」比；真實 2018/8～、2015/6～2018/8 各 81 組，加上 100 份假訊號跑 2000～2026。
 - 市場面標準（季線、200 日線、年線斜率、60～250 天報酬、離高點、VIX、ATR、標普／費半 200 日線、盤整、環境報酬）26 種都沒有比不分時機打折好；VIX ≥25 或 ATR ≥2% 時規則反而賺比較多。
