@@ -63,7 +63,7 @@ def compute(inp, index, idx_date, y, y_date, y_prev=None, today=None):
 
 def run(data_dir, offline=False):
     log = {}
-    tw = usmkt.update(data_dir, "^TWII", "twii_1d.csv", offline, log)
+    tw = usmkt.update(data_dir, "^TWII", "twii_1d.csv", offline, log, mk="TW")
     tn = usmkt.update(data_dir, "^TNX", "tnx_1d.csv", offline, log)
     inp = json.load(open(os.path.join(data_dir, "fair_inputs.json"), encoding="utf-8"))
     if not tw or not tn:

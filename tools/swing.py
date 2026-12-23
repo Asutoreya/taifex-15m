@@ -31,6 +31,7 @@ import csv, json, math, os, sys, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import usmkt  # noqa: E402
+import mktdays  # noqa: E402  休市日
 from datetime import datetime, timezone, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -404,6 +405,7 @@ def send(title, msg, prio=3):
     topic = os.environ.get("NTFY_TOPIC")
     if not topic or os.environ.get("SWING_LIVE") != "1":
         return False, "沒開推播（SWING_LIVE≠1 或沒 NTFY_TOPIC）"
+    title, msg = mktdays.fix_when(title), mktdays.fix_when(msg)      # 「明天」→ 正確的日子（凌晨推＝今天；週末、休市＝12/28（一））
     server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
     body = {"topic": topic, "title": title, "message": msg, "priority": prio, "tags": ["calendar"]}
     if os.environ.get("NOTIFY_CLICK"):

@@ -69,6 +69,24 @@ with open(os.path.join(tmp, "spx_1d.csv"), "w", newline="") as fh:
 rows = U.update(tmp, "^GSPC", "spx_1d.csv", offline=True)
 assert rows == spx and U.load(tmp)[0] == spx
 
+# 還沒收盤的那天不存（排程延遲到盤中才跑）
+from datetime import datetime as DT, timezone as TZ
+u = lambda *k: DT(*k, tzinfo=TZ.utc)
+assert not U.is_closed("2026-12-22", "US", u(2026, 12, 22, 18, 9)) and not U.is_closed("2026-12-22", "US", u(2026, 12, 22, 21, 10))   # 台北 02:09、05:10
+assert U.is_closed("2026-12-22", "US", u(2026, 12, 22, 21, 20)) and U.is_closed("2026-07-01", "US", u(2026, 7, 1, 20, 20))              # 冬令 05:20、夏令 04:20
+assert not U.is_closed("2026-07-01", "US", u(2026, 7, 1, 19, 50))
+assert not U.is_closed("2026-12-23", "TW", u(2026, 12, 23, 2, 28)) and U.is_closed("2026-12-23", "TW", u(2026, 12, 23, 6, 0))           # 台北 10:28、14:00
+keep_now = U.now_utc
+last_d = max(spx)
+U.now_utc = lambda: DT.fromisoformat(last_d + "T18:00:00+00:00")            # 最後一天美股還在盤中 → 那根不能留（檔案裡已經有的也清掉）
+rows = U.update(tmp, "^GSPC", "spx_1d.csv", offline=True)
+assert last_d not in rows and last_d not in U.load(tmp)[0] and len(rows) == len(spx) - 1
+U.now_utc = keep_now
+# 下一個訊號日：平常＝下一個平日；台股休市、美股照開 → 跟著最新的美股走
+assert U.next_signal_day("2026-12-22", {"2026-12-22": 1}) == "2026-12-23"
+assert U.next_signal_day("2026-12-24", {"2026-12-24": 1}) == "2026-12-28"
+assert U.next_signal_day("2026-12-31", {"2027-01-05": 1}, {}) == "2027-01-06"
+
 # swing.py：外資 z ≥ 1.5 的那天，標普急跌 → 不進場；費半弱 → 口數減半
 HDR = ["time", "open", "high", "low", "close", "volume", "contract", "session"]
 

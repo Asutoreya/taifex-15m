@@ -20,6 +20,10 @@
 """
 import csv, json, os, sys, urllib.request
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mktdays  # noqa: E402  台股／美股休市日
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
@@ -30,6 +34,23 @@ VIX_BOOST = 25.0     # VIX 收盤 ≥ 這個 → 不減半、槓桿 ×VIX_MULT
 VIX_MULT = 1.5
 MAX_AGE = 10         # 美股資料最多舊幾天（日曆天）
 FILES = {"^GSPC": "spx_1d.csv", "^SOX": "sox_1d.csv", "^VIX": "vix_1d.csv"}
+
+
+# 收盤（當地時間，留幾分鐘讓報價定案；台股報價晚 20 分鐘）。還沒收盤的那天不存：排程常延遲到盤中才跑，
+# Yahoo 會給還在變的當日K，2026/12/23 以前被當成收盤價（0050、加權指數、費半都發生過）。
+SESSION = {"US": ("America/New_York", (16, 16)), "TW": ("Asia/Taipei", (13, 55))}
+
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+def is_closed(d, mk="US", now=None):
+    """日期 d 的那個交易日收盤了沒（now＝有時區的時間，預設現在）。"""
+    tz, hm = SESSION[mk]
+    t = (now or now_utc()).astimezone(ZoneInfo(tz))
+    today = t.strftime("%Y-%m-%d")
+    return d < today or (d == today and (t.hour, t.minute) >= hm)
 
 
 def _get(url, timeout=30):
@@ -51,8 +72,8 @@ def read(data_dir, fname):
     return rows
 
 
-def update(data_dir, sym, fname, offline=False, log=None, rng="1y"):
-    """抓 Yahoo 日K併進 data/<fname>（保留最後 KEEP 根），回傳 {日期: [o,h,l,c]}（含 hist）。"""
+def update(data_dir, sym, fname, offline=False, log=None, rng="1y", mk="US"):
+    """抓 Yahoo 日K併進 data/<fname>（保留最後 KEEP 根），回傳 {日期: [o,h,l,c]}（含 hist）。mk＝市場，還沒收盤的那天不存。"""
     log = {} if log is None else log
     key = fname.split("_")[0]
     rows = read(data_dir, fname)
@@ -74,6 +95,7 @@ def update(data_dir, sym, fname, offline=False, log=None, rng="1y"):
             log[key] = "ok"
         except Exception as e:  # noqa
             log[key] = "ERR " + repr(e)[:150]
+    rows = {d: v for d, v in rows.items() if is_closed(d, mk)}
     keep = sorted(rows)[-KEEP:]
     with open(os.path.join(data_dir, fname), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["time", "open", "high", "low", "close"])
@@ -90,6 +112,14 @@ def _closes_before(rows, d):
 
 def _fresh(last, d):
     return (date.fromisoformat(d) - date.fromisoformat(last)).days <= MAX_AGE
+
+
+def next_signal_day(tx_date, *rows):
+    """下一個訊號日（給頁面預覽）：最後一根台指的下一個台股交易日；美股已經收到更後面（颱風假）就再往後，
+    這樣 risk_filter 一定看到最新的美股收盤。"""
+    d = mktdays.next_day(tx_date)
+    last = max((max(r) for r in rows if r), default="")
+    return d if d > last else mktdays.next_day(last)
 
 
 def risk_filter(spx, sox, d, vix=None, tw_above=None, tw_below200=None):
