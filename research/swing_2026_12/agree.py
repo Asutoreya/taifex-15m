@@ -1,6 +1,6 @@
 """swing.py（推播）和 signals.py（頁面）用全部歷史逐筆核對：進出場、停損、補倉、補口數、R。"""
 from live_backtest import *
-R_,tx,sx=rules(end='2026-12-17')
+R_,tx,sx=rules()
 T1=R_['txL'][1]
 st_={"lastBar":[b['d'] for b in tx if b['d']<'2018-08-09'][-1],"pos":None,"pending":None,"trades":[]}
 bars=[dict(b,ma60=b['ma']) for b in tx]; all_=[]

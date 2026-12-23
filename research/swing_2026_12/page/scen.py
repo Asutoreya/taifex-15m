@@ -1,10 +1,12 @@
 from shot import *
 import re
+REAL=copy.deepcopy(S); BD=[b[0] for b in S['txBars']]; B0,B1,B2=BD[-1],BD[-2],BD[-3]; NX='2026-12-23T10:30:00+08:00'; C0=S['tx']['close']; A0=S['tx']['atr']
+S['postShort']=None; S['foreign']['z']=.3   # 其他情境一律從「規則空手」開始
 D=lambda **k:{**copy.deepcopy(S),**k}
 def mod(f):
     s=copy.deepcopy(S); f(s); return s
-P=lambda cap=400000,us=0,**m:{"caps":{"TW":cap,"US":us},"myPos":({"dir":1,"mul":10,"qty":1,"etf":0,"mode":"half","px":39000,"date":"2026-12-10",**m} if m else None)}
-def pend(act,why,sysn='txLong',sd='2026-12-17'):
+P=lambda cap=400000,us=0,**m:{"caps":{"TW":cap,"US":us},"myPos":({"dir":1,"mul":10,"qty":1,"etf":0,"mode":"half","px":39000,"date":B2,**m} if m else None)}
+def pend(act,why,sysn='txLong',sd=B0):
     def f(s): s['systems'][sysn]['pending']={'action':act,'why':why,'signalDate':sd}; s['systems'][sysn]['status']=act
     return f
 def z(v):
@@ -19,26 +21,34 @@ def slv(**k):
 def both(*fs):
     def f(s): [g(s) for g in fs]
     return f
-ps=lambda **k:(lambda s:s.update(postShort={'entryDate':'2026-12-16','entry':37900.0,'stop':41600.0,'close':38529,'pct':-1.66,**k}))
+ps=lambda **k:(lambda s:s.update(postShort={'entryDate':B0,'entry':39700.0,'stop':43000.0,'nightStop':43900.0,'close':C0,'pct':1.9,'cut':False,'day1':{'date':B0,'chg':-820,'line':1617,'k':-.25},**k}))
+def fd(d,chg,line=1617):   # 進場日的外資單日變化；chg=None＝還沒到
+    def f(s): s['foreignDay']['rows']=[r for r in s['foreignDay']['rows'] if r[0]!=d]+([[d,chg,line,int(chg>line)]] if chg is not None else [])
+    return f
+po=lambda d,px=39700,**m:P(dir=-1,mode='post2',px=px,date=d,**m)
 W='外資期貨 z +1.62 ≥ +1.5'; X='<img src=x onerror=alert(1)>'
 SC=[('空手沒訊號',None,P()),('做多全倉 40萬，手上有0050',both(pend('enter',W),slv(held=.4,had=True,action='sell')),P()),('做多半倉 10萬',pend('enter',W+'；費半弱，口數減半'),P(cap=100000)),('做多 300萬',pend('enter',W),P(cap=3000000)),('做多 1萬',pend('enter',W),P(cap=10000)),
 ('外資轉空 有正2',z(-1.62),P(etf=80000,mode='full')),('碰停損',bars(33500,36000,33000),P(px=39000)),('接近停損',bars(33800,36000,33400),P(px=39000)),('外資接近出場',z(-1.2),P(px=39000)),
 ('補到全倉',both(bars(43500,43800,42000)),P(px=39000)),('補口數',bars(44500,44800,43000),P(mode='full',cap=640000,px=39000,etf=30000)),('補滿後等補口數',bars(40500,40800,39000),P(mode='full',cap=300000,px=39000)),('全倉、等補口數',None,P(mode='full',cap=250000)),('自己的單',None,P(mode='own',mul=50,qty=2)),('只有正2',None,P(qty=0,etf=160000)),
-('放空2天 第1天',None,P(dir=-1,mode='post2',px=37700,date='2026-12-17')),('放空2天 到期',None,P(dir=-1,mode='post2',px=37900,date='2026-12-16')),('放空2天 碰停損',bars(41000,42000,38000),P(dir=-1,mode='post2',px=37900,date='2026-12-16')),('空單 又做多',pend('enter',W),P(dir=-1,mode='retail',px=39000,date='2026-12-14')),('散戶空單抱著',None,P(dir=-1,mode='retail',px=39000,date='2026-12-14')),('散戶空單 z轉多',z(1.7),P(dir=-1,mode='own',px=39000,date='2026-12-14')),
-('規則放空待命',ps(status='pending',entry=None,entryDate=None,stopDist=3642),P()),('散戶放空',pend('enter','美國散戶 z +1.70 ≥ +1.5（散戶大買）且台指在季線下','txShort','2026-12-15'),P()),('規則有多單我空手',lambda s:s['systems']['txLong'].update(pos={'entryDate':'2026-12-15','entry':36500.0,'atr0':1880.0,'stop':33100,'ext':38575,'size':.5}),P()),('跟規則同日進場',lambda s:s['systems']['txLong'].update(pos={'entryDate':'2026-12-15','entry':36500.0,'atr0':1880.0,'stop':33100,'ext':38575,'size':.5}),P(px=36510,date='2026-12-15')),
+('放空 第1天 外資大量回補',fd(B0,2244),po(B0)),('放空 第1天 沒大量回補',fd(B0,-820),po(B0)),('放空 第1天 剛好等於門檻',fd(B0,1617),po(B0)),('放空 第1天 外資資料沒到',fd(B0,None),po(B0)),('放空 第2天 到期',fd(B1,-820),po(B1)),('放空 大量回補但多抱了1天',fd(B1,2244),po(B1)),('放空 碰停損',both(fd(B0,2244),bars(43500,43600,39000)),po(B0)),('放空 1天 又做多',both(fd(B0,2244),pend('enter',W)),po(B0)),
+('規則放空 外資大量回補',ps(status='cover',cut=True,day1={'date':B0,'chg':2244,'line':1617,'k':.69}),P()),('規則放空 抱第2天',ps(status='hold',daysLeft=1),P()),('規則放空 資料沒到',ps(status='hold',daysLeft=1,day1=None),P()),('規則放空 2天到期',ps(status='cover',entryDate=B1),P()),('舊資料格式',lambda s:(s.pop('foreignDay'),s.pop('postCutK'),s.update(postShort={'status':'hold','entryDate':B0,'entry':39700.0,'stop':43000.0,'nightStop':43900.0,'close':C0,'pct':1.9,'daysLeft':1})),po(B0)),('空單 又做多',pend('enter',W),P(dir=-1,mode='retail',px=39000,date=B2)),('散戶空單抱著',None,P(dir=-1,mode='retail',px=39000,date=B2)),('散戶空單 z轉多',z(1.7),P(dir=-1,mode='own',px=39000,date=B2)),
+('規則放空待命',ps(status='pending',entry=None,entryDate=None,stopDist=3642),P()),('散戶放空',pend('enter','美國散戶 z +1.70 ≥ +1.5（散戶大買）且台指在季線下','txShort',B1),P()),('規則有多單我空手',lambda s:s['systems']['txLong'].update(pos={'entryDate':B1,'entry':36500.0,'atr0':1880.0,'stop':33100,'ext':38575,'size':.5}),P()),('跟規則同日進場',lambda s:s['systems']['txLong'].update(pos={'entryDate':B1,'entry':36500.0,'atr0':1880.0,'stop':33100,'ext':38575,'size':.5}),P(px=36510,date=B1)),
 ('買0050',slv(want=True,action='buy',weight=.21,weightIf=.21,why='0050 在季線上（+3.2%）'),P()),('調0050',slv(want=True,action='adjust',held=.5,weight=.21,why='台指波動變大：50% → 21%'),P()),('抱0050',slv(want=True,action='hold',held=.25,weight=.25,why='x'),P()),('賣0050',slv(action='sell',held=.5,why='0050 在季線下（-0.5%）'),P()),
 ('接近訊號',lambda s:s['systems']['txLong'].update(near=['外資 z +1.21，接近進場線 +1.5']),P()),('美國帳戶買',pend('enter',W,'soxLong'),P(us=300000)),('美國帳戶抱',lambda s:s['systems']['soxLong'].update(pos={'entryDate':'2026-12-10','entry':9000.0,'stop':8300.0,'atr0':500}),P(us=300000)),
-('濾網擋住',lambda s:s['usFilter'].update(spx20=-.061,skip=True),P()),('惡意文字',both(pend('enter',X),lambda s:s['systems']['txLong'].update(near=[X])),P()),('美國買EWT',lambda s:s['sleeves']['us'].update(action='buy',weight=.21,why='0050 在季線上（+3.2%）'),P(us=300000,px=39000)),('剛進場沒有K線',None,P(date='2026-12-18',px=38600))]
+('濾網擋住',lambda s:s['usFilter'].update(spx20=-.061,skip=True),P()),('惡意文字',both(pend('enter',X),lambda s:s['systems']['txLong'].update(near=[X])),P()),('美國買EWT',lambda s:s['sleeves']['us'].update(action='buy',weight=.21,why='0050 在季線上（+3.2%）'),P(us=300000,px=39000)),('剛進場沒有K線',None,P(date='2026-12-23',px=38600)),
+('真實狀態 現在 空手',lambda s:s.update(copy.deepcopy(REAL)),P()),('真實狀態 現在 有跟這筆空單',lambda s:s.update(copy.deepcopy(REAL)),po(B0,px=39713)),('規則放空待命 看空手多單',both(ps(status='pending',entry=None,entryDate=None,stopDist=3090),z(-2.3)),P(mode='full',px=39000))]
 async def main2():
     async with async_playwright() as pw:
         b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
         for i,(n,f,pr) in enumerate(SC):
             s=mod(f) if f else S
-            p=await page(b,world(s,pr),w=360)
-            t=await p.evaluate("""()=>({lv:hero.dataset.lv,h:vHead.textContent,s:vSub.textContent,st:[...document.querySelectorAll('#vSteps li')].map(x=>x.innerText.replace(/\\n/g,' | ')),r:[...document.querySelectorAll('#pos .rules li')].map(x=>x.innerText.replace(/\\n/g,' | ')),pnl:document.querySelector('#pos .big')?.textContent,sub:[...document.querySelectorAll('#pos>p')].map(x=>x.textContent).join(' ／ '),box:document.querySelector('#sig .box')?.innerText.replace(/\\n/g,' | '),us:usToday.hidden?'':usBox.innerText.replace(/\\n/g,' | '),img:document.querySelectorAll('img').length})""")
-            print(f"\n### {n} [{t['lv']}] {t['h']}\n   {t['s']}"); [print('   步驟',x) for x in t['st']]
+            p=await page(b,world(s,pr),w=360,now=NX if '現在' in n else None)
+            t=await p.evaluate("""()=>({lv:hero.dataset.lv,h:vHead.textContent,s:vSub.textContent,st:[...document.querySelectorAll('#vSteps li')].map(x=>x.innerText.replace(/\\n/g,' | ')),r:[...document.querySelectorAll('#pos .rules li')].map(x=>x.innerText.replace(/\\n/g,' | ')),pnl:document.querySelector('#pos .big')?.textContent,sub:[...document.querySelectorAll('#pos>p')].map(x=>x.textContent).join(' ／ '),box:document.querySelector('#sig .box')?.innerText.replace(/\\n/g,' | '),us:usToday.hidden?'':usBox.innerText.replace(/\\n/g,' | '),img:document.querySelectorAll('img').length,mk:document.querySelector('#mkBox>div').innerText.replace(/\\n/g,' | ')})""")
+            st0=await p.evaluate("document.getElementById('stale').hidden?'':document.getElementById('stale').textContent")
+            print(f"\n### {n} [{t['lv']}] {t['h']}\n   {t['s']}"); [print('   步驟',x) for x in t['st']]; st0 and print('   提示',st0)
             if t['r']: print('   部位',t['sub'],t['pnl']); [print('     -',x) for x in t['r']]
             if n in('濾網擋住','空手沒訊號'): print('   ',t['box'])
+            if '規則放空' in n or '真實' in n or n=='舊資料格式': print('   規則部位',t['mk'])
             if t['us']: print('   美國',t['us'])
             o=await over(p)
             if o or p.errs or t['img']: print('   !!!',o,p.errs,t['img'])

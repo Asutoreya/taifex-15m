@@ -30,7 +30,7 @@ nm=lambda k:np.round(np.percentile([x[k] for x in nb],[5,25,50,75,95]),2); print
 def tr_row(x,held=False):
     a=[q for q in x.get('adds',[])]; return [x['entryDate'],('期貨' if '外資期貨' in x['entryWhy'] else '選擇權')+('（半倉）' if x['size']<1 else '（VIX 加大）' if x['size']>1 else ''),x['exitDate'],x['pct'],x['wR'],x['why'][:4] if '停損' in x['why'] else '外資轉空',[q['kind'] for q in a]]
 t=R_['txL'][1]; rows=[tr_row(x) for x in t[-12:]]
-pr=[['放空',p['entryDate'],p['exitDate'],round((p['entry']-p['exit'])/p['entry']*100,2),p['why']] for p in R_['runs'] if p['exitDate']][-8:]
+pr=[['放空',p['entryDate'],p['exitDate'],round((p['entry']-p['exit'])/p['entry']*100,2),p['why']] for p in R_['runs'] if p['exitDate']][-12:]
 p=R_['txL'][0]; print('持有中',p and (p['entryDate'],p['entry'],p['stop'],p['size'],swing.eff_lev(p),swing.target_lev(p)))
 gp=[x['gapA'] for x in t]; print('跳空',len(gp),np.mean(gp).round(3),np.std(gp,ddof=1).round(3))
 R0,tx0,sx0=rules(end='2026-12-10'); us_=us(R0,sx0,tx0,volw=True); su=line('美國帳戶',us_); usd=[(d,USD[d][1]*FX[FK[bisect.bisect_right(FK,d)-1]][1]/USD['2018-08-08'][1]/FX[FK[bisect.bisect_right(FK,'2018-08-08')-1]][1]) for d in [b['d'] for b in sx0] if d>='2018-08-09' and d in USD]; sud=line('USD 不動（台幣）',usd)
