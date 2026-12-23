@@ -14,7 +14,7 @@
 
 另外每天記：零件帳本（拿掉一個零件差多少）、會讓訊號變弱的環境（WEAK）、資料檢查、把微台外資也算進去的 z（zTmf）、美元趨勢（觀察中的外匯方案，usd）。
 
-輸出：data/health.csv（一天一列，只往後加、不回頭改；2026/12/23 以前是回算，back=1）、data/health.json（最新一天＋文字）。
+輸出：data/health.csv（一天一列，只往後加、不回頭改；2026/12/23 以前是回算，back=1）、data/health.json（最新一天＋文字；縮小版放進 signals.json 的 health 給頁面卡片）。
 有狀況才推播：燈號變色、現行參數近一年比鄰近 9 組少賺超過 PAR_LOW、紀錄落後 GAP_DAYS 個交易日、程式出錯（一天最多一次）。測試：python tests/test_health.py。用法：python tools/health.py [--data DIR] [--offline]
 """
 import bisect, csv, json, math, os, sys, time, traceback
@@ -540,6 +540,13 @@ def build(data_dir, offline=False, now=None, nshift=SHIFTS):
            "usd": u and {"date": max(k for k in usd if k <= r["date"]), "mid": u[0], "up": bool(u[1]), "since": u[2], "from": u[3], "exit": u[4]},
            "series": [[q["date"], round(float(q["conf"]), 3)] for q in rows[-WIN:]][::5] + [[r["date"], round(float(r["conf"]), 3)]],
            "log": log}
+    out["avg"] = {k: base["sum"]["2018/8～2026/12"][k] for k in ("rule", "env", "sig", "par")}
+    out["ago"] = round(float(rows[-21]["conf"]) * 100) if len(rows) > 20 else None      # 20 個交易日前的把握度（頁面卡片用）
+    mon = {}
+    for q in rows:
+        if q["date"] >= "2027":
+            mon[q["date"][:7]] = round(float(q["conf"]) * 100)
+    out["mon"] = [[k, v] for k, v in sorted(mon.items())]                              # 2027 起每月最後一天；以前的寫在頁面裡
     out["text"] = words(out, base)
     out["behind"] = sum(q > r["date"] for q in D)                                # 還有幾個交易日沒記（當天資料還沒到是 1）
     out["secs"] = round(time.time() - t0, 1)
@@ -582,8 +589,16 @@ if __name__ == "__main__":
     except Exception as e:  # noqa
         traceback.print_exc()
         print("推播", fail(dd_, e))
+        try:
+            S.put_health(dd_)
+        except Exception:  # noqa
+            pass
         sys.exit(1)
     j["push"] = notify(j, ev)
     json.dump(j, open(os.path.join(dd_, "health.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    try:
+        S.put_health(dd_)      # 頁面的「規則健康檢查」卡片讀 signals.json 的 health
+    except Exception as e:  # noqa
+        print("signals.json 沒補上 health：", e)
     print(f"規則健康檢查 {j['date']}：新增 {n} 天，{j['secs']} 秒", j["log"])
     print("\n".join(j["text"]))

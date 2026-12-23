@@ -109,6 +109,13 @@ try:
     assert H.build(data, offline=True, nshift=5)[1] == 0 and open(os.path.join(data, "health.csv"), encoding="utf-8").read() == two
     r = list(csv.DictReader(open(os.path.join(data, "health.csv"), encoding="utf-8")))[-1]
     assert abs(float(r["env"]) + float(r["sig"]) + float(r["par"]) - float(r["rule"])) < .002
+    # 頁面卡片的縮小版：補進 signals.json，其他欄位不動
+    json.dump({"updated": "x", "health": None}, open(os.path.join(data, "signals.json"), "w"))
+    S.put_health(data)
+    o = json.load(open(os.path.join(data, "signals.json"), encoding="utf-8"))
+    b_ = o["health"]
+    assert o["updated"] == "x" and b_["date"] == days[-1] and b_["conf"] == round(j["conf"] * 100) and b_["y1"][0] == round(j["y1"]["rule"]) and b_["avg"] == [78, 24, 32, 22] and b_["err"] is None and b_["ago"] == 90
+    assert len(json.dumps(b_)) < 420 and S.load_health(tmp) is None
     assert len(j["parts"]) == len(H.PARTS) and j["text"][0].startswith("綠燈") and j["behind"] == 0
     # 紀錄落後 2 個交易日 → 推一次；下一次還是落後就不再推
     cut = lambda k: {q: v for q, v in frows.items() if q in days[:len(days) - k]}
