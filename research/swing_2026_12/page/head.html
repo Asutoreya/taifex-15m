@@ -17,7 +17,8 @@
 :root:has(#hero[data-lv=go]){--s1:light-dark(#4fdc98,#03201b);--s2:light-dark(#eaffdb,#12805a);--m1:light-dark(#b9efb4,#12694b);--m2:light-dark(#7fdb86,#0b4836);--m3:light-dark(#3cba6c,#062e24);--hi:light-dark(#032c19,#fff);--bg:light-dark(#eef9f0,#070c0a)}
 :root:has(#hero[data-lv=near]){--s1:light-dark(#ffc14d,#1f1133);--s2:light-dark(#fff4d3,#a0521c);--m1:light-dark(#ffdf9f,#713721);--m2:light-dark(#ffc26a,#4b2520);--m3:light-dark(#f79f3e,#2c171b);--hi:light-dark(#3a1d00,#fff);--bg:light-dark(#fff7ea,#0d0a08)}
 :root:has(#hero[data-lv=out]){--s1:light-dark(#ff8877,#210819);--s2:light-dark(#ffe6da,#a92f3c);--m1:light-dark(#ffc0b0,#752133);--m2:light-dark(#ff9686,#4d1627);--m3:light-dark(#ef635a,#2d0d1a);--hi:light-dark(#46070e,#fff);--bg:light-dark(#fff2ef,#0e0809)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}:root[data-ui=light]{color-scheme:light}:root[data-ui=dark]{color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}/* Claude 的框架會在 html 寫死 style="color-scheme:…"，所以自己選的要 !important 才蓋得過 */
+:root[data-ui=light]{color-scheme:light!important}:root[data-ui=dark]{color-scheme:dark!important}
 *{box-sizing:border-box;min-width:0}html{scroll-padding-top:76px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--rd);overflow-x:clip;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
