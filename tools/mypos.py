@@ -28,6 +28,9 @@ import sys
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mktdays  # noqa: E402  休市日
+
 TPE = timezone(timedelta(hours=8))
 EXIT_Z, NEAR_Z = 1.5, 1.0
 NEAR_ATR_DAILY, NEAR_ATR_INTRA = 0.5, 0.3
@@ -151,6 +154,7 @@ def send(title, msg, prio=3):
     live = os.environ.get("NOTIFY_LIVE") == "1" or os.environ.get("SWING_LIVE") == "1"
     if not topic or not live:
         return False, "沒開推播（NOTIFY_LIVE／SWING_LIVE≠1 或沒 NTFY_TOPIC）"
+    title, msg = mktdays.fix_when(title), mktdays.fix_when(msg)
     server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
     body = {"topic": topic, "title": title, "message": msg, "priority": prio, "tags": ["moneybag"],
             "click": os.environ.get("MYPOS_CLICK", "https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq")}

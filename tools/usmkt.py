@@ -22,6 +22,9 @@ import csv, json, os, sys, urllib.request
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mktdays  # noqa: E402  台股／美股休市日
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
 KEEP = 400
@@ -112,13 +115,11 @@ def _fresh(last, d):
 
 
 def next_signal_day(tx_date, *rows):
-    """下一個訊號日（給頁面預覽）：最後一根台指的下一個平日；美股已經收到更後面（台股休市）就用美股最新一天的隔天，
+    """下一個訊號日（給頁面預覽）：最後一根台指的下一個台股交易日；美股已經收到更後面（颱風假）就再往後，
     這樣 risk_filter 一定看到最新的美股收盤。"""
-    d = date.fromisoformat(tx_date) + timedelta(days=1)
-    while d.weekday() >= 5:
-        d += timedelta(days=1)
-    last = max((max(r) for r in rows if r), default=None)
-    return max(d.isoformat(), (date.fromisoformat(last) + timedelta(days=1)).isoformat() if last else "")
+    d = mktdays.next_day(tx_date)
+    last = max((max(r) for r in rows if r), default="")
+    return d if d > last else mktdays.next_day(last)
 
 
 def risk_filter(spx, sox, d, vix=None, tw_above=None, tw_below200=None):

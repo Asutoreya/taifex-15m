@@ -49,6 +49,7 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swing  # noqa: E402  daily_bars / add_atr / send
 import usmkt  # noqa: E402  美股濾網
+import mktdays  # noqa: E402  台股／美股休市日
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import foreign  # noqa: E402
 import opt_foreign  # noqa: E402
@@ -672,6 +673,8 @@ def build(data_dir, offline=False):
     us_pend = any(p[0] == "enter" for p in soxL[2] if not soxL[0])
     us_next = bool(soxL[0] and not leaving(soxL))
     t, s = tx[-1], sox[-1]
+    if date.today().year > mktdays.YEAR or (date.today().year == mktdays.YEAR and date.today().month == 12):
+        log["holidays"] = f"休市日只到 {mktdays.YEAR} 年，要補 tools/mktdays.py"
     out = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "ruleStart": RULE_START, "log": log,
         "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1), "ma200": t.get("ma200") and round(t["ma200"], 1)},
@@ -692,6 +695,7 @@ def build(data_dir, offline=False):
         # 下一個訊號日的預覽：最新的美股收盤＋最新的台指收盤（頁面「下一個進場訊號」用）
         "usNext": usmkt.risk_filter(spx_rows, sox_rows, usmkt.next_signal_day(t["d"], spx_rows, sox_rows, vix_rows), vix_rows, tw_above(t["d"]), tw_below200(t["d"])),
         "sleeves": {"tw": sleeve(es, longs + [(txS[0], txS[1])], tw_pend, tw_next, tx), "us": sleeve(es, [(soxL[0], soxL[1])], us_pend, us_next, tx)},
+        "hol": mktdays.upcoming(t["d"]),
         "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
         "fair": load_fair(data_dir),
     }
@@ -917,12 +921,16 @@ def us_open_tpe(d):
 
 
 def us_when(sig):
-    """訊號日（台股日期）→ 執行的美股日：訊號日之後的下一個平日；回傳「M/D（週）台北 HH:MM」。"""
-    import datetime as _dt
-    x = _dt.date.fromisoformat(sig) + _dt.timedelta(days=1)
-    while x.weekday() >= 5:
-        x += _dt.timedelta(days=1)
-    return f"{x.month}/{x.day}（{'一二三四五六日'[x.weekday()]}）台北 {us_open_tpe(x.isoformat())} 美股開盤"
+    """訊號日（台股日期）→ 執行的美股日：訊號日之後的下一個美股交易日；回傳「M/D（週）台北 HH:MM」。"""
+    x = mktdays.next_day(sig, "US")
+    return f"{mktdays.md(x)}台北 {us_open_tpe(x)} 美股開盤"
+
+
+def us_tonight(d):
+    """台股日期 d 收盤後決定的 EWT：當晚美股開盤；當天美股休市就順延。"""
+    if mktdays.is_open(d, "US"):
+        return f"今晚台北 {us_open_tpe(d)} 美股開盤"
+    return us_when(d)
 
 
 def now_tpe():
@@ -930,11 +938,8 @@ def now_tpe():
 
 
 def cover_late(d, now=None):
-    """資料日 d 的下一個 08:45 開盤過了沒（用星期推，不扣國定假日）：""＝還沒；"now"＝過了、日盤還在走；"next"＝那個日盤也收了。"""
-    x = date.fromisoformat(d) + timedelta(days=1)
-    while x.weekday() >= 5:
-        x += timedelta(days=1)
-    n, x = (now or now_tpe()).strftime("%Y-%m-%d %H:%M"), x.isoformat()
+    """資料日 d 的下一個 08:45 開盤過了沒（扣掉週末和休市日）：""＝還沒；"now"＝過了、日盤還在走；"next"＝那個日盤也收了。"""
+    n, x = (now or now_tpe()).strftime("%Y-%m-%d %H:%M"), mktdays.next_day(d)
     return "" if n < f"{x} 08:45" else "now" if n < f"{x} 13:45" else "next"
 
 
@@ -997,7 +1002,7 @@ def notify(out, data_dir):
             out.setdefault("push", {})["post"] = r
             if ok:
                 st["post"] = k
-    for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天 09:00 開盤", "0050"), "us": ("美國帳戶 EWT", f"今晚台北 {us_open_tpe(out['tx']['date'])} 美股開盤", "EWT")}.items():
+    for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天 09:00 開盤", "0050"), "us": ("美國帳戶 EWT", us_tonight(out["tx"]["date"]), "EWT")}.items():
         sl = (out.get("sleeves") or {}).get(key)
         if sl and sl["action"] in ("buy", "sell", "adjust"):
             k = f"etf_{key}|{sl['action']}|{sl['date']}"

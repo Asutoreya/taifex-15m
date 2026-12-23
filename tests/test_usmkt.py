@@ -84,7 +84,7 @@ assert last_d not in rows and last_d not in U.load(tmp)[0] and len(rows) == len(
 U.now_utc = keep_now
 # 下一個訊號日：平常＝下一個平日；台股休市、美股照開 → 跟著最新的美股走
 assert U.next_signal_day("2026-12-22", {"2026-12-22": 1}) == "2026-12-23"
-assert U.next_signal_day("2026-12-25", {"2026-12-24": 1}) == "2026-12-28"
+assert U.next_signal_day("2026-12-24", {"2026-12-24": 1}) == "2026-12-28"
 assert U.next_signal_day("2026-12-31", {"2027-01-05": 1}, {}) == "2027-01-06"
 
 # swing.py：外資 z ≥ 1.5 的那天，標普急跌 → 不進場；費半弱 → 口數減半

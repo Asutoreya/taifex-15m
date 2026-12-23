@@ -370,7 +370,7 @@ assert not S.busy_open("2026-02-06", [(None, [S.post_runs(bb, None, [zt], hi)[0]
 # 下一個 08:45 過了沒
 from datetime import datetime as DT
 for d, now, want in (("2026-12-22", DT(2026, 12, 22, 17, 0), ""), ("2026-12-22", DT(2026, 12, 23, 8, 44), ""), ("2026-12-22", DT(2026, 12, 23, 8, 45), "now"),
-                     ("2026-12-22", DT(2026, 12, 23, 13, 45), "next"), ("2026-12-25", DT(2026, 12, 28, 8, 0), ""), ("2026-12-25", DT(2026, 12, 28, 9, 0), "now")):
+                     ("2026-12-22", DT(2026, 12, 23, 13, 45), "next"), ("2026-12-24", DT(2026, 12, 25, 9, 0), ""), ("2026-12-24", DT(2026, 12, 28, 8, 0), ""), ("2026-12-24", DT(2026, 12, 28, 9, 0), "now")):
     assert S.cover_late(d, now) == want, (d, now, S.cover_late(d, now))
 # 推播：1 天／2 天的原因、時間過了、資料晚到補推一次，同一則不重複
 sent, keep = [], (S.swing.send, S.now_tpe)
@@ -429,4 +429,5 @@ S.fetch_cftc_year = lambda y: {"2026-12-21": 7.0}; S.now_tpe = lambda: datetime(
 n_, s_ = S.update_cftc(tmp4, False, {})
 assert s_ == {"2026-12-21": "2026-12-24"} and S.load_seen(os.path.join(tmp4, "cftc_nq.csv")) == s_ and S.load_cftc(os.path.join(tmp4, "cftc_nq.csv")) == n_
 S.fetch_cftc_year, S.now_tpe = keep_f, keep_n
+assert S.us_when("2026-12-24").startswith("12/28（一）台北 22:30") and S.us_tonight("2026-12-24").startswith("今晚") and S.us_tonight("2026-07-03").startswith("7/6")
 print("test_signals 24 OK")
