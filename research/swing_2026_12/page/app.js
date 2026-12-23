@@ -731,22 +731,35 @@ const NAVS={today:[['secPlan','買多少','wallet','#2f6bff'],['secMk','規則�
 const ico=(k,c)=>`<span class="ic" style="--c:${c}"><svg class="i" aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
 for(const [id,,k,c] of Object.values(NAVS).flat())if(id!=='secLog')$(id).querySelector('h2,summary').insertAdjacentHTML('afterbegin',ico(k,c));
 let JT='',JL='',JA=0;   // JL＝剛點的捷徑：捲到定位後先維持亮著，自己捲走才換
-function jumps(t){JT=t;const h=NAVS[t].map(([id,n,k,c])=>`<button type="button" data-j="${id}">${ico(k,c)}${n}</button>`).join('');$('jumps').innerHTML=h;$('sub').innerHTML=h;$('jumps').scrollLeft=0;JL='';spy();jEdge()}
+function jumps(t){JT=t;const h=NAVS[t].map(([id,n])=>`<button type="button" data-j="${id}">${n}</button>`).join('');$('jumps').innerHTML=h;$('sub').innerHTML=h;$('jumps').scrollLeft=0;JL='';spy();jEdge()}
 function spy(){if(JL&&Date.now()-JA>1200){const q=$(JL).getBoundingClientRect().top;if(q<-160||q>innerHeight*.75)JL=''}let on=JL,m=-1e9;const y=innerWidth>=1000?90:150;for(const [id] of NAVS[JT]||[]){const e=$(id),n=e.hidden;document.querySelectorAll(`[data-j="${id}"]`).forEach(b=>b.hidden=n);const t=e.getBoundingClientRect().top;if(!JL&&!n&&t<=y&&t>m+4){on=id;m=t}}   // 兩欄並排時算左邊那張
-  document.querySelectorAll('[data-j]').forEach(b=>{const s=b.dataset.j===on,w=b.getAttribute('aria-current')==='true';if(s===w)return;if(!s){b.removeAttribute('aria-current');return}b.setAttribute('aria-current','true');const p=b.parentElement;if(p.id==='jumps')p.scrollTo({left:b.offsetLeft-60,behavior:calmMotion()?'auto':'smooth'})})}
+  document.querySelectorAll('[data-j]').forEach(b=>{const s=b.dataset.j===on,w=b.getAttribute('aria-current')==='true';if(s===w)return;if(!s){b.removeAttribute('aria-current');return}b.setAttribute('aria-current','true');const p=b.parentElement;if(p.id==='jumps')p.scrollTo({left:b.offsetLeft-(p.clientWidth-b.offsetWidth)/2,behavior:calmMotion()?'auto':'smooth'})})}
 for(const t of ['wheel','touchmove'])addEventListener(t,()=>{if(Date.now()-JA>300)JL=''},{passive:true});
 let spyT=0;addEventListener('scroll',()=>{if(!spyT)spyT=requestAnimationFrame(()=>{spyT=0;spy()})},{passive:true});
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-j]');if(!b)return;const d=$(b.dataset.j);if(d.tagName==='DETAILS')d.open=true;JL=b.dataset.j;JA=Date.now();spy();d.scrollIntoView({behavior:calmMotion()?'auto':'smooth',block:'start'})});
-/* 捷徑列：滑鼠可以按住拖、也有左右箭頭（觸控照原本滑） */
-const JR=$('jumps');let JD=null,JM=false;const hasMouse=()=>document.documentElement.classList.add('ms');
+/* 捷徑列：滑鼠按住拖，放開有慣性，拉過頭會彈回來；也有左右箭頭（觸控用瀏覽器原本的滑動） */
+const JR=$('jumps'),hasMouse=()=>document.documentElement.classList.add('ms'),jMax=()=>JR.scrollWidth-JR.clientWidth;
+let JD=null,JM=false,JX=false,JZ=0,JO=0;   // JD＝正在按、JM＝真的在拖、JX＝這次放開不算點、JZ＝慣性動畫、JO＝拉過頭多少
 if(matchMedia('(hover:hover) and (pointer:fine)').matches)hasMouse();addEventListener('pointermove',function f(e){if(e.pointerType==='mouse'){hasMouse();removeEventListener('pointermove',f)}},{passive:true});
-function jEdge(){const m=JR.scrollWidth-JR.clientWidth;JR.classList.toggle('more',m>2);$('jL').hidden=JR.scrollLeft<=2;$('jR').hidden=JR.scrollLeft>=m-2}
-JR.addEventListener('pointerdown',e=>{JM=false;if(e.pointerType==='mouse'&&!e.button)JD={x:e.clientX,l:JR.scrollLeft}});
-JR.addEventListener('pointermove',e=>{if(!JD)return;if(!e.buttons){JD=null;JR.classList.remove('drag');return}const d=e.clientX-JD.x;if(!JM){if(Math.abs(d)<6)return;JM=true;JR.classList.add('drag');try{JR.setPointerCapture(e.pointerId)}catch(x){}}JR.scrollLeft=JD.l-d});
-for(const t of ['pointerup','pointercancel'])addEventListener(t,()=>{JD=null;JR.classList.remove('drag');setTimeout(()=>JM=false,0)});
-JR.addEventListener('click',e=>{if(JM){JM=false;e.preventDefault();e.stopPropagation()}},true);   // 拖完放開不算點
+function jEdge(){const m=jMax();JR.classList.toggle('more',m>2);$('jL').hidden=JR.scrollLeft<=2;$('jR').hidden=JR.scrollLeft>=m-2}
+const jOver=v=>{JO=v;JR.style.translate=v?`${v.toFixed(1)}px 0`:''},jBack=()=>{JR.classList.add('back');jOver(0)};
+function jFling(v){let x=JR.scrollLeft,t=performance.now();const m=jMax(),step=n=>{const dt=Math.min(40,Math.max(0,n-t));t=n;x+=v*dt;v*=Math.exp(-dt/325);   // 325＝和 iPhone 捲動差不多的減速
+    if(x<0||x>m){JR.scrollLeft=x<0?0:m;JZ=0;const o=Math.max(-24,Math.min(24,-v*26));if(Math.abs(o)>2){JR.classList.add('back');jOver(o);setTimeout(()=>{if(!JD)jBack()},120)}return}
+    JR.scrollLeft=x;JZ=Math.abs(v)>.02?requestAnimationFrame(step):0};JZ=requestAnimationFrame(step)}
+JR.addEventListener('pointerdown',e=>{JM=false;JX=!!JZ;cancelAnimationFrame(JZ);JZ=0;if(e.pointerType==='mouse'&&!e.button&&jMax()>2){JR.classList.remove('back');JD={x:e.clientX,l:JR.scrollLeft,s:[]}}});
+JR.addEventListener('pointermove',e=>{if(!JD)return;if(!e.buttons){jUp();return}if(!JM){if(Math.abs(e.clientX-JD.x)<5)return;JM=JX=true;JD.x=e.clientX;JR.classList.add('drag');try{JR.setPointerCapture(e.pointerId)}catch(x){}}
+  JD.s.push([e.timeStamp,e.clientX]);while(JD.s.length>2&&e.timeStamp-JD.s[0][0]>90)JD.s.shift();
+  const x=JD.l-(e.clientX-JD.x),m=jMax(),o=x<0?x:x>m?x-m:0;JR.scrollLeft=x;if(o||JO)jOver(o?-Math.sign(o)*46*(1-1/(Math.abs(o)/110+1)):0)});
+function jUp(e){const d=JD;if(!d)return;JD=null;JR.classList.remove('drag');setTimeout(()=>JX=false,0);if(!JM)return;JM=false;if(JO){jBack();return}
+  const a=d.s[0],z=d.s[d.s.length-1];if(!e||calmMotion()||!a||z[0]-a[0]<8||e.timeStamp-z[0]>70)return;const v=Math.max(-4,Math.min(4,-(z[1]-a[1])/(z[0]-a[0])));if(Math.abs(v)>.06)jFling(v)}
+for(const t of ['pointerup','pointercancel'])addEventListener(t,jUp);
+JR.addEventListener('click',e=>{if(JX){JX=false;e.preventDefault();e.stopPropagation()}},true);   // 拖完放開、或按住讓它停下來，都不算點
 JR.addEventListener('dragstart',e=>e.preventDefault());JR.addEventListener('scroll',jEdge,{passive:true});new ResizeObserver(jEdge).observe(JR);
-for(const [k,d] of [['jL',-1],['jR',1]])$(k).addEventListener('click',()=>JR.scrollBy({left:d*JR.clientWidth*.7,behavior:calmMotion()?'auto':'smooth'}));
+for(const [k,d] of [['jL',-1],['jR',1]])$(k).addEventListener('click',()=>{cancelAnimationFrame(JZ);JZ=0;JR.scrollBy({left:d*JR.clientWidth*.7,behavior:calmMotion()?'auto':'smooth'})});
+/* 往下看內容時把上下兩列收起來，往回捲一點就出現；點捷徑跳過去時不收 */
+let LY=scrollY,DY=0;function bars(){const r=document.documentElement.classList,y=scrollY,d=y-LY;LY=y;if(!d)return;if(Date.now()-JA<1300||y<120||y+innerHeight>document.documentElement.scrollHeight-60){DY=0;r.remove('down');return}
+  DY=(d>0)===(DY>0)?DY+d:d;if(DY>36)r.add('down');else if(DY<-12)r.remove('down')}
+addEventListener('scroll',bars,{passive:true});
 const dark=()=>{const r=document.documentElement,u=r.dataset.ui||r.dataset.theme;return u?u==='dark':matchMedia('(prefers-color-scheme:dark)').matches};
 function look(u,save){const go=()=>{const r=document.documentElement;if(u==='auto')delete r.dataset.ui;else r.dataset.ui=u;document.querySelectorAll('[data-th]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===u));$('thBtn').setAttribute('aria-label',dark()?'換成淺色':'換成深色')};
   if(save){try{localStorage.setItem('swingUi',u)}catch(e){}}if(save&&document.startViewTransition&&!calmMotion())document.startViewTransition(go);else go()}
