@@ -180,6 +180,34 @@ def z_all(p=CSV_P):
     return {h["date"]: h["z"] for h in z_hist(load(p)) if h["z"] is not None}
 
 
+def _sd(w):
+    """樣本標準差；不到 40 筆回 None。"""
+    if len(w) < 40:
+        return None
+    m = sum(w) / len(w)
+    return (sum((x - m) ** 2 for x in w) / (len(w) - 1)) ** 0.5 or None
+
+
+def day_changes(rows):
+    """外資淨部位的單日變化：{日期: {"chg": 比前一個交易日的變化（口，正＝回補／加多）, "sd": 前 60 個單日變化的樣本標準差（不含當天）, "k": chg ÷ sd}}。
+    signals.py 的外資轉空後放空用：進場那天 k > 0.5（外資大量回補）→ 只放空 1 天（2026/12/23 起）。"""
+    ds = sorted(rows)
+    nv = [rows[d]["net"] for d in ds]
+    ch = [b - a for a, b in zip(nv, nv[1:])]          # ch[i]＝ds[i+1] 那天的變化
+    out = {}
+    for i, c in enumerate(ch):
+        sd = _sd(ch[max(0, i - WIN):i])
+        if sd:
+            out[ds[i + 1]] = {"chg": c, "sd": sd, "k": c / sd}
+    return out
+
+
+def next_sd(rows):
+    """下一個交易日要用的標準差（最近 60 個單日變化，含最新一天）；資料不夠回 None。"""
+    nv = [rows[d]["net"] for d in sorted(rows)]
+    return _sd([b - a for a, b in zip(nv, nv[1:])][-WIN:])
+
+
 def compute(rows):
     """回傳 foreign.json 內容。"""
     hist = z_hist(rows)

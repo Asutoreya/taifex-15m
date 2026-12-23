@@ -360,7 +360,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
                  f"（淨值以 {equity / 10000:,.1f} 萬估；請用自己帳戶的淨值在頁面重算）"]
     elif pend and pend["action"] == "exit":
         out["status"], out["title"] = "exit", "日線波段｜明天 08:45 開盤出場"
-        lines = ["微台和正2 全部出場；同一個開盤放空 2 天（放空另外推播）",
+        lines = ["微台和正2 全部出場；同一個開盤放空，抱 1～2 天（放空另外推播）",
                  f"理由：外資期貨 z {pend['z']:+.2f}（≤−1.5）",
                  f"進場 {pos['entryDate'][5:]} @ {pos['entry']:,.0f}，今收 {b['c']:,.0f}（{b['c'] - pos['entry']:+,.0f} 點）"]
     elif pos:
@@ -374,7 +374,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
                  + ("；半倉" if half else "；VIX 加大" if pos.get("size", 1.0) > 1 else ""),
                  "接下來：",
                  f"・日盤盤中跌到 {pos['stop']:,} → 馬上全部出場（夜盤跌破不用動，隔天 08:45 開盤還在停損下就開盤出）",
-                 f"・外資期貨 z ≤ −1.5（現在 {z:+.2f}）→ 隔天開盤出場，同時放空 2 天" if z is not None else "・外資資料缺"]
+                 f"・外資期貨 z ≤ −1.5（現在 {z:+.2f}）→ 隔天開盤出場，同時放空 1～2 天" if z is not None else "・外資資料缺"]
         if half:
             lines.append(f"・停損移到 {pos['entry']:,.0f} 以上，而且收盤 ≥ {pos['entry'] + INIT_K * pos['atr0']:,.0f} → 隔天補到全倉")
         elif ap:
