@@ -1,4 +1,4 @@
-"""tools/health.py 假資料測試：假訊號、淨值算法和 signals.rule_equity 一致、三塊相加、把握度、只往後加、燈號變才推播。"""
+"""tools/health.py 假資料測試：假訊號、淨值算法和 signals.rule_equity 一致、三塊相加、把握度、只往後加、有狀況才推播。"""
 import csv, json, math, os, random, shutil, sys, tempfile
 from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
@@ -98,7 +98,7 @@ try:
     H.save_log(os.path.join(data, "health.csv"), H.COLS, seed)
     H.save_log(os.path.join(data, "health_parts.csv"), ["date"] + [k for k, _ in H.PARTS], [{"date": k, **{q: 0 for q, _ in H.PARTS}} for k in days[-90:-5]])
     j, n, ch = H.build(data, offline=True, nshift=5)
-    assert n == 4 and j["date"] == days[-2] and not ch, (n, j["date"], ch)                       # 缺外資的最後一天沒有記
+    assert n == 4 and j["date"] == days[-2] and not ch and j["behind"] == 1, (n, j["date"], ch)  # 缺外資的最後一天沒有記
     assert [q for q in j["checks"] if q["name"] == "外資期貨"][0]["ok"] is False
     one = open(os.path.join(data, "health.csv"), encoding="utf-8").read()
     foreign.save(frows, os.path.join(data, "foreign.csv"))                                       # 外資到了
@@ -109,15 +109,44 @@ try:
     assert H.build(data, offline=True, nshift=5)[1] == 0 and open(os.path.join(data, "health.csv"), encoding="utf-8").read() == two
     r = list(csv.DictReader(open(os.path.join(data, "health.csv"), encoding="utf-8")))[-1]
     assert abs(float(r["env"]) + float(r["sig"]) + float(r["par"]) - float(r["rule"])) < .002
-    assert len(j["parts"]) == len(H.PARTS) and j["text"][0].startswith("綠燈")
+    assert len(j["parts"]) == len(H.PARTS) and j["text"][0].startswith("綠燈") and j["behind"] == 0
+    # 紀錄落後 2 個交易日 → 推一次；下一次還是落後就不再推
+    cut = lambda k: {q: v for q, v in frows.items() if q in days[:len(days) - k]}
+    H.save_log(os.path.join(data, "health.csv"), H.COLS, seed); H.save_log(os.path.join(data, "health_parts.csv"), ["date"] + [k for k, _ in H.PARTS], [{"date": k, **{q: 0 for q, _ in H.PARTS}} for k in days[-90:-5]])
+    foreign.save(cut(2), os.path.join(data, "foreign.csv"))
+    j, n, ch = H.build(data, offline=True, nshift=5)
+    assert j["behind"] == 2 and ch == ["behind"], (j["behind"], ch)
+    json.dump(j, open(os.path.join(data, "health.json"), "w"))
+    assert H.build(data, offline=True, nshift=5)[2] == []
+    # 參數那一塊近一年跌破門檻 → 推一次；本來就在門檻下就不再推（窗縮成 5 天：舊的 5 天各 +1，新的 5 天小很多）
+    def again(low):
+        H.save_log(os.path.join(data, "health.csv"), H.COLS, [{**q, "par": 1} for q in seed])
+        keep, (H.PAR_LOW, H.WIN) = (H.PAR_LOW, H.WIN), (low, 5)
+        r = H.build(data, offline=True, nshift=5)
+        H.PAR_LOW, H.WIN = keep
+        return r
+    foreign.save(frows, os.path.join(data, "foreign.csv"))
+    p1 = again(-99)[0]["y1"]["par"]
+    assert p1 < 4, p1
+    assert again((5 + p1) / 2)[2] == ["par"] and again(p1 - .1)[2] == [] and again(6)[2] == []
+    # 程式出錯：一天只推一次，下次成功就清掉
+    sent = []
+    swing.send, old = (lambda *a, **k: sent.append(a) or (True, "ok")), swing.send
+    t = datetime(2026, 12, 24, 9, tzinfo=timezone.utc)
+    H.fail(data, ValueError("壞掉"), t); H.fail(data, ValueError("壞掉"), t + timedelta(hours=2))
+    assert len(sent) == 1 and "沒跑成功" in sent[0][0] and json.load(open(os.path.join(data, "health.json"), encoding="utf-8"))["err"]["day"] == "2026-12-24"
+    H.fail(data, ValueError("壞掉"), t + timedelta(days=1))
+    assert len(sent) == 2 and "err" not in H.build(data, offline=True, nshift=5)[0]
+    swing.send = old
 finally:
     shutil.rmtree(tmp)
 
-# 7 燈號沒變不推播；變了才推
+# 7 沒有狀況不推播；每種狀況各推一次
 sent = []
 swing.send, old = (lambda *a, **k: sent.append(a) or (True, "ok")), swing.send
-assert H.notify({**j, "light": "yellow"}, False) is None and not sent
-H.notify({**j, "light": "yellow", "conf": .58}, True)
-assert len(sent) == 1 and "黃燈" in sent[0][0] and "不改口數" in sent[0][1], sent
+y = {**j, "light": "yellow", "conf": .58, "y1": {**j["y1"], "par": -12.0}}
+assert H.notify(y, []) is None and not sent
+H.notify(y, ["light", "par", "behind"])
+assert len(sent) == 3 and "黃燈" in sent[0][0] and "少賺 12%" in sent[1][0] and "資料沒到齊" in sent[2][0] and all("不改規則" in q[1] for q in sent), sent
 swing.send = old
 print("test_health 全部通過")
