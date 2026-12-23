@@ -29,7 +29,7 @@ def zfull(rows):
     return Z
 ZT=zfull(foreign.load(R+'data/foreign.csv'))
 ZO=zfull(opt_foreign.load(R+'data/opt_foreign.csv'))
-ZU=signals.retail_z(signals.load_cftc(R+'data/cftc_nq.csv') if len(signals.load_cftc(R+'data/cftc_nq.csv'))>300 else signals.seed_cftc(R+'data'))
+ZU=signals.retail_z(signals.weekly_cftc(signals.load_cftc(R+'data/cftc_nq.csv') if len(signals.load_cftc(R+'data/cftc_nq.csv'))>300 else signals.seed_cftc(R+'data'),signals.load_seen(R+'data/cftc_nq.csv')))
 SPX=rd(W+'yahoo_us/y_us_spx.csv','date') if 'time' not in open(W+'yahoo_us/y_us_spx.csv').readline() else rd(W+'yahoo_us/y_us_spx.csv')
 SPX.update(rd(R+'data/spx_1d.csv'))
 SOX=rd(R+'data/hist/sox_1d.csv'); SOX.update(rd(R+'data/sox_1d.csv'))
