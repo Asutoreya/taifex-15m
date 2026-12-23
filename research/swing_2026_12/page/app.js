@@ -73,7 +73,7 @@ const retLate=()=>{const t=today(),w=pd(t).getDay(),k=w===6&&mins()>=375?5:w===6
 function dates(){const e=expTW(),u=expUS(),R=[],late=(d,x)=>d&&d<x?` <b class="neg">晚了，應有 ${md(x)}</b>`:'';
   R.push(['台指收盤',`${md(S.tx.date)}（${wk(S.tx.date)}）${late(S.tx.date,e)}`],['外資期貨 z',`${md(S.foreign?.date)}${late(S.foreign?.date,e)}`],['外資選擇權 z',`${md(S.optForeign?.date)}${late(S.optForeign?.date,e)}`]);
   R.push(['費半收盤',`${md(S.sox?.date)} 美股${late(S.sox?.date,u)}`],['標普 500、費半離 200 日線',`${md(NX().usDate)} 美股${late(NX().usDate,u)}`],['VIX',`${md(NX().vixDate)} 美股${late(NX().vixDate,u)}`],['0050',`${md(S.etf?.date)}${late(S.etf?.date,e)}`],['美國散戶 z',`${md(S.retail?.report)} 的部位${retLate()?' <b class="neg">晚了</b>':''}`]);
-  if(S.fair?.date)R.push(['加權指數（公道價）',`${md(S.fair.date)}${late(S.fair.date,e)}`],['美國 10 年債',md(S.fair.y10Date)]);const ep=[EPS?.updated,S.fair?.inputsUpdated].filter(Boolean).sort().pop();if(ep)R.push(['EPS 預估',`${md(ep)} 整理${ep<addD(today(),-10)?' <b class="neg">晚了</b>':'（每週日更新）'}`]);if(evAt())R.push(['突發消息檢查',`${stamp(EV.checkedAt)}${evOld()?' <b class="neg">晚了</b>':''}`]);
+  if(S.fair?.date)R.push(['加權指數（公道價）',`${md(S.fair.date)}${late(S.fair.date,e)}`],['美國 10 年債',md(S.fair.y10Date)]);const ep=[EPS?.updated,S.fair?.inputsUpdated].filter(Boolean).sort().pop();if(ep)R.push(['EPS 預估',`${md(ep)} 整理${ep<addD(today(),-10)?' <b class="neg">晚了</b>':'（每週日更新）'}`]);if(S.health?.date)R.push(['規則健康檢查',`${md(S.health.date)}${S.health.behind>=2?' <b class="neg">落後，資料沒到齊</b>':''}`]);if(evAt())R.push(['突發消息檢查',`${stamp(EV.checkedAt)}${evOld()?' <b class="neg">晚了</b>':''}`]);
   return{rows:R,bad:R.filter(r=>/晚了/.test(r[1])).map(r=>r[0])}}
 function mkHtml(){const L=S.systems?.txLong||{},X=S.systems?.soxLong||{},H=S.systems?.txShort||{},ps=S.postShort,z=S.foreign?.z,c=S.tx.close,x=S.sox?.close,blk=[];
   const row=(k,v,w)=>`<li><div class="c">${k}</div><div class="a">${v}</div>${w?`<div class="w">${w}</div>`:''}</li>`,TW='日盤 08:45–13:45',US=`台北 ${usOpen(today())}–${usOpen(today())==='22:30'?'05:00':'04:00'}`;
@@ -135,6 +135,24 @@ const posName=c=>`${[c.m.qty?`${UNIT[c.m.mul]||'台指'} ${f0(c.m.qty)} 口`:'',
 const MODES={1:[['half','照規則的多單・半倉'],['full','照規則的多單・全倉'],['boost','照規則的多單・VIX 加大'],['own','自己另外下的單（不補倉）']],'-1':[['post2','外資轉空後放空（1～2 天）'],['retail','美國散戶訊號的空單'],['own','自己另外下的單']]};
 const modeName=m=>({half:'半倉，之後可以補滿',full:'全倉',boost:'VIX 加大（1.5 倍，最多 3 倍）',own:'自己另外下的單',post2:'外資轉空後放空（1～2 天）',retail:'美國散戶訊號'}[m]||'');
 
+/* ---------- 規則健康檢查：外資訊號還有沒有效（signals.json 的 health，tools/health.py 每天收盤後算）。只提醒，不改規則 ---------- */
+const HC=__HC__;   // 以前每月最後一天的把握度（回算）；2027 起接 health.mon
+const HL={green:['ok','正常'],yellow:['near','要檢查'],red:['bad','可能失效']};
+function hpSay(h){const r=h.y1[0]>=0;return h.light==='green'?(r?['訊號還有效，照規則做就好。','']:['帳戶近一年在賠，但訊號還有效。是環境差，不是規則壞了。',''])
+  :h.light==='yellow'?['證據變弱了。規則照做，先看成交有沒有照規則、資料有沒有晚。','y']:r?['近一年有賺，但多半是靠大盤，不是靠外資訊號。先不要加碼，重新檢查規則。','r']:['外資訊號很可能沒用了。先停下來，重新檢查規則再做。','r']}
+function hpHtml(){const h=S.health;if(!h||!h.y1)return'';const [cl,nm]=HL[h.light]||HL.green,[say,bx]=hpSay(h),a=h.y1,b=h.avg,p=h.conf,n=x=>sg(x,0),mx=Math.max(...a.slice(1).map(Math.abs),1);
+  const bad=h.err||h.behind>=2,W={net:'外資期貨淨多單超過 2 萬口',calm:'波動很低',ma200:'台指貼近 200 日線'},wk_=(h.weak||[]).map(k=>W[k]).filter(Boolean);
+  const bar=(t,v,w)=>`<div class="hb"><b>${t}</b><span class="tk"><i class="${v<0?'m':''}" style="width:${Math.abs(v)/mx*100}%"></i></span><span class="n">${n(v)}%</span><small>${w}</small></div>`;
+  return `<div class="sig" style="padding-top:2px"><div class="t"><span>外資訊號還有效的把握<b class="v">${p}%</b><span class="dt">${md(h.date)} 收盤${h.ago!=null&&Math.abs(h.ago-p)>=1?`，20 個交易日前 ${h.ago}%`:''}</span></span><span class="pill ${cl}">${nm}</span></div>
+<div class="mt" role="img" aria-label="把握度 ${p}%，60% 以上正常，40% 以下可能失效"><i class="r" style="left:0;width:40%"></i><i class="y" style="left:40%;width:20%"></i><i class="g" style="left:60%;right:0"></i><em style="left:40%">40</em><em style="left:60%">60</em><b style="left:${Math.min(100,Math.max(0,p))}%"></b></div>
+${bx?`<div class="box ${bx}" style="margin-top:0"><b>${say}</b></div>`:`<p><b>${say}</b></p>`}</div>
+${bad?`<div class="box y">${h.err?`${md(h.err)} 沒有跑成功，`:'後面幾天的資料還沒到齊，'}上面是 ${md(h.date)} 的結果。進出場訊號不受影響。</div>`:''}${a[3]<-10?`<div class="box y">現行參數近一年比鄰近參數少賺 ${-a[3]}%，以前多賺的可能是運氣。</div>`:''}
+<details class="in2" id="hpSrc"><summary>近一年的賺賠從哪來</summary><div class="bd"><p>到 ${md(h.date)} 的 250 個交易日，照規則做 <b>${n(a[0])}%</b>（回測，每天報酬直接相加）：</p><div class="hbs">${bar('大盤環境',a[1],'訊號亂給也會賺到的')}${bar('外資訊號',a[2],'真正靠外資資料多賺的')}${bar('剛好選到的參數',a[3],'最可能是運氣，以後會變少')}</div><p class="sm mut">2018 年 8 月起平均一年 ${n(b[0])}%＝環境 ${b[1]}＋訊號 ${b[2]}＋參數 ${b[3]}。真的外資訊號贏過 ${h.beat}% 的假訊號。</p></div></details>
+<details class="in2" id="hpTrend"><summary>把握度走勢</summary><div class="bd">${hpFig(h)}<p class="sm mut">每月最後一天。2026/12/23 以前是用歷史資料回算，那段期間每天最低 64%（2017/4）。</p></div></details>
+<details class="in2" id="hpHow"><summary>燈號怎麼看</summary><div class="bd sm"><p><b>60% 以上</b>正常、<b>40～60%</b>要檢查、<b>40% 以下</b>可能失效。只看外資訊號那一塊，不受大盤漲跌影響。</p><p><b>帳戶在賠、燈號正常</b>：環境差，規則沒壞。<br><b>帳戶在賺、燈號變紅</b>：靠大盤賺的，不要加碼。</p><p><b>它不會很快。</b>訊號真的失效，一半的機會要 14 個月才變黃、25 個月才變紅。訊號其實有效，一年也有 13% 機率誤亮黃燈。</p><p>它只提醒，不會自動改規則、口數或停損。燈號變了會推播。</p>${wk_.length?`<p>現在有讓訊號變弱的環境：${wk_.join('、')}。當背景看就好，不用做什麼。</p>`:''}</div></details>`}
+function hpFig(h){const [y0,m0]=HC.from.split('-').map(Number),T=(y,m)=>(y-y0)*12+m-m0,cur=T(+h.date.slice(0,4),+h.date.slice(5,7)),q=HC.v.map((v,i)=>[i,v]);for(const [k,v] of h.mon||[])q[T(+k.slice(0,4),+k.slice(5,7))]=[T(+k.slice(0,4),+k.slice(5,7)),v];q[cur]=[cur,h.conf];
+  const P=q.filter(Boolean),X=i=>30+i/Math.max(1,cur)*286,Y=v=>132-v*1.18,ln=(v,t)=>`<line x1="30" x2="316" y1="${Y(v)}" y2="${Y(v)}" class="hl"/><text x="24" y="${Y(v)+4}" text-anchor="end">${v}</text>`,ys=[];for(let y=y0+1;y<=+h.date.slice(0,4);y++)if(y%2===0)ys.push(y);
+  return `<svg class="hpf" viewBox="0 0 360 154" role="img" aria-label="2015 年以來把握度走勢，現在 ${h.conf}%">${ln(60)}${ln(40)}${ys.map(y=>`<text x="${X(T(y,1))}" y="150" text-anchor="middle">${y}</text>`).join('')}<line x1="30" x2="316" y1="132" y2="132" class="ax"/><path d="${P.map(([i,v],j)=>`${j?'L':'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}" class="pl"/><circle cx="${X(cur)}" cy="${Y(h.conf)}" r="4" class="pt"/><text x="${X(cur)+8}" y="${Y(h.conf)+5}" class="now">${h.conf}%</text></svg>`}
 /* ---------- 突發消息：只管倍數，不管方向（live/events，每天 17:41 由排程寫入） ---------- */
 let EV=null;const EVMAX=15;                               // 跳空一次最多虧帳戶的 15%
 const evAt=()=>{const t=Date.parse(EV?.checkedAt);return isNaN(t)?0:t},evOld=()=>!evAt()||Date.now()-evAt()>54*36e5;   // 週五到週日隔 48 小時
@@ -474,6 +492,7 @@ const NOW=[
 
 const TEACH=[
  ['z 是什麼？','teach|外資這 5 天的部位變化，比平常大多少。0 是普通，+1.5 以上是明顯轉多，−1.5 以下是明顯轉空。','z ?(是|值)',[['為什麼看 5 天？','think|回測裡 5 天效果最好，但換成 6 天就差很多。這是整套規則最脆弱的地方，我不想騙你喵。'],['什麼時候公布？','teach|期交所每天約 15:00 公布，這頁大約 17:13 更新。']]],
+ ['規則會不會失效？','think|會，任何規則都可能。所以每天收盤後都做一次「規則健康檢查」，看外資訊號還有沒有效。60% 以上是正常喵。','失效|過擬合|健康檢查|還有(效|用)',[['會很快發現嗎？','teach|不會。訊號真的壞掉，一半的機會要 14 個月才變黃燈。只看賺賠的方法都有這個限制。'],['在賠就是壞了嗎？','teach|不一定。大盤環境差的時候，好的規則也會賠。所以要把環境和訊號分開看。']]],
  ['ATR 是什麼？','teach|最近 20 天，平均一天會動幾點。停損、口數都用它算。波動大就買少一點。','atr'],
  ['R 是什麼？','teach|1R 就是全倉的單碰一次停損會虧的錢。賺 +2R，就是賺了兩次停損的錢。用 R 看，才不會被金額嚇到。','^r|1r'],
  ['停損放哪裡？','teach|一開始是進場價往外 2 倍 ATR。多單在下面，空單在上面。成交後馬上掛，只掛日盤喵。','停損.*(哪|多少|怎)',[['會被掃到再漲回去嗎？','think|會，而且會發生好幾次。但是沒停損的那一次，可能就沒有下一次了。'],['可以往下移一點嗎？','angry+shake|不行！只能往賺錢的方向移。']]],
@@ -707,7 +726,7 @@ function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
   $('hero').dataset.lv=v.lv;$('vHead').innerHTML=v.head.split('|').map(x=>x===' '?x:`<span style="display:inline-block">${esc(x)}</span>`).join('');$('vSub').innerHTML=v.sub||'';$('vSteps').innerHTML=(v.steps||[]).map(([a,b])=>`<li><div>${a}${b?`<small>${b}</small>`:''}</div></li>`).join('');$('vSteps').hidden=!(v.steps||[]).length;
   const dt=dates();$('vMeta').innerHTML=`資料：台指和外資 ${md(S.tx.date)}（${wk(S.tx.date)}）收盤・費半 ${md(S.sox?.date)} 美股收盤・頁面同步 ${stamp(SYNC)}${dt.bad.length?`<br><b>還沒更新：${dt.bad.join('、')}</b>`:''}`;
   $('dates').innerHTML=`<ul class="dl">${dt.rows.map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join('')}</ul>`;$('datesX').textContent=dt.bad.length?`${dt.bad.length} 項還沒更新`:'都是最新的';
-  $('plan').innerHTML=planHtml();put('mkBox',mkHtml());put('evBox',evHtml());autoSync(dt);
+  $('plan').innerHTML=planHtml();put('mkBox',mkHtml());put('evBox',evHtml());$('secHp').hidden=!S.health?.y1;put('hpBox',hpHtml());autoSync(dt);
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
   put('pos',posHtml());put('sig',sigHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
@@ -725,7 +744,7 @@ $('form').addEventListener('submit',e=>{e.preventDefault();const m={dir:+$('mDir
   const er=!(m.px>0)?'請填進場價。':!m.qty&&!m.etf?'口數和 ETF 金額至少要填一個。':Math.abs(m.px/S.tx.close-1)>.6||m.avg&&Math.abs(m.avg/m.px-1)>.6?'進場價和現在的台指差太多，請再確認一次。':'';if(er){$('mErr').textContent=er;return}MY=m;keep();closeForm();$('hPos').scrollIntoView({block:'start'})});
 for(const k of ['TW','US']){const el=$('cap'+k);el.addEventListener('input',()=>{const r=el.value.replace(/[^\d]/g,''),v=+r;if(v>=10000||(k==='US'&&r!=='')){CAPS[k]=v;keep();render()}});el.addEventListener('blur',showCaps)}
 /* ---------- 介面：外觀切換、段落捷徑（手機在上面、電腦在側邊欄）。只管畫面，不碰資料 ---------- */
-const NAVS={today:[['secPlan','買多少','wallet','#2f6bff'],['secMk','規則的部位','clock','#12a594'],['secEv','突發消息','bolt','#f4552f'],['secJp','拉拉看','pull','#f0588f'],['secPos','我的部位','pin','#8a56f0'],['secSig','進場訊號','signal','#0c9bdc'],['usToday','美國帳戶','globe','#3f62d8'],['dDates','資料日期','data','#6b7489'],['dFair','貴不貴','tag','#d98a00']],
+const NAVS={today:[['secPlan','買多少','wallet','#2f6bff'],['secMk','規則的部位','clock','#12a594'],['secEv','突發消息','bolt','#f4552f'],['secJp','拉拉看','pull','#f0588f'],['secPos','我的部位','pin','#8a56f0'],['secSig','進場訊號','signal','#0c9bdc'],['secHp','健康檢查','heart','#e0435c'],['usToday','美國帳戶','globe','#3f62d8'],['dDates','資料日期','data','#6b7489'],['dFair','貴不貴','tag','#d98a00']],
   rules:[['secDay','每天做什麼','today','#2f6bff'],['s-flat','空手','circle','#6b7489'],['s-long','抱多單','up','#0f9d58'],['s-post','轉空後放空','swap','#e0701a'],['s-short','抱空單','down','#d63a2f'],['d-size','要買多少','ruler','#2f6bff'],['d-ev','減倍數','bolt','#f4552f'],['d-word','名詞','help','#8a56f0'],['d-faq','怎麼辦','wrench','#12a594'],['d-us','美國帳戶','globe','#3f62d8'],['d-weak','弱點','shield','#d98a00'],['secLog','更新紀錄','news','#6b7489']],
   results:[['secTrk','實戰追蹤','pulse','#0f9d58'],['secExp','可以期待多少','target','#8a56f0'],['secBt','回測','results','#2f6bff']]};
 const ico=(k,c)=>`<span class="ic" style="--c:${c}"><svg class="i" aria-hidden="true"><use href="#i-${k}"/></svg></span>`;
@@ -773,12 +792,13 @@ function rdSig(){const y=S.systems||{},L=y.txLong||{},X=y.soxLong||{},H=y.txShor
   const t=evOld()?'':evItems().map(x=>x.title).sort().join();if(evAt())o.secEv=['',t,t&&'有新的消息要留意'];
   if(c)o.secPos=[JSON.stringify(MY),[Math.round(c.stop),+!!c.near,+!!c.zn].join(),`停損 ${f0(c.stop)}，狀態有變`];
   o.secSig=['',[S.foreign?.date,S.optForeign?.date,NX().usDate].join(),`新資料：外資 ${md(S.foreign?.date)}、美股 ${md(NX().usDate)}`];
+  const hp=S.health;if(hp?.y1)o.secHp=['',[hp.light,+(hp.y1[3]<-10),+!!(hp.err||hp.behind>=2)].join(),'健康檢查有變化'];
   if(CAPS.US>0)o.usToday=['',[ps(X),S.sleeves?.us?.action||''].join(),'美國帳戶有變'];
   const q=EPS&&fair();if(q)o.dFair=['',q.idx>q.hi?'貴':q.idx<q.lo?'便宜':'合理','台股估值換區間了'];
   o.secTrk=[CAPS.US>0,['txLong','txShort',...(CAPS.US>0?['soxLong']:[])].map(k=>y[k]?.track?.n||0).join(),'有新的平倉紀錄'];
   o.secBt=['',BT.asof,'回測更新了'];const g=document.querySelector('#secLog details');o.secLog=['',g.querySelector('summary').textContent.trim()+g.querySelectorAll('li').length,'有新的更新紀錄'];return o}
 function badges(dt){if(!rdLive||!loaded)return;   // 等線上資料到了才比，不然會拿頁面內建的舊資料來比
-  const v=verdict(),c=calc(),o=rdSig(),al={};if(v.lv==='go'||v.lv==='out')al[c?'secPos':'secSig']='要動作，看最上面';const ev=evAct();if(ev?.need&&(ev.P.mine||ev.P.plan))al.secEv='要減倍數';if(usAct())al.usToday='美國帳戶要下單';
+  const v=verdict(),c=calc(),o=rdSig(),al={};if(v.lv==='go'||v.lv==='out')al[c?'secPos':'secSig']='要動作，看最上面';const ev=evAct();if(ev?.need&&(ev.P.mine||ev.P.plan))al.secEv='要減倍數';if(usAct())al.usToday='美國帳戶要下單';if(S.health?.light==='red')al.secHp='訊號可能失效，要檢查規則';
   if(dt.bad.length)al.dDates=`還沒更新：${dt.bad.join('、')}`;if(['txLong','txShort',...(CAPS.US>0?['soxLong']:[])].some(k=>{const l=S.systems?.[k]?.track?.level;return l&&l!=='ok'}))al.secTrk='燈號要檢查';
   rdAl=al;rdNew={};let w=0;for(const [k,[x,s,t]] of Object.entries(o)){const z=rdSeen[k];if(!z&&k!=='secLog'||z&&z[0]!==x||!t){if(!z||z[0]!==x||z[1]!==s){rdSeen[k]=[x,s];w=1}}else if(!z||z[1]!==s)rdNew[k]=[x,s,t]}
   if(w)rdSave();rdPaint()}
