@@ -421,6 +421,25 @@ def send(title, msg, prio=3):
         return False, f"{type(e).__name__}: {e}"
 
 
+def lev8_line(data_dir, out, capital, lev, risk):
+    """8 折標準（signals.py 的 lev8，2026/12/24 起）成立時，在進場、補倉的推播多寫一行 8 折的口數。規則的口數不變。
+    signals.py 在這支之後跑，所以這裡讀到的是前一次收盤的狀態；今天剛好變了，signals.py 會另外推「開始打 8 折／恢復」並寫明明天那筆。"""
+    try:
+        import signals
+        v = json.load(open(os.path.join(data_dir, "signals.json"), encoding="utf-8"))["lev8"]
+        pos, px = out["pos"], out["close"]
+        cap = lev_cap(px, out["atr"], lev, risk)
+        if out["status"] == "enter" and v["on"]:
+            sp = split(capital, px, size_lev(cap, out["sizing"].get("size", 1.0)) * v["k"])
+            return f"8 折標準成立中：這筆改買 {lots_text(sp)}（合計 {sp['lev']:.2f} 倍）"
+        if out["status"] in ("topup", "add") and signals.cut_at(v, pos["entryDate"]):
+            z = out["sizing"]
+            return f"這筆是打 8 折進場的：改成調整到 {lots_text(split(z['equity'], px, z['to']['target'] * v['k']))}"
+    except Exception:  # noqa  沒有資料就不寫
+        pass
+    return None
+
+
 def run(data_dir):
     bars = add_atr(daily_bars(os.path.join(data_dir, "tx_15m.csv")))
     add_ma60(bars, data_dir)
@@ -444,6 +463,11 @@ def run(data_dir):
     state["_events"] = ev
     out = summary(state, bars, fj, capital, lev, risk, oj, filt)
     state.pop("_events", None)
+    x8 = lev8_line(data_dir, out, capital, lev, risk)
+    if x8:
+        a = out["message"].split("\n")
+        a.insert(next((i + 1 for i, t in enumerate(a) if t.startswith(("買：", "調整到："))), 0), x8)
+        out["message"] = "\n".join(a)
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
         prio = 4 if out["status"] in ("enter", "exit", "skip", "topup", "add") or any(e["type"] == "closed" for e in ev) else 3

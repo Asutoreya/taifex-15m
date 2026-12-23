@@ -431,3 +431,62 @@ assert s_ == {"2026-12-21": "2026-12-24"} and S.load_seen(os.path.join(tmp4, "cf
 S.fetch_cftc_year, S.now_tpe = keep_f, keep_n
 assert S.us_when("2026-12-24").startswith("12/28（一）台北 22:30") and S.us_tonight("2026-12-24").startswith("今晚") and S.us_tonight("2026-07-03").startswith("7/6")
 print("test_signals 24 OK")
+
+# 25 「行情差」標準（lev8，2026/12/24）：帳戶離高點 15% → 下一筆 8 折；回到 5% 以內 → 恢復；抱著的單不變
+def flat8(cl):
+    return [{"d": f"2026-0{3 + i // 28}-{i % 28 + 1:02d}", "o": cl[i - 1] if i else c, "h": c, "l": c, "c": c, "atr": 1.0} for i, c in enumerate(cl)]
+T = lambda bs, a, b=None, why="外資期貨 z -1.60 ≤ −1.5": {"entryDate": bs[a]["d"], "exitDate": bs[b]["d"] if b else None, "exit": bs[b]["o"] if b else None, "why": why if b else "", "size": 1.0, "adds": []}
+S.LIVE_START, S.RULE_START = "2026-12-10", "2026-03-01"
+# 第 1 筆 2.5 倍：100→94（−15%）；抱著那筆不變，回到 100 出場；第 2 筆在「成立後、恢復前」進場 → 2.0 倍；第 3 筆恢復後 → 2.5 倍
+bs = flat8([100, 100, 94, 95, 95, 97, 100, 100, 110, 110])
+v = S.lev8_state(bs, (T(bs, 1), [], []), [], (None, [], []), [])
+assert S.LIVE_START == "2026-12-10" and v["start"] == "2026-03-01"                       # 全域變數還原
+assert v["spans"] == [[bs[2]["d"], bs[6]["d"]]] and not v["on"] and v["dd"] == 0, v      # 94＝−15% 成立、97＝−7.5% 還沒、100 恢復
+a = S.rule_equity
+S.LIVE_START = "2026-03-01"
+e = a(bs, (T(bs, 1), [], []), [], (None, [], []), [], cut=True)
+assert abs(e["eq"] - (1 + 2.5 * .10)) < 1e-4, e                                          # 抱著的單：成立以後倍數不變
+e = a(bs, (T(bs, 4), [T(bs, 1, 3)], []), [], (None, [], []), [], cut=True)               # 1 筆賠 6 點（−15%）出場，第 2 筆 95 進場打 8 折
+z0 = 1 - 2.5 * .06
+assert abs(e["eq"] - z0 * (1 + 2.0 * (110 / 95 - 1))) < 1e-3, e
+p2 = dict(T(bs, 4), adds=[{"date": bs[7]["d"], "px": 100.0, "to": 2.5}])
+e2 = a(bs, (p2, [T(bs, 1, 3)], []), [], (None, [], []), [], cut=True)
+q100 = z0 * (1 + 2.0 * (100 / 95 - 1))
+assert abs(e2["eq"] - (q100 + max(z0 * 2.0 / 95, q100 * 2.0 / 100) * 10)) < 1e-3, e2      # 8 折進場的單補口數也只補到 8 折的目標
+n = a(bs, (T(bs, 4), [T(bs, 1, 3)], []), [], (None, [], []), [])
+assert abs(n["eq"] - z0 * (1 + 2.5 * (110 / 95 - 1))) < 1e-3 and "on" not in n, n          # 不開 cut：完全照舊
+run = {"entryDate": bs[4]["d"], "entry": 95.0, "exitDate": bs[6]["d"], "exit": 97.0, "why": "放空 2 天到期"}
+e = a(bs, (None, [T(bs, 1, 3)], []), [run], (None, [], []), [], cut=True)
+assert abs(e["eq"] - z0 * (1 - 2.5 * 1.25 * .8 * 2 / 95)) < 1e-3 and e["on"], e            # 放空也打折
+S.LIVE_START = "2026-12-10"
+# 進場日 → 要不要打折：成立當天收盤之後的下一個開盤才算，恢復當天開盤還算
+sp = {"spans": [["2026-03-03", "2026-03-07"], ["2026-04-01", None]]}
+assert [S.cut_at(sp, d) for d in ("2026-03-03", "2026-03-04", "2026-03-07", "2026-03-08", "2026-04-01", "2026-04-02")] == [False, True, True, False, False, True]
+assert not S.cut_at(None, "2026-03-04") and not S.cut_at({}, "2026-03-04")
+# 推播：開始、恢復各一次；第一次上線是「正常」不推；0050 收盤還沒到不推；推失敗下次再推
+sent, keep = [], S.swing.send
+okk = [True]
+S.swing.send = lambda t, b, p=3: (sent.append((t, b)) or okk[0], "ok")
+def push8(on, dd, tmp_, wait=False, pend=None, ps=None):
+    sent.clear()
+    S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": None, "lastClosed": None}, "txLong": {"pending": pend}}, "postShort": ps,
+              "tx": {"date": "2026-04-02", "close": 40000.0, "atr": 1200.0}, "sox": {"atr": 1.0}, "foreignDay": {"rows": [], "next": 1617}, "sleeves": {}, "usFilter": {"size": .5},
+              "lev8": {"on": on, "dd": dd, "peakDate": "2026-03-01", "onAt": -15, "offAt": -5, "k": .8, "wait": wait, "spans": []}}, tmp_)
+    return list(sent)
+t8 = tempfile.mkdtemp()
+os.environ["SWING_CAPITAL"] = "1000000"
+assert push8(False, -.01, t8) == [] and push8(False, -.12, t8) == []
+assert push8(True, -.152, t8, wait=True) == []
+okk[0] = False; assert len(push8(True, -.152, t8)) == 1
+okk[0] = True; m = push8(True, -.152, t8)
+assert len(m) == 1 and "下一筆進場起打 8 折" in m[0][0] and "（3/1）-15.2%" in m[0][1] and "微台 5 口" in m[0][1] and "平常 微台 6 口" in m[0][1], m
+assert push8(True, -.09, t8) == []
+m = push8(False, -.049, t8)
+assert len(m) == 1 and "恢復平常的口數" in m[0][0] and "剩 4.9%" in m[0][1] and "不用打 8 折了" in m[0][1], m
+assert push8(False, -.02, t8) == []
+m = push8(True, -.16, tempfile.mkdtemp(), pend={"action": "enter", "why": "x", "signalDate": "2026-04-02"})
+assert "明天 08:45 做多那筆就要打 8 折" in m[0][1] and "微台 2 口" in m[0][1] and "平常 微台 3 口" in m[0][1], m       # 半倉：2.5×0.5＝1.25 倍 → 3 口；8 折 1.0 倍 → 2 口＋正2
+m = push8(True, -.16, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000})
+assert len(m) == 2 and "放空那筆就要打 8 折：微台 6 口（平常 微台 7 口）" in m[0][1] and "這筆改成 微台 6 口" in m[1][1], m
+os.environ.pop("SWING_CAPITAL"); S.swing.send = keep
+print("test_signals 25 OK")

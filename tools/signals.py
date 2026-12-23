@@ -725,6 +725,7 @@ def build(data_dir, offline=False):
     }
     acct = rule_equity(tx, txL, R_["runs"], txS, es)
     out["ruleAccount"] = acct
+    out["lev8"] = lev8_state(tx, txL, R_["runs"], txS, es)
     for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
         out["systems"][key] = describe(key, pos, trades, pend, bars, side, out, acct if key == "txLong" else None)
     out["systems"]["txLong"]["skipped"] = skipped[-5:]
@@ -742,6 +743,9 @@ HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.92, "perYear": 8.0, "acctD
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
 ACCT_CHECK, ACCT_STOP = -0.25, -0.35   # 台指做多：台灣帳戶規則淨值從高點回檔 −25% 提醒、−35% 暫停（2026/12/20 起）
+# 「行情差」的標準（2026/12/24 起，只提醒、不改規則的口數）：規則帳戶收盤淨值從最高點回檔 ≥15% → 下一筆進場起打 8 折；回到 5% 以內 → 恢復。
+# 研究：research/swing_2026_12/regime/（看市場的 26 種標準都沒有比「不分時機、少一樣多」好，只有看帳戶回檔有用）。
+CUT_K, CUT_ON, CUT_OFF = 0.8, -0.15, -0.05
 # 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 68 筆平均 +0.10、標準差 0.63。
 # 跳空大的單後來不會比較差，所以單筆跳空大不是問題；要看的是「近幾筆平均跳空明顯變大、同時進場後報酬變差」＝訊號被別人先做了。
 GAP_HIST = {"txLong": {"mean": 0.10, "sd": 0.63, "n": 68}}
@@ -793,10 +797,11 @@ def track(key, pos, trades, bar, side, acct=None):
     return out
 
 
-def rule_equity(tx, txL, runs, txS, es):
+def rule_equity(tx, txL, runs, txS, es, cut=False):
     """台灣帳戶照規則的淨值（LIVE_START 起＝1，理想部位不取整數、不含成本）：台指做多（目標槓桿、補倉、補口數）、
     外資轉空後放空 1～2 天（全倉目標槓桿 × POST_K）、台指做空（做多的一半）、0050（sleeve_path 的權重）。只算 LIVE_START 以後進場的單。
-    回傳 {start, date, eq, peak, dd, maxDD, days}；dd／maxDD 是從高點的回檔比例（負數）。"""
+    回傳 {start, date, eq, peak, dd, maxDD, days}；dd／maxDD 是從高點的回檔比例（負數）。
+    cut＝照 8 折標準算（CUT_ON 之後進場的期貨單 × CUT_K，抱到出場不變；0050 不打折），另外回傳 on、spans 等（lev8_state 用）。"""
     longs = [t for t in txL[1] + ([txL[0]] if txL[0] else []) if t["entryDate"] >= LIVE_START]
     shorts = [dict(r, kind="post") for r in runs if r["entryDate"] >= LIVE_START]
     shorts += [dict(t, kind="retail") for t in txS[1] + ([txS[0]] if txS[0] else []) if t["entryDate"] >= LIVE_START]
@@ -809,6 +814,9 @@ def rule_equity(tx, txL, runs, txS, es):
     u = v = 0.0          # 多單／空單：每 1 點的損益（以淨值計）
     L = S = None
     n = 0
+    bad, spans, kL, kS = False, [], 1.0, 1.0      # 8 折標準：現在成不成立、[成立那天, 恢復那天]、手上這筆的倍數
+    top_d = low_d = None
+    low = 0.0
     for i in range(1, len(tx)):
         b, pc = tx[i], tx[i - 1]["c"]
         d = b["d"]
@@ -825,18 +833,18 @@ def rule_equity(tx, txL, runs, txS, es):
         if not L:
             t = next((t for t in longs if t["entryDate"] == d), None)
             if t:
-                L = t
-                u = eq * swing.size_lev(swing.lev_cap(b["o"], tx[i - 1]["atr"]), t.get("size", 1.0)) / b["o"]
+                L, kL = t, CUT_K if bad else 1.0
+                u = eq * kL * swing.size_lev(swing.lev_cap(b["o"], tx[i - 1]["atr"]), t.get("size", 1.0)) / b["o"]
         if L:
             for a in L.get("adds", []):
                 if a["date"] == d:
-                    u = max(u, eq * a["to"] / a["px"])
+                    u = max(u, eq * kL * a["to"] / a["px"])
         if not S:
             t = next((t for t in shorts if t["entryDate"] == d), None)
             if t and tx[i - 1]["atr"]:
-                S = t
+                S, kS = t, CUT_K if bad else 1.0
                 k = swing.lev_cap(b["o"], tx[i - 1]["atr"]) * POST_K if t["kind"] == "post" else swing.lev_cap(b["o"], tx[i - 1]["atr"], 1.25, 0.075)
-                v = eq * k / b["o"]
+                v = eq * kS * k / b["o"]
         if L and L.get("exitDate") == d:
             eq += u * (L["exit"] - b["o"]); L, u = None, 0.0
         if S and S.get("exitDate") == d and "停損" in (S.get("why") or ""):
@@ -847,10 +855,40 @@ def rule_equity(tx, txL, runs, txS, es):
             k = bisect.bisect_left(ed, d)
             if k:
                 eq *= 1 + w * (ea[d] / ea[ed[k - 1]] - 1)
+        if eq >= peak:
+            top_d, low, low_d = d, 0.0, None
         peak = max(peak, eq)
-        mdd = min(mdd, eq / peak - 1)
-    return {"start": LIVE_START, "date": tx[-1]["d"], "eq": round(eq, 4), "peak": round(peak, 4), "dd": round(eq / peak - 1, 4),
-            "maxDD": round(mdd, 4), "days": n}
+        dd = eq / peak - 1
+        mdd = min(mdd, dd)
+        if dd < low:
+            low, low_d = dd, d
+        if cut and not bad and dd <= CUT_ON:
+            bad = True; spans.append([d, None])
+        elif cut and bad and dd >= CUT_OFF:
+            bad = False; spans[-1][1] = d
+    out = {"start": LIVE_START, "date": tx[-1]["d"], "eq": round(eq, 4), "peak": round(peak, 4), "dd": round(eq / peak - 1, 4),
+           "maxDD": round(mdd, 4), "days": n}
+    if cut:
+        held = bool(path) and list(path.values())[-1] > 0
+        out.update(on=bad, spans=spans, peakDate=top_d or LIVE_START, low=round(low, 4), lowDate=low_d, k=CUT_K, onAt=round(CUT_ON * 100), offAt=round(CUT_OFF * 100),
+                   wait=bool(held and not L and not S and es[-1]["d"] < tx[-1]["d"]))      # 抱著 0050、今天的收盤還沒到 → 先不推播
+    return out
+
+
+def lev8_state(tx, txL, runs, txS, es):
+    """「行情差」的標準：從 RULE_START 起照規則（也照 8 折標準）做的帳戶。signals.json 的 lev8。"""
+    global LIVE_START
+    live0, LIVE_START = LIVE_START, RULE_START
+    try:
+        a = rule_equity(tx, txL, runs, txS, es, cut=True)
+    finally:
+        LIVE_START = live0
+    return {k: a[k] for k in ("on", "k", "dd", "date", "start", "peakDate", "low", "lowDate", "onAt", "offAt", "spans", "wait")}
+
+
+def cut_at(lev8, entry_date):
+    """entry_date 開盤進場的單要不要打 8 折＝前一個收盤時標準成不成立。頁面的 cutAt() 同一套。"""
+    return any(a < entry_date and (b is None or entry_date <= b) for a, b in (lev8 or {}).get("spans", []))
 
 
 def gap_watch(key, pos, trades):
@@ -967,6 +1005,38 @@ def cover_late(d, now=None):
     return "" if n < f"{x} 08:45" else "now" if n < f"{x} 13:45" else "next"
 
 
+def qty8(out, capital, kind="long", k8=CUT_K):
+    """下一筆的口數文字：kind＝long（照 usFilter 的倍數）／full（全倉）／post（外資轉空後放空）；k8＝1 是平常、CUT_K 是 8 折。"""
+    tx = out["tx"]
+    full = swing.lev_cap(tx["close"], tx["atr"])
+    if kind == "post":
+        q = swing.split(capital, tx["close"], full * POST_K * k8)["micro"]
+        return f"微台 {q} 口" if q else f"00632R 約 {capital * k8 / 10000:,.0f} 萬元"
+    size = ((out.get("usFilter") or {}).get("size") or 1.0) if kind == "long" else 1.0
+    return swing.lots_text(swing.split(capital, tx["close"], swing.size_lev(full, size) * k8))
+
+
+def lev8_msg(out, capital):
+    """8 折標準開始／恢復的推播內容（標題, 內文）。"""
+    v = out["lev8"]
+    m = lambda d: f"{int(d[5:7])}/{int(d[8:10])}"
+    ps, L = out.get("postShort"), out["systems"]["txLong"]
+    nxt = ("long", "做多") if (L.get("pending") or {}).get("action") == "enter" else ("post", "放空") if ps and ps["status"] == "pending" else None
+    k8 = CUT_K if v["on"] else 1.0
+    if v["on"]:
+        t = "台指｜下一筆進場起打 8 折"
+        b = [f"照規則做的帳戶離最高點（{m(v['peakDate'])}）{v['dd'] * 100:.1f}%，超過 {v['onAt']}% 的標準"]
+        b.append(f"明天 08:45 {nxt[1]}那筆就要打 8 折：{qty8(out, capital, nxt[0])}（平常 {qty8(out, capital, nxt[0], 1.0)}）" if nxt else
+                 f"之後進場的單用平常的 8 折。照今天收盤，全倉：{qty8(out, capital, 'full')}（平常 {qty8(out, capital, 'full', 1.0)}）")
+        b.append(f"已經抱著的單和 0050 不用動。回到離最高點 {-v['offAt']}% 以內會再通知")
+    else:
+        t = "台指｜恢復平常的口數"
+        b = [f"照規則做的帳戶離最高點剩 {-v['dd'] * 100:.1f}%，回到 {-v['offAt']}% 以內"]
+        b.append(f"明天 08:45 {nxt[1]}那筆用平常的口數：{qty8(out, capital, nxt[0], 1.0)}" if nxt else "之後進場的單不用打 8 折了")
+        b.append("8 折時進場、還抱著的單不用動")
+    return t, "\n".join(b + [f"（資金以 {capital / 10000:,.0f} 萬算）"])
+
+
 def notify(out, data_dir):
     """費半與做空的進出場推播（台指做多由 swing.py 推）。"""
     sp = os.path.join(data_dir, "signals_state.json")
@@ -978,6 +1048,8 @@ def notify(out, data_dir):
             act = "進場" if s["pending"]["action"] == "enter" else "出場"
             when = us_when(s["pending"]["signalDate"] if "散戶" not in s["pending"]["why"] else release(s["pending"]["signalDate"])) if key == "soxLong" else WHEN[key]
             msg = (f"{NAMES[key]}｜{when}{act}", s["pending"]["why"] + (f"\n停損看費半：成交時指數 − 2×ATR（約 {2 * out['sox']['atr']:,.0f} 點）" if key == "soxLong" and act == "進場" else ""))
+            if key == "txShort" and act == "進場" and (out.get("lev8") or {}).get("on"):
+                msg = (msg[0], msg[1] + "\n8 折標準成立中：口數用平常的 8 折")
         elif s["lastClosed"]:
             c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
         if msg:
@@ -997,6 +1069,17 @@ def notify(out, data_dir):
                 st["gap"] = k
     ps = out.get("postShort")
     capital = swing.env_f("SWING_CAPITAL", 400000)
+    v8 = out.get("lev8")
+    if v8 and not v8["wait"]:                       # 8 折標準：開始、恢復各推一次
+        now8 = "on" if v8["on"] else "off"
+        if st.get("lev8", "off") != now8:
+            msg = lev8_msg(out, capital)
+            ok, r = swing.send(msg[0], msg[1], 4)
+            out.setdefault("push", {})["lev8"] = r
+            if ok:
+                st["lev8"] = now8
+        else:
+            st["lev8"] = now8
     # 第 1 天的外資資料晚到（隔天才有）：規則已經在今天開盤回補，但昨晚沒推過 → 補推一次
     missed = bool(ps and ps["status"] == "done" and ps.get("cut") and ps.get("why") == WHY1 and st.get("post") != f"post|cover|{ps['entryDate']}")
     if ps and (ps["status"] in ("pending", "cover", "stopped") or missed):
@@ -1007,6 +1090,7 @@ def notify(out, data_dir):
             q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]) * POST_K)["micro"]
             msg = ("台指｜明天 08:45 開盤放空（抱 1～2 天）",
                    f"賣：{f'微台 {q} 口' if q else f'買 00632R 約 {capital / 10000:,.0f} 萬元（不夠 1 口微台）'}（資金以 {capital / 10000:,.0f} 萬算）\n"
+                   + (f"8 折標準成立中：這筆改成 {qty8(out, capital, 'post')}\n" if (out.get("lev8") or {}).get("on") else "") +
                    f"停損：成交價 + {ps['stopDist']:,} 點，日盤觸價單（隔天開盤還在停損上就開盤回補）\n"
                    f"夜盤另外掛緊急停損：成交價 + {ps['nightDist']:,} 點（停損再多 0.5 ATR），夜盤漲到就回補\n第 1 天收盤後看外資：單日回補超過門檻（現在約 {(out.get('foreignDay') or {}).get('next') or 0:,} 口）就隔天 08:45 回補，沒有就抱滿 2 天；要回補的前一晚會推播\n理由：外資轉空，多單出場的同一個開盤反手")
         elif ps["status"] == "cover":

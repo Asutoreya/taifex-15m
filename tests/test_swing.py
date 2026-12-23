@@ -156,4 +156,17 @@ for fz, want in ((-1.5, None), (-2.1, None), (-1.49, "enter"), (0.3, "enter"), (
     if want is None:
         o = SW.summary(dict(st, _events=ev), bc, {"date": d, "z": fz}, 400000, 2.5, 0.15, {"date": d, "z": 2.5})
         assert o["status"] == "flat" and "外資轉空" in o["message"], o["message"]
+# 8 折標準（signals.json 的 lev8）成立時，進場與補口數的推播多一行 8 折的口數；沒成立、沒資料就完全照舊
+import json, os, tempfile
+td = tempfile.mkdtemp()
+def l8(v, out):
+    json.dump({"lev8": v} if v else {}, open(os.path.join(td, "signals.json"), "w"))
+    return SW.lev8_line(td, out, 1000000, 2.5, 0.15)
+ent = {"status": "enter", "pos": None, "close": 40000.0, "atr": 1200, "sizing": {"size": 1.0}}
+on, off = {"on": True, "k": .8, "spans": [["2026-03-03", None]]}, {"on": False, "k": .8, "spans": [["2026-03-03", "2026-03-20"]]}
+assert "這筆改買 微台 5 口" in l8(on, ent) and "2.00 倍" in l8(on, ent), l8(on, ent)
+assert l8(off, ent) is None and l8(None, ent) is None and l8(on, {**ent, "status": "flat"}) is None
+add = {"status": "add", "pos": {"entryDate": "2026-03-10"}, "close": 40000.0, "atr": 1200, "sizing": {"equity": 1000000, "to": {"target": 2.5}}}
+assert "調整到 微台 5 口" in l8(off, add), l8(off, add)                          # 8 折時進場的單，恢復以後補口數還是 8 折
+assert l8(off, {**add, "pos": {"entryDate": "2026-03-23"}}) is None and l8(off, {**add, "status": "hold"}) is None
 print("test_swing OK")
