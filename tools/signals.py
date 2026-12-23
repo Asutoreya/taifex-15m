@@ -743,6 +743,7 @@ HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.92, "perYear": 8.0, "acctD
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
 ACCT_CHECK, ACCT_STOP = -0.25, -0.35   # 台指做多：台灣帳戶規則淨值從高點回檔 −25% 提醒、−35% 暫停（2026/12/20 起）
+ACCT_REARM = 0.05                      # 推播過以後，要回升到比那條線淺 5 個百分點才算解除（在線附近來回不重複推）
 # 「行情差」的標準（2026/12/24 起，只提醒、不改規則的口數）：規則帳戶收盤淨值從最高點回檔 ≥15% → 下一筆進場起打 8 折；回到 5% 以內 → 恢復。
 # 研究：research/swing_2026_12/regime/（看市場的 26 種標準都沒有比「不分時機、少一樣多」好，只有看帳戶回檔有用）。
 CUT_K, CUT_ON, CUT_OFF = 0.8, -0.15, -0.05
@@ -1037,10 +1038,53 @@ def lev8_msg(out, capital):
     return t, "\n".join(b + [f"（資金以 {capital / 10000:,.0f} 萬算）"])
 
 
+def acct_level(dd, was=0):
+    """規則帳戶回檔到第幾級：0 正常、1 檢查（−25%）、2 暫停（−35%）。was＝上次的級數，要多回升 ACCT_REARM 才降級。"""
+    lv = lambda x: 2 if dd <= ACCT_STOP + x else 1 if dd <= ACCT_CHECK + x else 0
+    return max(lv(0), min(was, lv(ACCT_REARM)))
+
+
+def acct_msg(out, lv):
+    """規則帳戶掉到 −25%／−35% 的推播內容（標題, 內文）。"""
+    a, h = out["ruleAccount"], out.get("health") or {}
+    m = lambda d: f"{int(d[5:7])}/{int(d[8:10])}"
+    lamp = {"green": "綠燈", "yellow": "黃燈", "red": "紅燈"}.get(h.get("light"))
+    hp = f"現在 {h['conf']}%，{lamp}（{m(h['date'])}）" if lamp else "看頁面的「規則健康檢查」"
+    top = f"照規則做的帳戶（{m(a['start'])} 起算）從最高點掉了 {-a['dd'] * 100:.1f}%，"
+    if lv == 2:
+        ps, L, H = out.get("postShort"), out["systems"]["txLong"], out["systems"]["txShort"]
+        nxt = any((x.get("pending") or {}).get("action") == "enter" for x in (L, H)) or bool(ps and ps["status"] == "pending")
+        return f"台指｜規則帳戶掉 {-ACCT_STOP * 100:.0f}%，先暫停", "\n".join(
+            [top + f"超過 {-ACCT_STOP * 100:.0f}% 的暫停線",
+             "新的進場先不要做" + ("，下一個開盤要進場的那筆也是" if nxt else "") + "。手上還有單的話，停損照掛、該出場就出場",
+             f"先檢查外資訊號還有沒有效：{hp}。檢查完再決定要不要繼續"])
+    return f"台指｜規則帳戶掉 {-ACCT_CHECK * 100:.0f}%，要檢查", "\n".join(
+        [top + f"回測最多掉 {-HIST['txLong']['acctDD']:.1f}%",
+         "進出場照常做，但先檢查：最近幾筆有沒有照規則、資料有沒有晚",
+         f"外資訊號還有效的把握：{hp}",
+         f"掉到 {-ACCT_STOP * 100:.0f}% 會再通知，那時就先暫停"])
+
+
+PAUSED = "⚠ 規則帳戶掉超過 35%，現在是暫停：檢查完再決定要不要做這筆"
+
+
 def notify(out, data_dir):
     """費半與做空的進出場推播（台指做多由 swing.py 推）。"""
     sp = os.path.join(data_dir, "signals_state.json")
     st = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
+    a = out.get("ruleAccount")
+    if a and not (out.get("lev8") or {}).get("wait"):      # 規則帳戶掉到 −25%（檢查）、−35%（暫停）各推一次（2026/12/24 起）
+        was = st.get("acct", 0)
+        lv = acct_level(a["dd"], was)
+        if lv > was:
+            msg = acct_msg(out, lv)
+            ok, r = swing.send(msg[0], msg[1], 5 if lv == 2 else 4)
+            out.setdefault("push", {})["acct"] = r
+            if ok:
+                st["acct"] = lv
+        elif lv < was:
+            st["acct"] = lv
+    paused = st.get("acct") == 2                           # 暫停中：進場的推播多一行提醒（swing.py 讀 signals_state.json）
     for key in ("soxLong", "txShort"):
         s = out["systems"][key]
         msg = None
@@ -1050,6 +1094,8 @@ def notify(out, data_dir):
             msg = (f"{NAMES[key]}｜{when}{act}", s["pending"]["why"] + (f"\n停損看費半：成交時指數 − 2×ATR（約 {2 * out['sox']['atr']:,.0f} 點）" if key == "soxLong" and act == "進場" else ""))
             if key == "txShort" and act == "進場" and (out.get("lev8") or {}).get("on"):
                 msg = (msg[0], msg[1] + "\n現在打 8 折：口數用平常的 8 折")
+            if key == "txShort" and act == "進場" and paused:
+                msg = (msg[0], PAUSED + "\n" + msg[1])
         elif s["lastClosed"]:
             c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
         if msg:
@@ -1089,6 +1135,7 @@ def notify(out, data_dir):
         if ps["status"] == "pending":
             q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]) * POST_K)["micro"]
             msg = ("台指｜明天 08:45 開盤放空（抱 1～2 天）",
+                   (PAUSED + "\n" if paused else "") +
                    f"賣：{f'微台 {q} 口' if q else f'買 00632R 約 {capital / 10000:,.0f} 萬元（不夠 1 口微台）'}（資金以 {capital / 10000:,.0f} 萬算）\n"
                    + (f"現在打 8 折：這筆改成 {qty8(out, capital, 'post')}\n" if (out.get("lev8") or {}).get("on") else "") +
                    f"停損：成交價 + {ps['stopDist']:,} 點，日盤觸價單（隔天開盤還在停損上就開盤回補）\n"

@@ -490,3 +490,32 @@ m = push8(True, -.16, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": 
 assert len(m) == 2 and "放空那筆就要打 8 折：微台 6 口（平常 微台 7 口）" in m[0][1] and "這筆改成 微台 6 口" in m[1][1], m
 os.environ.pop("SWING_CAPITAL"); S.swing.send = keep
 print("test_signals 25 OK")
+
+# 26 規則帳戶掉到 −25%／−35% 的推播（2026/12/24）：各推一次，在線附近來回不重複，回升 5 個百分點才解除
+assert [S.acct_level(d, w) for d, w in ((-.249, 0), (-.25, 0), (-.349, 1), (-.35, 1), (-.36, 0), (-.24, 1), (-.201, 1), (-.199, 1), (-.31, 2), (-.299, 2), (-.1, 2), (0, 0))] == [0, 1, 1, 2, 2, 1, 1, 0, 2, 1, 0, 0]
+sent, keep, okk = [], S.swing.send, [True]
+S.swing.send = lambda t, b, p=3: (sent.append((t, b, p)) or okk[0], "ok")
+def pusha(dd, tmp_, wait=False, pend=None, ps=None, short=None, health=True):
+    sent.clear()
+    S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": short, "lastClosed": None}, "txLong": {"pending": pend}}, "postShort": ps,
+              "tx": {"date": "2027-04-02", "close": 40000.0, "atr": 1200.0}, "sox": {"atr": 1.0}, "foreignDay": {"rows": [], "next": 1617}, "sleeves": {},
+              "health": {"conf": 52, "light": "yellow", "date": "2027-04-01"} if health else None, "ruleAccount": {"start": "2026-12-10", "dd": dd}, "lev8": {"on": False, "dd": -.01, "wait": wait}}, tmp_)
+    return list(sent)
+ta = tempfile.mkdtemp()
+assert pusha(-.24, ta) == [] and pusha(-.26, ta, wait=True) == []
+okk[0] = False; assert len(pusha(-.26, ta)) == 1
+okk[0] = True; m = pusha(-.26, ta)
+assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 25%，要檢查" and "掉了 26.0%，回測最多掉 21.2%" in m[0][1] and "現在 52%，黃燈（4/1）" in m[0][1] and "照常做" in m[0][1] and m[0][2] == 4, m
+assert pusha(-.24, ta) == [] and pusha(-.255, ta) == []
+m = pusha(-.352, ta)
+assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 35%，先暫停" and "新的進場先不要做。" in m[0][1] and "停損照掛" in m[0][1] and m[0][2] == 5, m
+assert pusha(-.33, ta) == [] and pusha(-.36, ta) == []
+assert pusha(-.19, ta) == [] and len(pusha(-.27, ta)) == 1                                  # 解除後再掉下去會再推
+m = pusha(-.40, tempfile.mkdtemp(), pend={"action": "enter", "why": "x", "signalDate": "2027-04-02"}, health=False)
+assert len(m) == 1 and "那筆也是" in m[0][1] and "規則健康檢查" in m[0][1], m                  # 一次掉過兩條線只推暫停；沒有健康檢查資料也不會出錯
+m = pusha(-.40, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000}, short={"action": "enter", "why": "美國散戶 z", "signalDate": "2027-04-02"})
+assert len(m) == 3 and m[0][0].endswith("先暫停") and all(x[1].startswith(S.PAUSED) for x in m[1:]), m   # 暫停中：進場的推播第一行提醒
+m = pusha(-.1, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000})
+assert len(m) == 1 and S.PAUSED not in m[0][1], m
+S.swing.send = keep
+print("test_signals 26 OK")

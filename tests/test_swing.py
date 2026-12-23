@@ -169,4 +169,8 @@ assert l8(off, ent) is None and l8(None, ent) is None and l8(on, {**ent, "status
 add = {"status": "add", "pos": {"entryDate": "2026-03-10"}, "close": 40000.0, "atr": 1200, "sizing": {"equity": 1000000, "to": {"target": 2.5}}}
 assert "調整到 微台 5 口" in l8(off, add), l8(off, add)                          # 8 折時進場的單，恢復以後補口數還是 8 折
 assert l8(off, {**add, "pos": {"entryDate": "2026-03-23"}}) is None and l8(off, {**add, "status": "hold"}) is None
+# 暫停中（signals_state.json 的 acct＝2）：進場的推播先提醒，其他狀態不寫
+for v, stt, want in ((2, "enter", True), (1, "enter", False), (2, "hold", False), (2, "exit", False), (None, "enter", False)):
+    json.dump({"acct": v} if v is not None else {}, open(os.path.join(td, "signals_state.json"), "w"))
+    assert bool(SW.pause_line(td, {"status": stt})) == want, (v, stt)
 print("test_swing OK")

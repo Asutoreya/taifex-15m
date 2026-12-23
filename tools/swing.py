@@ -440,6 +440,17 @@ def lev8_line(data_dir, out, capital, lev, risk):
     return None
 
 
+def pause_line(data_dir, out):
+    """規則帳戶掉超過 35%（signals.py 推過「先暫停」、還沒解除）時，進場的推播第一行先提醒。"""
+    try:
+        import signals
+        if out["status"] == "enter" and json.load(open(os.path.join(data_dir, "signals_state.json"), encoding="utf-8")).get("acct") == 2:
+            return signals.PAUSED
+    except Exception:  # noqa
+        pass
+    return None
+
+
 def run(data_dir):
     bars = add_atr(daily_bars(os.path.join(data_dir, "tx_15m.csv")))
     add_ma60(bars, data_dir)
@@ -468,6 +479,9 @@ def run(data_dir):
         a = out["message"].split("\n")
         a.insert(next((i + 1 for i, t in enumerate(a) if t.startswith(("買：", "調整到："))), 0), x8)
         out["message"] = "\n".join(a)
+    pz = pause_line(data_dir, out)
+    if pz:
+        out["message"] = pz + "\n" + out["message"]
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
         prio = 4 if out["status"] in ("enter", "exit", "skip", "topup", "add") or any(e["type"] == "closed" for e in ev) else 3
