@@ -42,7 +42,14 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tl a[aria-current=page]{color:var(--co);background:light-dark(rgba(36,87,245,.12),rgba(154,178,255,.18))}
 :root:has(#hero:is([data-lv=go],[data-lv=out])) #t-today::after{content:"";position:absolute;top:6px;left:calc(50% + 8px);width:10px;height:10px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 2px var(--card)}
 .brand,.sub,.tabs .look{display:none}
-.jumps{position:sticky;top:0;z-index:6;margin:0 -16px;padding:10px 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.jbar{position:sticky;top:0;z-index:6;margin:0 -16px;background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.jumps{padding:10px 16px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.jm{display:none}
+/* 有滑鼠才有箭頭（.ms 由 app.js 加上） */
+.ms .jumps.more,.ms .jumps.more button{cursor:grab}.ms .jumps.drag,.ms .jumps.drag button{cursor:grabbing}
+.ms .jm{display:grid;place-items:center;position:absolute;z-index:1;top:50%;translate:0 -50%;width:40px;min-height:40px;height:40px;padding:0;background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(10,16,50,.28)}#jL{left:8px}#jR{right:8px}
+.jbar::before,.jbar::after{content:"";position:absolute;top:0;bottom:0;width:76px;pointer-events:none;opacity:0;transition:opacity .15s}.jbar::before{left:0;background:linear-gradient(90deg,var(--bg) 45%,transparent)}.jbar::after{right:0;background:linear-gradient(-90deg,var(--bg) 45%,transparent)}
+.ms .jbar:has(#jL:not([hidden]))::before,.ms .jbar:has(#jR:not([hidden]))::after{opacity:1}
 .jumps::-webkit-scrollbar{display:none}
 .jumps button{flex:none;display:flex;align-items:center;gap:7px;padding:6px 14px 6px 7px;font-size:15px;background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .jumps .ic{width:28px;height:28px;border-radius:50%}.jumps .ic svg.i{width:16px;height:16px}
@@ -181,7 +188,7 @@ svg text{font:500 13px var(--rd);fill:var(--mute)}
 .sub button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:none;color:var(--ink);font-size:15px;font-weight:500;min-height:42px;padding:6px 10px;border-radius:14px}.sub button:hover{background:var(--zone)}.sub button[aria-current=true]{background:var(--zone);font-weight:700}
 .sub .ic{width:26px;height:26px;border-radius:9px}.sub .ic svg.i{width:15px;height:15px}
 .tabs .look{display:block;padding:12px 2px 0}.tabs .look>span:first-child{display:none}.tabs .look .seg{display:flex}.tabs .look .seg button{flex:1;justify-content:center;padding:5px 4px}
-footer .look,#thBtn,.jumps{display:none}
+footer .look,#thBtn,.jbar{display:none}
 .pane{padding:18px 26px 0;max-width:1320px;width:100%;justify-self:center}.pane>*>.in,main.in{padding-left:0;padding-right:0}
 .hero{border-radius:34px;padding:14px 0 0}.hero>.in{padding:0 30px;min-height:330px}
 .bar{min-height:44px}.bar h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.bar button{margin-left:auto}
