@@ -17,5 +17,10 @@
    "wR": 0.11
   }
  ],
- "sentKey": "2026-12-23|2026-12-23|flat"
+ "sentKey": "2026-12-23|2026-12-23|flat",
+ "small": {
+  "lastBar": "2026-12-23",
+  "pos": null,
+  "pending": null
+ }
 }
