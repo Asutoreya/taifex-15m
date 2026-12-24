@@ -1170,7 +1170,7 @@ def notify(out, data_dir):
     elif not gs.get("stop"):
         st.pop("gap10", None)
     ps = out.get("postShort")
-    capital = swing.env_f("SWING_CAPITAL", 400000)
+    capital = swing.capital_now()
     v8 = out.get("lev8")
     if v8 and not v8["wait"]:                       # 8 折標準：開始、恢復各推一次
         now8 = "on" if v8["on"] else "off"

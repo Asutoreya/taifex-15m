@@ -29,7 +29,7 @@
          SWING_LIVE=1 才真的推播（沒設＝只寫 swing.json）。
 用法：python tools/swing.py [--data DIR]
 """
-import copy, csv, json, math, os, sys, urllib.request
+import copy, csv, json, math, os, re, sys, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import usmkt  # noqa: E402
@@ -60,6 +60,28 @@ def env_f(k, d):
         return float(os.environ.get(k, d))
     except ValueError:
         return d
+
+
+def read_capital(v):
+    """資金設定 → 元；看不懂回 None。460000、460,000、46萬、46（不到 1 萬當成萬元）、NT$460,000 元 都可以。"""
+    t = str(v or "").translate(str.maketrans("０１２３４５６７８９．，", "0123456789.,"))
+    t = re.sub(r"(?i)nt|twd|[$＄,_\s元]|新?台幣", "", t)
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)(萬|万|w)?", t, re.I)
+    if not m:
+        return None
+    x = float(m[1]) * (10000 if m[2] or float(m[1]) < 10000 else 1)
+    return x if x > 0 else None
+
+
+def capital_now():
+    """推播用的資金：SWING_CAPITAL，沒設或看不懂用 PUB_CAP（40 萬）。"""
+    return read_capital(os.environ.get("SWING_CAPITAL")) or float(PUB_CAP)
+
+
+def capital_note():
+    """印在（公開的）Actions 紀錄：只說讀到沒有，不寫金額。"""
+    v = os.environ.get("SWING_CAPITAL")
+    return "資金設定：沒設，用 40 萬" if not (v or "").strip() else "資金設定：讀到了" if read_capital(v) else "資金設定：看不懂，先用 40 萬"
 
 
 def daily_bars(path):
@@ -503,7 +525,7 @@ def run(data_dir):
     ma = {b["d"]: b.get("ma60") and b["c"] > b["ma60"] for b in bars}   # VIX 加大要台指收盤在季線上
     lo200 = {b["d"]: bool(b.get("ma200") and b["c"] < b["ma200"]) for b in bars}   # 在 200 日線下最多半倉
     filt = (lambda d: usmkt.risk_filter(spx, sox, d, vix, bool(ma.get(d)), lo200.get(d))) if (spx or sox or vix) else None
-    capital, lev, risk = env_f("SWING_CAPITAL", 400000), env_f("SWING_LEV", LEV), env_f("SWING_RISK", RISK)
+    capital, lev, risk = capital_now(), env_f("SWING_LEV", LEV), env_f("SWING_RISK", RISK)
     zm = z_by_date(fj)
     # 小帳戶另外記一份部位：進出場和停損完全一樣，只有目標槓桿、補口數的時間不同（和資金是多少無關，兩份都一直算）
     sm = state.get("small") or {k: copy.deepcopy(state.get(k)) for k in ("lastBar", "pos", "pending")}
@@ -526,6 +548,8 @@ def run(data_dir):
         return o
 
     out = view(capital)
+    if os.environ.get("SWING_CAPITAL", "").strip() and not read_capital(os.environ["SWING_CAPITAL"]):
+        out["message"] += "\n⚠ GitHub Secret 的 SWING_CAPITAL 看不懂，口數先用 40 萬算。請改成純數字，例如 400000"
     pub = view(PUB_CAP)                       # 公開檔看不出真的資金
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
@@ -544,4 +568,4 @@ if __name__ == "__main__":
     if "--data" in sys.argv:
         d = sys.argv[sys.argv.index("--data") + 1]
     o = run(d)
-    print(o["title"]); print(o["message"])
+    print(capital_note()); print(o["title"]); print(o["message"])

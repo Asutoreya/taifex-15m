@@ -224,5 +224,13 @@ p2, _, pend2 = SG.simulate(bz, {25: [("enter", "z", bz[24]["d"])]}, +1, start=bz
 assert abs(SW.eff_lev(p2) - SW.eff_lev(sm["pos"])) < 1e-6 and [x["date"] for x in p2["adds"]] == [x["date"] for x in sm["pos"]["adds"]] and len(p2["adds"]) >= 2, (p2["adds"], sm["pos"]["adds"])
 pb = SG.simulate(bq, {25: [("enter", "z", bq[24]["d"])]}, +1, start=bq[1]["d"], topup=True, add=True, small=True)[0]
 assert pb["lev"] == 2.5 and "mx" not in pb, pb                       # SMALL_FROM 以前進場的單照舊
+# 資金設定的寫法；看不懂時用 40 萬，推播要講，公開紀錄不寫金額
+for v, w in (("460000", 460000), ("460,000", 460000), (" 46萬 ", 460000), ("46", 460000), ("NT$ 460,000 元", 460000), ("４６００００", 460000), ("120.5萬", 1205000), ("1000000", 1000000), ("460000.0", 460000), ("", None), ("0", None), ("abc", None), ("四十六萬", None), ("-5", None), (None, None)):
+    assert SW.read_capital(v) == w, (v, SW.read_capital(v))
+os.environ["SWING_CAPITAL"] = "四十六萬"
+assert SW.capital_now() == 400000 and "看不懂" in SW.capital_note()
+o = go("四十六萬", (day(35), (10750, 10800, 10700, 10760)), 1.8)
+assert "SWING_CAPITAL 看不懂" in sent[0][1] and "看不懂" not in o["message"], sent
+os.environ["SWING_CAPITAL"] = "460,000"; assert SW.capital_now() == 460000 and "460" not in SW.capital_note()
 SW.send = keep; os.environ.pop("SWING_CAPITAL")
 print("test_swing OK")

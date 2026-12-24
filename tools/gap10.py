@@ -389,7 +389,7 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
     c.update(dir=dr, entry=after[0][1] if after else p10)
     if late:
         return done("late", "檢查得太晚（過了 10:20），不追", dir=dr)
-    capital = 400000 if dry else swing.env_f("SWING_CAPITAL", 400000)      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
+    capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
     msg = entry_msg(c, capital)
     if dry:
         print(msg[0] + "\n" + msg[1]); return done("signal")
@@ -446,7 +446,7 @@ def run_exit(data_dir, now=None, fetch=fetch_day, dry=False, sleep=None):
     if not c.get("settle") and (t.hour, t.minute) < (13, 30):
         print("還沒到平倉提醒的時間"); return None
     d, a, e = c["dir"], c["atr"], c["entry"]
-    q, k = size(400000 if dry else swing.env_f("SWING_CAPITAL", 400000), a)
+    q, k = size(400000 if dry else swing.capital_now(), a)
     end = "13:29" if c.get("settle") else "13:44"
     hit = px = None
     try:
