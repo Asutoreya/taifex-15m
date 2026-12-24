@@ -25,6 +25,8 @@
    夜盤緊急停損（2026/12/20 起）：停損價＋0.5×ATR（POST_NIGHT_K），夜盤漲到就在夜盤回補（tx_daily 從 tx_15m.csv 夜盤帶 no／nh／nl）；
    2017/5 起回測沒碰到過，只防 V 型反彈的夜晚（research/swing_2026_12/gemini/r2_night_emergency.py）。2018/8～2026/12：45 筆，勝率 73%，每筆平均 +0.98%（1 倍）；
    第 4 天以後效果消失。費半出場後放空沒有效果，不做。
+6. 空手日的早盤跳空單（gap10，2026/12/28 起，tools/gap10.py）：規則沒有台指部位的日子，08:45 開盤和夜盤 05:00 收盤差超過 0.2 ATR、
+   10:00 還在開盤價同一側 → 順著跳空做，停損 0.75 ATR、停利 1.5 ATR、13:44 平倉。盤中由 gap10.yml 判斷並推播；這裡只在收盤後重算成績。
 共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），日盤盤中碰到就出（跳空用開盤價）。
 停損只看日盤（2026/12/19 明訂，和回測一致）：夜盤碰到不出場，隔天日盤開盤還過停損就用開盤價出（外資轉空的空單有夜盤緊急停損，例外）。
 實戰燈號（track）：累積回檔超過警戒線或連虧太多只提醒檢查（level "check"，2026/12/19 起不再自動減半；81 組鄰近參數裡自動減半 40/41 組讓總 R 變少），超過暫停線才暫停。
@@ -50,6 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swing  # noqa: E402  daily_bars / add_atr / send
 import usmkt  # noqa: E402  美股濾網
 import mktdays  # noqa: E402  台股／美股休市日
+import gap10  # noqa: E402  空手日的早盤跳空單
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import foreign  # noqa: E402
 import opt_foreign  # noqa: E402
@@ -742,6 +745,11 @@ def build(data_dir, offline=False):
         "fair": load_fair(data_dir),
         "health": load_health(data_dir),
     }
+    try:                               # 空手日的早盤跳空單：下一個交易日的門檻、最近的單、實戰成績
+        out["gap10"] = gap10.section(data_dir, tx, lambda d: busy_open(d, longs + [(txS[0], txS[1])]), out)
+    except Exception as e:  # noqa
+        out["gap10"] = None
+        log["gap10"] = "ERR " + repr(e)[:150]
     acct = rule_equity(tx, txL, R_["runs"], txS, es)
     out["ruleAccount"] = acct
     out["lev8"] = lev8_state(tx, txL, R_["runs"], txS, es)
@@ -1132,6 +1140,14 @@ def notify(out, data_dir):
             out.setdefault("push", {})["gap"] = r
             if ok:
                 st["gap"] = k
+    gs = ((out.get("gap10") or {}).get("stats") or {})
+    if gs.get("stop") and st.get("gap10") != "stop":        # 空手日跳空單碰到停用線：推一次，之後 gap10.py 不再推進場
+        ok, r = swing.send("台指｜空手日跳空單先停用", f"{gs['n']} 筆累計 {gs['cum']:+.1f} ATR，從高點回落 {-gs['dd']:.1f} ATR，超過停用線 {-gs['line']:.0f} ATR\n之後不再推這種單；其他規則照常", 4)
+        out.setdefault("push", {})["gap10"] = r
+        if ok:
+            st["gap10"] = "stop"
+    elif not gs.get("stop"):
+        st.pop("gap10", None)
     ps = out.get("postShort")
     capital = swing.env_f("SWING_CAPITAL", 400000)
     v8 = out.get("lev8")

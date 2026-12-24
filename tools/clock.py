@@ -1,12 +1,13 @@
-"""準時觸發每日更新（.github/workflows/clock.yml 用）。
+"""準時觸發每日更新和空手日跳空單的檢查（.github/workflows/clock.yml 用）。
 
 GitHub 的 cron 排程常常延遲好幾個小時，甚至整個沒跑：
 12/17、12/18 晚上 16:50 的排程都到 23:20 左右才開始，12/21 16:50、17:15 到 17:20 都還沒啟動，
 頁面就一直停在前一天的資料。所以改成讓一個一直在跑的 job 自己看台北時間，到點就觸發 update.yml。
 
 用法：python tools/clock.py STATE_FILE
-到點時每個時段印一行（例如「2026-12-21 16:45」），並記進 STATE_FILE，同一天同一時段只觸發一次；
-沒到點就什麼都不印。update.yml 重跑不會重複推播，所以多觸發幾次沒關係。
+到點時每個時段印一行「日期 時間 workflow [mode]」（例如「2026-12-21 16:45 update.yml」、「2026-12-28 09:56 gap10.yml entry」），
+並記進 STATE_FILE，同一天同一時段只觸發一次；沒到點就什麼都不印。
+update.yml、gap10.yml 重跑都不會重複推播，所以多觸發幾次沒關係；休市日 gap10.py 自己會跳過。
 """
 import json
 import os
@@ -18,12 +19,15 @@ TPE = timezone(timedelta(hours=8))
 EVE = ["16:45", "17:00", "17:15", "17:30", "18:00", "19:30", "21:00"]
 # 週二～週六清晨：夜盤資料約 05:15 公布；美股收盤（台北 05:00，夏天 04:00）也在這時候進來。
 MORN = ["05:20", "05:40", "06:00"]
+# 空手日的早盤跳空單（tools/gap10.py，2026/12/28 起）：09:56 先開好機器、等到 10:00 判斷；13:37 平倉提醒（結算日 13:29 就收，所以 13:22 也看一次）。
+# 10:03、13:40 是備援：前一次成功的話什麼都不做。
+GAP = {"09:56": "entry", "10:03": "entry", "13:22": "exit", "13:37": "exit", "13:40": "exit"}
 WIN = 15   # 到點後 15 分鐘內都算（job 接力的空檔、sleep 誤差）
 
 
 def due(now, done):
     wd, m = now.weekday(), now.hour * 60 + now.minute
-    slots = (EVE if wd < 5 else []) + (MORN if 1 <= wd <= 5 else [])
+    slots = (EVE + list(GAP) if wd < 5 else []) + (MORN if 1 <= wd <= 5 else [])
     out = []
     for s in slots:
         h, mi = map(int, s.split(":"))
@@ -31,6 +35,12 @@ def due(now, done):
         if h * 60 + mi <= m < h * 60 + mi + WIN and k not in done:
             out.append(k)
     return out
+
+
+def job(k):
+    """時段 → 要觸發的 workflow 和參數。"""
+    t = k.split()[-1]
+    return f"gap10.yml {GAP[t]}" if t in GAP else "update.yml"
 
 
 def main(path, now=None):
@@ -46,7 +56,7 @@ def main(path, now=None):
         with open(path, "w") as f:
             json.dump(keep, f)
         for k in hit:
-            print(k)
+            print(k, job(k))
 
 
 if __name__ == "__main__":

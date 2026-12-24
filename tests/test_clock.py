@@ -15,4 +15,7 @@ assert clock.due(D("2026-12-26T16:45"), set()) == []                  # 週六�
 p = os.path.join(tempfile.mkdtemp(), "s.json")
 clock.main(p, D("2026-12-21T16:46")); clock.main(p, D("2026-12-21T16:47"))
 assert json.load(open(p)) == ["2026-12-21 16:45"]
+assert clock.due(D("2026-12-28T09:56"), set()) == ["2026-12-28 09:56"] and clock.due(D("2026-12-26T09:56"), set()) == []   # 跳空單只有平日
+assert clock.due(D("2026-12-28T10:04"), {"2026-12-28 09:56"}) == ["2026-12-28 10:03"]
+assert clock.job("2026-12-28 09:56") == "gap10.yml entry" and clock.job("2026-12-28 13:37") == "gap10.yml exit" and clock.job("2026-12-28 16:45") == "update.yml"
 print("ok")
