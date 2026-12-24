@@ -219,8 +219,16 @@ def update_sox(data_dir, offline, log):
     return swing.add_atr([{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep]), rows
 
 
-def update_etf(data_dir, offline, log, sym="0050.TW"):
-    """0050 日K（收盤與還原收盤）：data/etf_0050.csv。季線用還原收盤算，除息不會假跌破。"""
+def drop_closed(rows, days):
+    """拿掉台股休市日的列。Yahoo 在颱風假那天（例：2026/10/23）會給一列和前一天一樣的假收盤，季線會多算一天。days＝台指有交易的日期。"""
+    if not days:
+        return rows
+    lo, hi = min(days), max(days)
+    return {d: v for d, v in rows.items() if d < lo or d > hi or d in days}
+
+
+def update_etf(data_dir, offline, log, sym="0050.TW", days=None):
+    """0050 日K（收盤與還原收盤）：data/etf_0050.csv。季線用還原收盤算，除息不會假跌破。days＝台指有交易的日期（drop_closed）。"""
     p = os.path.join(data_dir, "etf_0050.csv")
     rows = {}
     for src in (os.path.join(data_dir, "research", "0050_1d.csv"), p):
@@ -253,7 +261,7 @@ def update_etf(data_dir, offline, log, sym="0050.TW"):
             log["etf"] = "ok " + (max(fresh) if fresh else "-") + (f"；meta {mkt[1]:%m-%d %H:%M} {mkt[0]}" if mkt else "")
         except Exception as e:  # noqa
             log["etf"] = "ERR " + repr(e)[:150]
-    rows = {d: v for d, v in rows.items() if usmkt.is_closed(d, "TW")}
+    rows = drop_closed({d: v for d, v in rows.items() if usmkt.is_closed(d, "TW")}, days)
     keep = sorted(rows)[-KEEP:]
     with open(p, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["date", "close", "adjclose"])
@@ -715,7 +723,7 @@ def build(data_dir, offline=False):
 
     zd = max(ZT) if ZT else None
     ud = max(ZU) if ZU else None
-    es = etf_state(update_etf(data_dir, offline, log))
+    es = etf_state(update_etf(data_dir, offline, log, days={b["d"] for b in tx}))
     ps = post_short(tx, *txL, D1)
     tw_pend = any(p[0] == "enter" for p in txL[2] if not txL[0]) or any(p[0] == "enter" for p in txS[2] if not txS[0]) \
         or bool(ps and ps["status"] == "pending")
