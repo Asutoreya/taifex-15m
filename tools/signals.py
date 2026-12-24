@@ -191,6 +191,25 @@ def release(d):
     return (date.fromisoformat(d) + timedelta(days=3)).isoformat()
 
 
+# 這些週五是美國聯邦假日，CFTC 不出週五那份（每年底和 mktdays.py 一起補）
+CFTC_NO_FRI = {"2026-12-25", "2027-01-01", "2027-06-18", "2027-12-24", "2027-12-31"}
+
+
+def next_retail(net, seen, ZU):
+    """已經公布、規則還沒用到的那份 CFTC（週三公布的週一部位）：先照它算預估的 z 給頁面看，不影響進出場。沒有就 None。
+    final＝這週五不出報告，週六就用這份；不然週六會換成週五那份。act／actTw＝過門檻的話，美股／台指哪天開盤執行。"""
+    d = max(net) if net else None
+    if not d or d < SEMI or (ZU and d <= max(ZU)):
+        return None
+    w = cftc_week(d)
+    fri, sat = (w + timedelta(days=4)).isoformat(), w + timedelta(days=5)
+    Z = retail_z(weekly_cftc(net, seen, datetime(sat.year, sat.month, sat.day, 6, 0, tzinfo=timezone(timedelta(hours=8)))))
+    if d not in Z:                       # 過了週六才公布的不會用到
+        return None
+    return {"report": d, "z": round(Z[d], 2), "useAt": sat.isoformat(), "final": fri in CFTC_NO_FRI,
+            "act": mktdays.next_day(fri, "US"), "actTw": mktdays.next_day(fri)}
+
+
 def update_sox(data_dir, offline, log):
     rows = usmkt.update(data_dir, "^SOX", "sox_1d.csv", offline, log)
     keep = sorted(rows)[-KEEP:]
@@ -709,7 +728,7 @@ def build(data_dir, offline=False):
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
                        "hist": [[d, round(ZO[d], 2)] for d in sorted(ZO)[-10:]]},
         "retail": {"report": ud, "latest": max(net) if net else None, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
-                   "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]]},
+                   "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]], "next": next_retail(net, seen, ZU)},
         "systems": {},
         "etf": es and es[-1]["ma"] and {"date": es[-1]["d"], "close": round(es[-1]["c"], 2), "ma60": round(es[-1]["ma"] * es[-1]["c"] / es[-1]["a"], 2),
                                          "gap": round(es[-1]["gap"], 2), "above": es[-1]["above"]},

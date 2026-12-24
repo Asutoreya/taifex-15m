@@ -519,3 +519,27 @@ m = pusha(-.1, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "
 assert len(m) == 1 and S.PAUSED not in m[0][1], m
 S.swing.send = keep
 print("test_signals 26 OK")
+
+# 27 美國散戶 z 的預估（retail.next，2026/12/24）：週三公布的先給頁面看，規則照舊週六才用
+from datetime import date as _d, datetime as _dt, timedelta as _td, timezone as _tz
+import random
+random.seed(5)
+base = {(_d(2026, 12, 8) - _td(days=7 * i)).isoformat(): 15000 + random.gauss(0, 3000) for i in range(80)}
+base["2026-12-08"] = 16000
+tp = _tz(_td(hours=8))
+def nr(extra, seen, t):
+    n = {**base, **extra}
+    ZU = S.retail_z(S.weekly_cftc(n, seen, t))
+    return S.next_retail(n, seen, ZU), ZU
+sn = {"2026-12-14": "2026-12-17", "2026-12-16": "2026-12-19", "2026-12-21": "2026-12-24"}
+x, ZU = nr({"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 5000}, sn, _dt(2026, 12, 24, 8, 0, tzinfo=tp))
+assert max(ZU) == "2026-12-16" and x["report"] == "2026-12-21" and x["final"] and (x["useAt"], x["act"], x["actTw"]) == ("2026-12-26", "2026-12-28", "2026-12-28"), x
+x2, ZU2 = nr({"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 5000}, sn, _dt(2026, 12, 26, 6, 0, tzinfo=tp))
+assert x2 is None and round(ZU2["2026-12-21"], 2) == x["z"] < 0, (x2, x)                       # 週六開始算，數字就是之前的預估
+x, ZU = nr({"2026-12-14": 9000}, {"2026-12-14": "2026-12-17"}, _dt(2026, 12, 17, 8, 0, tzinfo=tp))
+assert x["report"] == "2026-12-14" and not x["final"] and x["act"] == "2026-12-21", x          # 平常：週五還會有一份
+assert nr({"2026-12-14": 9000, "2026-12-16": 9100}, {"2026-12-14": "2026-12-17", "2026-12-16": "2026-12-19"}, _dt(2026, 12, 19, 5, 20, tzinfo=tp))[0] is None
+y = {"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 10384, "2026-12-28": 11000, "2026-12-30": 12000}
+assert nr(y, {**sn, "2026-12-28": "2026-12-31", "2026-12-30": "2027-01-05"}, _dt(2027, 1, 5, 8, 0, tzinfo=tp))[0] is None   # 元旦延到週一才公布的那份不會用到
+assert nr({}, {}, None)[0] is None and S.next_retail({}, {}, {}) is None
+print("test_signals 27 OK")
