@@ -5,7 +5,7 @@ const RAW='https://raw.githubusercontent.com/Asutoreya/taifex-15m/refs/heads/mai
 const st=()=>{const h=document.getElementById('hero');if(h)R.classList.toggle('past',h.getBoundingClientRect().bottom-22<=(parseFloat(R.style.getPropertyValue('--st'))||0)+2)};
 window.__app={insets(t,b){R.style.setProperty('--st',t+'px');R.style.setProperty('--sb',b+'px');st()},night(n){R.dataset.theme=n?'dark':'light'}};
 R.classList.add('app');__app.insets(A?A.top():0,A?A.bottom():0);if(A)__app.night(A.night());
-let bl=null;const bars=()=>{const u=R.dataset.ui||R.dataset.theme,x=u!=='dark'&&(R.classList.contains('past')||!R.classList.contains('skdark'));if(x!==bl){bl=x;A?.bars(x)}};new MutationObserver(bars).observe(R,{attributes:true,attributeFilter:['data-ui','data-theme','class']});bars();   // 淺色主題的晚上，天空是深的 → 狀態列用白字
+let bl=null;const bars=()=>{const u=R.dataset.ui||R.dataset.theme,x=R.classList.contains('past')?u!=='dark':!R.classList.contains('skdark');if(x!==bl){bl=x;A?.bars(x)}};new MutationObserver(bars).observe(R,{attributes:true,attributeFilter:['data-ui','data-theme','class']});bars();   // 頁首還在畫面上：看天空亮不亮；捲過去了：看主題
 addEventListener('scroll',st,{passive:true});addEventListener('hashchange',()=>setTimeout(st,60));
 addEventListener('DOMContentLoaded',()=>{if(!CSS.supports('color','light-dark(#fff,#000)')){const d=document.createElement('div');d.id='oldWv';d.textContent='這支手機的「Android System WebView」太舊，畫面會跑掉。請到 Play 商店更新「Android System WebView」和「Chrome」，再打開一次。';document.body.append(d)}});
 const snap=d=>({exists:d!=null,data:()=>d,metadata:{fromCache:false}}),emit=p=>(subs[p]||[]).forEach(f=>f(snap(docs[p])));

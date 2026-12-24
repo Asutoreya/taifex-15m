@@ -1,5 +1,6 @@
 /* ---------- 窗景的天空：照台北現在的太陽、月亮算（build.py 把 sky.js 插進 app.js）----------
-   只管畫面，不影響規則。深色、淺色主題各一套顏色，同一個時間；規則的狀態（藍／綠／黃／紅）留在山和天空的底色。
+   只管畫面，不影響規則。天空只看時間和規則的狀態（藍／綠／黃／紅），和深色、淺色主題無關：白天就是亮的、晚上就是暗的（使用者 2026/12/24 要的）。
+   對話框和步驟卡也跟著天空的亮暗（--sch → color-scheme），標題列的外觀按鈕才看主題。
    太陽、月亮位置用低精度天文公式（誤差約 1 度、出沒時間差幾分鐘）。天氣沒有資料，所以不畫天氣；雪、花瓣這些只看日期。 */
 const {sin:wS,cos:wC,asin:wA,acos:wK,atan2:wT2,PI:wP}=Math,wR=wP/180,wLat=25.03*wR,wLon=-121.56*wR,wE=23.4397*wR,wCl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),wSm=(x,a,b)=>{const t=wCl((x-a)/(b-a));return t*t*(3-2*t)},wL=(a,b,t)=>a+(b-a)*t;
 const wEq=(l,b)=>[wT2(wS(l)*wC(wE)-Math.tan(b)*wS(wE),wC(l)),wA(wS(b)*wC(wE)+wC(b)*wS(wE)*wS(l))];
@@ -10,12 +11,12 @@ function wBody(t,moon){const d=t/864e5-10957.5,m=(357.5291+.98560028*d)*wR,sl=m+
 const wTp=t=>new Date(t+288e5),wHm=t=>{const d=wTp(t);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())},wDay0=t=>Math.floor((t+288e5)/864e5)*864e5-288e5,wMd=t=>{const d=wTp(t);return pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())};
 function wRise(t0,moon,n=24){const r=[];let a=wBody(t0,moon).alt+(moon?0:.83);for(let i=1;i<=n*6;i++){const t=t0+i*6e5,b=wBody(t,moon).alt+(moon?0:.83);if(a<0!==b<0)r.push([b>0?'up':'dn',t-6e5*b/(b-a)]);a=b}return r}   // 出沒時間，最多 n 小時
 const wLun=t=>{try{const p=new Intl.DateTimeFormat('en-u-ca-chinese',{month:'numeric',day:'numeric',timeZone:'Asia/Taipei'}).formatToParts(new Date(t));return['month','day'].map(k=>parseInt(p.find(x=>x.type===k)?.value,10)).join('-')}catch(e){return''}};
-/* 顏色：OKLab 內插才不會變灰。每列＝太陽高度, 天頂, 中間, 地平線, 遠山, 中山, 近山（L 淺色主題、D 深色主題；早上和傍晚不同） */
+/* 顏色：OKLab 內插才不會變灰。每列＝太陽高度, 天頂, 中間, 地平線, 遠山, 中山, 近山（早上和傍晚不同） */
 const wRgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)),wLin=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,wGam=v=>v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055;
 const wLab=h=>{const [r,g,b]=wRgb(h).map(v=>wLin(v/255)),l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);return[.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s]};
 const wOut=([L,a,b])=>{const l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,s=(L-.0894841775*a-1.291485548*b)**3;return[4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.707614701*s].map(v=>Math.round(255*wCl(wGam(Math.max(0,v)))))};
 const wMix=(a,b,t)=>a.map((v,i)=>wL(v,b[i],t)),wTab=s=>s.trim().split('\n').map(r=>{const [h,...c]=r.trim().split(' ');return[+h,c.map(wLab)]});
-const wAm={L:wTab(`-20 0e1646 1d2c70 3d52a6 2c3d86 1f2c69 151f50
+const wAm=wTab(`-20 0e1646 1d2c70 3d52a6 2c3d86 1f2c69 151f50
 -10 18235c 3c3f88 9d7bb0 3f4a92 2b3677 1c265b
 -4 2c4390 6664ae ffb09e 5f6db4 4557a0 303f82
 -2 35509d 6e6bb2 ffbaa2 6777bb 4d5fa8 364689
@@ -23,15 +24,8 @@ const wAm={L:wTab(`-20 0e1646 1d2c70 3d52a6 2c3d86 1f2c69 151f50
 1 7ea4e6 c5bfe9 ffd6b0 b4c0ee 8ea3e4 6a83d4
 9 6fb8f5 bfdcf8 ffedcf bfd4f9 93b4f6 6a92ea
 26 5cbcff a6dcff e8f6ff c3dcff 93bbff 6496fb
-50 4bb4ff 98d6ff e2f4ff bcd8ff 8ab5ff 5b90fb`),
-D:wTab(`-20 070b26 131b4b 2c3d8a 263373 192356 10173e
--10 0d1440 2a2b69 79579b 2f3a7c 202a61 151c47
--4 1a2a66 49427f df8a72 3f4a8c 2b366d 1b2450
-1 214786 505b88 eeb083 53639d 3a4b84 253461
-9 1a5799 37668f e8c795 4c74a8 3a5f92 25426d
-26 12549b 2467a3 86c8ee 4279b1 33699f 214b78
-50 0e4f96 2064a2 80c5ee 3f77b0 306699 1e4874`)};
-const wPm={L:wTab(`-20 0e1646 1d2c70 3d52a6 2c3d86 1f2c69 151f50
+50 4bb4ff 98d6ff e2f4ff bcd8ff 8ab5ff 5b90fb`);
+const wPm=wTab(`-20 0e1646 1d2c70 3d52a6 2c3d86 1f2c69 151f50
 -10 161d55 3d357a a2609a 3c4088 2a306e 1b2253
 -4 33377f 7a4a8b ff8a66 625aa4 47468c 303069
 -2 3b4190 82518f ff9266 6c64ad 504f97 373873
@@ -39,26 +33,16 @@ const wPm={L:wTab(`-20 0e1646 1d2c70 3d52a6 2c3d86 1f2c69 151f50
 1 8b8ed6 e3a6bd ffb26a aba2da 8185ce 5b62b3
 9 74aaea cdcceb ffdba4 bac5ef 90a5e7 6682d8
 26 5cbcff a6dcff e8f6ff c3dcff 93bbff 6496fb
-50 4bb4ff 98d6ff e2f4ff bcd8ff 8ab5ff 5b90fb`),
-D:wTab(`-20 070b26 131b4b 2c3d8a 263373 192356 10173e
--10 0c113a 2c2765 804a82 2f3170 1f2358 131940
--4 191f54 56366f e0675a 453d80 2f2b63 1c1c46
-1 283878 744a7b f7935c 5e5493 423d77 2a2957
-9 245094 565e8b f3b87e 5a6fa3 40568b 293a66
-26 12549b 2467a3 86c8ee 4279b1 33699f 214b78
-50 0e4f96 2064a2 80c5ee 3f77b0 306699 1e4874`)};
-const wSt={go:{L:wTab(`0 05291f 0d523d 2b9a70 1f7d5b 12604a 0b4434
-1 4fdc98 9cecb9 eaffdb b9efb4 7fdb86 3cba6c`),D:wTab(`0 03201b 0a4b39 12805a 12694b 0b4836 062e24
-1 095a3f 136c4b 74cc93 278557 1c704c 114f35`),g:wLab('ffe9a8'),ink:'#032c19'},
-near:{L:wTab(`0 2e1a3d 6b3834 c9752f 8c4a2a 643324 43231f
-1 ffc14d ffdb90 fff4d3 ffdf9f ffc26a f79f3e`),D:wTab(`0 1f1133 5a2f2b a0521c 713721 4b2520 2c171b
-1 773e0e 8f500f ecb867 a8651e 8a4f1a 5f3513`),g:wLab('ff9d5c'),ink:'#3a1d00'},
-out:{L:wTab(`0 2f0c22 6b2033 cc5352 923444 6a2030 471526
-1 ff8877 ffb7a8 ffe6da ffc0b0 ff9686 ef635a`),D:wTab(`0 210819 641a2c a92f3c 752133 4d1627 2d0d1a
-1 831c2b a4333f f0a08c b84c4d 92303d 661d2b`),g:wLab('ffb08a'),ink:'#46070e'}};
+50 4bb4ff 98d6ff e2f4ff bcd8ff 8ab5ff 5b90fb`);
+const wSt={go:{c:wTab(`0 05291f 0d523d 2b9a70 1f7d5b 12604a 0b4434
+1 4fdc98 9cecb9 eaffdb b9efb4 7fdb86 3cba6c`),g:wLab('ffe9a8'),ink:'#032c19'},
+near:{c:wTab(`0 2e1a3d 6b3834 c9752f 8c4a2a 643324 43231f
+1 ffc14d ffdb90 fff4d3 ffdf9f ffc26a f79f3e`),g:wLab('ff9d5c'),ink:'#3a1d00'},
+out:{c:wTab(`0 2f0c22 6b2033 cc5352 923444 6a2030 471526
+1 ff8877 ffb7a8 ffe6da ffc0b0 ff9686 ef635a`),g:wLab('ffb08a'),ink:'#46070e'}};
 const wAt=(T,h)=>{let i=0;while(i<T.length-2&&h>T[i+1][0])i++;const [a,A]=T[i],[b,B]=T[i+1],t=wCl((h-a)/(b-a));return A.map((c,k)=>wMix(c,B[k],t))};
 const wY=c=>{const [r,g,b]=c.map(v=>wLin(v/255));return .2126*r+.7152*g+.0722*b},wCt=(a,b)=>{const x=wY(a),y=wY(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)},wCss=(c,a)=>a==null?`rgb(${c.join()})`:`rgba(${c.join()},${+a.toFixed(3)})`;
-function wPal(lv,sun){const h=sun.alt,o={};for(const k of ['L','D']){let c;if(!wSt[lv])c=wAt((sun.am?wAm:wPm)[k],h);else{const q=wSt[lv];c=wAt(q[k],k==='L'?wSm(h,-5,4):wSm(h,-7,8));c[2]=wMix(c[2],q.g,.4*wSm(h,-9,0)*(1-wSm(h,2,14)))}o[k]=c.map(wOut)}return o}
+function wPal(lv,sun){const h=sun.alt,q=wSt[lv];if(!q)return wAt(sun.am?wAm:wPm,h).map(wOut);const c=wAt(q.c,wSm(h,-5,4));c[2]=wMix(c[2],q.g,.4*wSm(h,-9,0)*(1-wSm(h,2,14)));return c.map(wOut)}
 const wInk=(lv,c)=>{const dk=wRgb((wSt[lv]?.ink||'#07233f').slice(1)),w=[255,255,255];return Math.min(wCt(dk,c[0]),wCt(dk,c[1]))>=Math.min(wCt(w,c[0]),wCt(w,c[1]))?(wSt[lv]?.ink||'#07233f'):'#fff'};
 /* 現在是哪一段。順序：凌晨、黎明、早上、中午、下午、黃昏、傍晚、晚上、深夜 */
 function wPh(t,s){const m=wTp(t),q=m.getUTCHours()*60+m.getUTCMinutes();if(s.alt<-12||!s.am&&s.alt<-7)return q<360?'凌晨':q<1320?'晚上':'深夜';if(s.am&&s.alt<-.83)return'黎明';if(!s.am&&s.alt<-.83)return'傍晚';if(!s.am&&s.alt<9)return'黃昏';return q<660?'早上':q<780?'中午':'下午'}
@@ -73,16 +57,16 @@ let WX={t:null,W:0,H:0,ph:'',vis:true,fx:'',play:0,sun:null,moon:null};
 function wMoonD(ph,k){const r=42,a=(1-2*k)*r,up=ph<.5;return`M100 ${100-r}A${r} ${r} 0 0 ${up?1:0} 100 ${100+r}A${Math.abs(a).toFixed(1)} ${r} 0 0 ${up===(a>0)?0:1} 100 ${100-r}Z`}
 function wxSize(){const r=wSC.getBoundingClientRect();WX.W=r.width;WX.H=r.height}
 function wxDraw(){const t=WX.t??Date.now(),hero=$('hero'),lv=hero.dataset.lv,s=WX.sun=wBody(t),m=WX.moon=wBody(t,1),P=wPal(lv,s),st=wSC.style,{W,H}=WX;if(!W)return;
-  const two=(k,f)=>st.setProperty(k,`light-dark(${f(P.L,0)},${f(P.D,1)})`);['--s1','--s2','--s3','--m1','--m2','--m3'].forEach((k,i)=>two(k,c=>wCss(c[i])));
-  const ink=wInk(lv,P.L),hs=hero.style;hs.setProperty('--sk',`light-dark(${ink},#fff)`);{const q=ink==='#fff'?[255,255,255]:wRgb(ink.slice(1)),c=Math.min(wCt(q,P.L[0]),wCt(q,P.L[1])),k=wCl((5-c)/2.4,0,.75),o=ink==='#fff'?0:255;   // 日出、日落前後幾分鐘，淺色主題的天空剛好不深不淺：字的外暈加深（或加亮）才看得清楚
-    hs.setProperty('--sh',`light-dark(${wCss(P.L[1].map(v=>Math.round(wL(v,o,k))),.75+.2*k)},${wCss(P.D[1],.75)})`)}document.documentElement.classList.toggle('skdark',ink==='#fff');
+  ['--s1','--s2','--s3','--m1','--m2','--m3'].forEach((k,i)=>st.setProperty(k,wCss(P[i])));
+  const ink=wInk(lv,P),dk=ink==='#fff',hs=hero.style,q=dk?[255,255,255]:wRgb(ink.slice(1)),c=Math.min(wCt(q,P[0]),wCt(q,P[1])),kk=wCl((5-c)/2.4,0,.75);   // 日出、日落前後約 12 分鐘天空不深不淺：字的外暈加深（或加亮）才看得清楚
+  hs.setProperty('--sk',ink);hs.setProperty('--sh',wCss(P[1].map(v=>Math.round(wL(v,dk?0:255,kk))),.75+.2*kk));hs.setProperty('--sch',dk?'dark':'light');document.documentElement.classList.toggle('skdark',dk);
   const n=wSm(-s.alt,2,12),day=wSm(s.alt,-6,12),low=wSm(s.alt,-9,-1)*(1-wSm(s.alt,5,22)),cw=wOut(wMix(wLab('ffffff'),wLab(s.am?'ffdcc8':'ffc3a2'),low));
-  st.setProperty('--cl',`light-dark(${wCss(cw,wL(.1,.86,day))},${wCss(cw,wL(.07,.46,day))})`);st.setProperty('--st',n.toFixed(3));st.setProperty('--fog',(s.am?wSm(s.alt,-7,1)*(1-wSm(s.alt,8,20))*.5:0).toFixed(3));
+  st.setProperty('--cl',wCss(cw,wL(.09,.86,day)));st.setProperty('--st',n.toFixed(3));st.setProperty('--fog',(s.am?wSm(s.alt,-7,1)*(1-wSm(s.alt,8,20))*.5:0).toFixed(3));
   const wide=W>=800,k=Math.max(W/1200,H/560),off=wide?52:0,r=wide?36:22,yOf=x=>H-(560-wHillY((x-W/2)/k+600))*k+off,yA=wide?64:80;
   const put=(id,b,x0,x1,big)=>{const e=$(id),x=W*wL(x0,x1,wCl(b.p,-.06,1.06)),yb=yOf(x),a=b.alt/Math.max(20,b.top),y=b.alt>=0?yb-(yb-yA)*wCl(a)**.72:yb-b.alt*r*.42,z=r*big/42*200;b.x=x;b.y=y;b.on=b.alt>-5;e.style.cssText=`width:${z.toFixed(1)}px;height:${z.toFixed(1)}px;translate:${(x-z/2).toFixed(1)}px ${(y-z/2).toFixed(1)}px;visibility:${b.on?'visible':'hidden'}${id==='wMoon'?`;rotate:${((b.p-.5)*64).toFixed(1)}deg`:''}`};
   put('wSun',s,wide?.47:.6,wide?.95:.9,1+.14*low);put('wMoon',m,wide?.47:.6,wide?.95:.9,WX.mid?1.18:1);
   const near=Math.hypot(s.x-m.x,s.y-m.y)<r*3.2;$('wMoon').style.opacity=wL(near?0:.34,1,n).toFixed(2);
-  st.setProperty('--su',`light-dark(${wCss(wOut(wMix(wLab('fff3b8'),wLab(s.am?'ffc98a':'ff9b5e'),low)))},${wCss(wOut(wMix(wLab('ffe79a'),wLab(s.am?'ffbd7c':'ff8d55'),low)))})`);
+  st.setProperty('--su',wCss(wOut(wMix(wLab('fff0a8'),wLab(s.am?'ffc98a':'ff9b5e'),low))));
   st.setProperty('--gl',`radial-gradient(circle ${Math.round((wide?300:190)*(1+low*.7))}px at ${s.x.toFixed(0)}px ${s.y.toFixed(0)}px,${wCss(s.am?[255,214,160]:[255,150,92],.62*low*(wSt[lv]?.55:1))},transparent),radial-gradient(circle ${wide?230:150}px at ${m.x.toFixed(0)}px ${m.y.toFixed(0)}px,${wCss([190,205,255],m.on?.26*n*m.k:0)},transparent)`);
   const key=m.ph.toFixed(3);if(WX.mk!==key){WX.mk=key;$('wMoonP').setAttribute('d',wMoonD(m.ph,m.k))}
   const mn=wTp(t).getUTCHours()*60+wTp(t).getUTCMinutes();st.setProperty('--mw',(wSm(-s.alt,14,20)*(m.on?1-.75*m.k:1)).toFixed(3));st.setProperty('--ry',(.9*wSm(s.alt,24,40)).toFixed(3));st.setProperty('--wn',(s.alt<-1&&!(mn>=60&&mn<330)?1:0));

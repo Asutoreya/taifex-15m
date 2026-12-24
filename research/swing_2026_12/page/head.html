@@ -72,7 +72,7 @@ footer .look{margin-bottom:16px}
 /* ---------- 窗景 ---------- */
 /* 天空、山、太陽、月亮的顏色和位置由 sky.js 照台北時間算（寫在 #sc 的變數上）；--sk＝天空上的字色，--hi＝卡片上的字色 */
 .hero{position:relative;isolation:isolate;overflow:clip;color:var(--sk,var(--hi));padding:4px 0 18px}.hero :is(#vHead,#vSub,#vMeta,.bar h1,.bar button){text-shadow:0 0 3px var(--sh,transparent),0 0 9px var(--sh,transparent)}
-.sc{position:absolute;inset:0;z-index:-1;overflow:hidden;container-type:size;background:var(--gl,none),linear-gradient(var(--s1),var(--s2) 46%,var(--s3,var(--s2)) 84%)}.sc>*{pointer-events:none}
+.sc{position:absolute;inset:0;z-index:-1;overflow:hidden;container-type:size;background:var(--gl,none),linear-gradient(var(--s1),var(--s2) 46%,var(--s3,var(--s2)) 84%)}.sc>*{pointer-events:none}.sc,#vSteps,#cat{color-scheme:var(--sch,inherit)}
 .sky{position:absolute;inset:0;width:100%;height:100%}.st{fill:#fff;opacity:var(--st,0)}.st,.wfx{mask-image:linear-gradient(97deg,rgba(0,0,0,.22) 38%,#000 86%)}.mw{position:absolute;left:8%;top:-30%;width:120%;height:70%;rotate:-24deg;opacity:var(--mw,0);background:radial-gradient(50% 26% at 50% 50%,rgba(190,205,255,.26),rgba(190,170,255,.1) 55%,transparent)}
 .orb{position:absolute;left:0;top:0;visibility:hidden}.orb .h1,.orb .h2{fill:#fff;opacity:.13}#wMoon :is(.h1,.h2){fill:#c9d4ff;opacity:.1}.orb .sun{fill:var(--su,#fff3b8)}
 .ry{stroke:var(--su);stroke-width:5;stroke-linecap:round;opacity:var(--ry,0)}
