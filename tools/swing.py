@@ -138,7 +138,7 @@ def split(equity, price, lev):
     q = int(equity * lev / one + 1e-9) if one else 0
     cash = max(0.0, equity * 0.9 - q * one * MARGIN)
     etf = min((equity * lev - q * one) / 2, cash)
-    etf = int(round(etf / 1000) * 1000) if etf >= MIN_ETF else 0
+    etf = int(etf / 1000 + 0.5) * 1000 if etf >= MIN_ETF else 0
     return {"micro": q, "etf2": etf, "lev": round((q * one + 2 * etf) / equity, 2) if equity else 0, "target": round(lev, 2)}
 
 
@@ -526,7 +526,7 @@ def run(data_dir):
         return o
 
     out = view(capital)
-    pub = out if capital == PUB_CAP else view(PUB_CAP)
+    pub = view(PUB_CAP)                       # 公開檔看不出真的資金
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
         prio = 4 if out["status"] in ("enter", "exit", "skip", "topup", "add") or any(e["type"] == "closed" for e in ev) else 3
