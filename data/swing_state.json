@@ -1,5 +1,5 @@
 {
- "lastBar": "2026-12-23",
+ "lastBar": "2026-12-24",
  "pos": null,
  "pending": null,
  "trades": [
@@ -17,9 +17,9 @@
    "wR": 0.11
   }
  ],
- "sentKey": "2026-12-23|2026-12-23|flat",
+ "sentKey": "2026-12-24|2026-12-24|flat",
  "small": {
-  "lastBar": "2026-12-23",
+  "lastBar": "2026-12-24",
   "pos": null,
   "pending": null
  }
