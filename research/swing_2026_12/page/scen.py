@@ -63,6 +63,15 @@ for n_,f_,p_,t_ in [('當沖 早上還沒10點',gp(next__date='2026-12-24'),P(),
  ('當沖 停用',gp(next__date='2026-12-30',last=G2,stats=dict(n=30,wins=11,cum=-3.1,dd=-5.2,maxDD=-5.2,line=-5,stop=True)),P(),'2026-12-29T20:00'),('當沖 帳戶太小 20萬',gp(next__date='2026-12-24'),P(cap=200000),'2026-12-24T07:30'),('當沖 自己有部位',gp(next__date='2026-12-24'),P(px=38000,mode='own'),'2026-12-24T07:30'),
  ('當沖 結算日 300萬',gp(next__date='2027-01-20',next__settle=True),P(cap=3000000),'2027-01-20T07:30'),('當沖 資料舊了',gp(next__date='2026-12-24'),P(),'2026-12-28T09:00'),('當沖 沒有gap10的舊資料',lambda s:s.pop('gap10',None),P(),'2026-12-24T07:30')]:
     SC.append((n_,f_,p_)); GNOW[n_]=t_+':00+08:00'
+# 小帳戶倍數（2026/12/25 起進場的單；帳戶低於 100 萬）
+off=lambda p:{**p,'noSmall':True}
+def rl(**k):   # 規則抱著多單：標準和小帳戶的實際槓桿不同
+    return lambda s:s['systems']['txLong'].update(pos={'entryDate':B2,'entry':38000.,'stop':35200,'atr0':1400,'size':1.0},status='hold',lev={'eff':1.95,'target':2.04,'full':2.04,'small':{'eff':2.9,'target':3.05,'full':3.05}},**k)
+SC+=[('小帳戶 99.9999萬 要做多',pend('enter',W),P(cap=999999)),('小帳戶 剛好100萬 要做多',pend('enter',W),P(cap=1000000)),('小帳戶 關掉開關',pend('enter',W),off(P())),('小帳戶 VIX加大 46萬',pend('enter',W+'；VIX 26.1 ≥ 25、台指在季線上，槓桿 ×1.5'),P(cap=460000)),
+ ('小帳戶 8折 要做多',both(l8(),pend('enter',W)),P(cap=460000)),('小帳戶 沒有small的舊資料',both(pend('enter',W),lambda s:s.pop('small',None)),P()),('小帳戶 規則抱多單',rl(),P()),('小帳戶 規則抱多單 100萬',rl(),P(cap=1000000)),('小帳戶 規則抱多單 舊資料沒有small',both(rl(),lambda s:s['systems']['txLong']['lev'].pop('small')),P()),
+ ('小帳戶 自己的單 標準進場',None,P(cap=460000,mode='full',px=37000,qty=2)),('小帳戶 自己的單 tk1.5',None,P(cap=460000,mode='full',px=37000,qty=3,etf=100000,tk=1.5)),('小帳戶 自己的單 tk1.5 漲過100萬',bars(41500,41800,40500),P(cap=1010000,mode='full',px=38000,qty=6,etf=80000,tk=1.5)),
+ ('小帳戶 自己的單 半倉補滿 tk1.5',bars(43500,43800,42000),P(cap=520000,px=39000,tk=1.5)),('小帳戶 自己的單 3.6倍不算超過',None,P(cap=400000,mode='full',px=37000,qty=3,etf=130000,tk=1.5)),('小帳戶 自己的單 3.6倍 標準就超過',None,P(cap=400000,mode='full',px=37000,qty=3,etf=130000)),
+ ('小帳戶 外資轉空 有多單 46萬',z(-1.62),P(cap=460000,mode='full',px=37000,qty=3,tk=1.5))]
 async def main2():
     async with async_playwright() as pw:
         b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
@@ -75,6 +84,7 @@ async def main2():
             if t['r']: print('   部位',t['sub'],t['pnl']); [print('     -',x) for x in t['r']]
             if '散戶預估' in n or '真實' in n: print('   散戶',await p.evaluate("[...document.querySelectorAll('#dRet .x,#dRet .box')].map(x=>x.innerText).join(' ／ ').replace(/\\n/g,' | ')+' ｜｜ '+[...document.querySelectorAll('#secMk li')].map(x=>x.innerText).filter(x=>/散戶/.test(x)).join(' ').replace(/\\n/g,' | ')+' ｜｜ '+(usToday.hidden?'':document.querySelector('#usBox').innerText.replace(/\\n/g,' | '))"))
             if '折' in n or 'lev8' in n: print('   倍數',await p.evaluate("[document.querySelector('#plan>*').innerText,...document.querySelectorAll('#plan .k8')].map(x=>x.innerText||x).join(' ／ ')+' ｜｜ '+(document.querySelector('#l8')?.innerText||'沒有').replace(/\\n/g,' | ')+' ｜｜ '+secHp.hidden"))
+            if '小帳戶' in n: print('   小帳戶',await p.evaluate("(document.querySelector('#plan .sw label')?.innerText||document.querySelector('#plan>p')?.innerText||'—').replace(/\\n/g,' | ')+' ｜｜ '+[...document.querySelectorAll('#plan li')].slice(0,5).map(x=>x.innerText.split('\\n').slice(0,2).join(' ')).join(' ／ ')+' ｜｜ '+jpWho.textContent+' ｜｜ '+[...document.querySelectorAll('#evBox p')].slice(0,2).map(x=>x.innerText).join(' ')"))
             if '規則' in n or '真實' in n: print('   放空欄',await p.evaluate("[...document.querySelectorAll('#plan li')].map(x=>x.innerText.split('\\n').slice(0,2).join(' ')).join(' ／ ')"))
             if n in('濾網擋住','空手沒訊號'): print('   ',t['box'])
             if '規則' in n or '真實' in n or n=='舊資料格式': print('   規則部位',t['mk'])

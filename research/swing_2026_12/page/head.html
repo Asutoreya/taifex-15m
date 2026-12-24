@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>日線波段規則</title>
-<meta name="claude:search" content="日線波段交易規則的每日操作頁，做成一個 App：手機是底部分頁列，電腦是左側邊欄的小工具，可以切換淺色、深色或跟系統。最上面是一扇會隨狀態變色的窗景，用一句話說今天要不要動作、要下哪些單；下面是每種情況買多少、我的部位、下一個進場訊號、突發消息檢查。三花貓娘小季住在窗景裡，可以摸、餵、聊天、玩小遊戲、換裝；「拉拉看」試算台指跳空會賺或虧多少。另外兩頁是規則和績效（實戰燈號、回測曲線）。「規則健康檢查」每天看外資訊號還有沒有效。台指微台、正2、0050、費半，外資期貨與選擇權 z 值、公道價。">
+<meta name="claude:search" content="日線波段交易規則的每日操作頁，做成一個 App：手機是底部分頁列，電腦是左側邊欄的小工具，可以切換淺色、深色或跟系統。最上面是一扇窗景：天空照台北現在的時間變（日出日落、月亮圓缺、凌晨到深夜），底色隨狀態變色，用一句話說今天要不要動作、要下哪些單；下面是每種情況買多少、我的部位、下一個進場訊號、突發消息檢查。三花貓娘小季住在窗景裡，可以摸、餵、聊天、玩小遊戲、換裝；「拉拉看」試算台指跳空會賺或虧多少。另外兩頁是規則和績效（實戰燈號、回測曲線）。「規則健康檢查」每天看外資訊號還有沒有效。台指微台、正2、0050、費半，外資期貨與選擇權 z 值、公道價。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400..800&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400..800&text=%E5%8F%A3&display=swap" rel="stylesheet">
@@ -70,28 +70,44 @@ footer .look{margin-bottom:16px}
 .look{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;color:var(--ink)}
 .look .seg button{display:inline-flex;align-items:center;gap:6px}.look svg.i{width:17px;height:17px}
 /* ---------- 窗景 ---------- */
-.hero{position:relative;isolation:isolate;overflow:clip;background:linear-gradient(var(--s1),var(--s2) 82%);color:var(--hi);padding:4px 0 18px}
-.sky{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
-.sky .st{fill:light-dark(transparent,#fff)}
-.orb{position:absolute;z-index:-1;width:124px;right:-24px;bottom:calc(clamp(136px,37vw,228px)*1.05 - 58px)}.orb .h1,.orb .h2{fill:light-dark(#fff,#c9d4ff);opacity:.16}.orb .sun{fill:light-dark(#fff3b8,transparent)}.orb .moon{fill:light-dark(transparent,#fbf3d6)}
-.sky .cl{fill:light-dark(rgba(255,255,255,.86),rgba(255,255,255,.07))}
+/* 天空、山、太陽、月亮的顏色和位置由 sky.js 照台北時間算（寫在 #sc 的變數上）；--sk＝天空上的字色，--hi＝卡片上的字色 */
+.hero{position:relative;isolation:isolate;overflow:clip;color:var(--sk,var(--hi));padding:4px 0 18px}.hero :is(#vHead,#vSub,#vMeta,.bar h1,.bar button){text-shadow:0 0 3px var(--sh,transparent),0 0 9px var(--sh,transparent)}
+.sc{position:absolute;inset:0;z-index:-1;overflow:hidden;container-type:size;background:var(--gl,none),linear-gradient(var(--s1),var(--s2) 46%,var(--s3,var(--s2)) 84%)}.sc>*{pointer-events:none}
+.sky{position:absolute;inset:0;width:100%;height:100%}.st{fill:#fff;opacity:var(--st,0)}.st,.wfx{mask-image:linear-gradient(97deg,rgba(0,0,0,.22) 38%,#000 86%)}.mw{position:absolute;left:8%;top:-30%;width:120%;height:70%;rotate:-24deg;opacity:var(--mw,0);background:radial-gradient(50% 26% at 50% 50%,rgba(190,205,255,.26),rgba(190,170,255,.1) 55%,transparent)}
+.orb{position:absolute;left:0;top:0;visibility:hidden}.orb .h1,.orb .h2{fill:#fff;opacity:.13}#wMoon :is(.h1,.h2){fill:#c9d4ff;opacity:.1}.orb .sun{fill:var(--su,#fff3b8)}
+.ry{stroke:var(--su);stroke-width:5;stroke-linecap:round;opacity:var(--ry,0)}
+.cld{position:absolute;fill:var(--cl,transparent);height:auto}.cld.a{width:104px;right:-26px;top:44px}.cld.b{width:74px;left:52%;bottom:calc(clamp(136px,37vw,228px)*1.05 + 2px)}.cld.c{display:none}
+.fog{position:absolute;left:0;right:0;bottom:0;height:62%;opacity:var(--fog,0);background:linear-gradient(transparent,rgba(255,250,244,.85) 55%,rgba(255,255,255,.2))}
+.xl{opacity:0}.xm .xl{opacity:calc(.35 + .65*var(--st,0))}.xm .rl{stroke:light-dark(rgba(255,255,255,.85),rgba(255,255,255,.5));stroke-width:9;stroke-linecap:round}
+.wn{fill:#ffd97a;opacity:0;transition:opacity 1.2s}rect.wn{opacity:var(--wn,0)}circle.wn{opacity:calc(.24*var(--wn,0))}
+.wfx{position:absolute;inset:0;overflow:hidden}.wfx i{position:absolute;top:-16px;width:calc(6px*var(--z));height:calc(6px*var(--z));border-radius:50%;background:#fff;opacity:.9;animation:wfall var(--d) linear var(--w) infinite}
+.wfx.petal i{width:calc(9px*var(--z));height:calc(7px*var(--z));border-radius:90% 10%;background:#ffc1d6}.wfx.leaf i{width:calc(10px*var(--z));height:calc(8px*var(--z));border-radius:80% 12%;background:#e98a3c}.wfx:is(.petal,.leaf) i{animation-name:wturn}
+.wfx.fly i{top:var(--y);width:4px;height:4px;background:#f4ff9a;box-shadow:0 0 9px 2px rgba(226,255,120,.75);animation-name:wfly;animation-timing-function:ease-in-out}
+.wfx.lamp i{top:100%;width:calc(11px*var(--z));height:calc(14px*var(--z));border-radius:44% 44% 24% 24%;background:linear-gradient(#ff9d4a,#ffe08a);box-shadow:0 0 12px rgba(255,170,80,.7);animation-name:wrise}
+.wgo{position:absolute;left:0;top:0;will-change:transform}.wgo svg{display:block;width:100%}.wbd{width:58px;color:rgba(12,20,48,.62)}.wsl{width:112px;color:#ffe9b4}.wpl{width:4px;height:4px;border-radius:50%;background:#ffb1a3;box-shadow:0 0 6px #ff6a55}
+.wmt{position:absolute;width:64px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#fff)}.wbm{position:absolute}.wbm i{position:absolute;width:4px;height:4px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+#wTag{flex:none;font-size:14px;font-weight:700;line-height:1;padding:7px 11px;border-radius:99px;background:color-mix(in srgb,var(--sk,var(--hi)) 16%,transparent);font-variant-numeric:tabular-nums}
+@keyframes wfall{to{transform:translate(var(--dx),calc(100cqh + 30px))}}@keyframes wturn{to{transform:translate(var(--dx),calc(100cqh + 30px)) rotate(560deg)}}@keyframes wrise{to{transform:translate(var(--dx),calc(-100cqh - 40px))}}
+@keyframes wfly{0%,100%{opacity:0;transform:none}20%,60%{opacity:1}40%{opacity:.15}50%{transform:translate(var(--dx),-26px)}}
 .sky .m1{fill:var(--m1)}.sky .m2{fill:var(--m2)}.sky .m3{fill:var(--m3)}.sky .rl{fill:none;stroke:light-dark(rgba(255,255,255,.6),rgba(255,255,255,.2));stroke-width:4}
-.sky .t1{fill:color-mix(in srgb,var(--m2),var(--m3) 55%)}.sky .t2{fill:color-mix(in srgb,var(--m3),light-dark(#1b2a6b,#000) 16%)}.sky .w{fill:light-dark(rgba(255,255,255,.75),#ffd97a)}
+.sky .t1{fill:color-mix(in srgb,var(--m2),var(--m3) 55%)}.sky .t2{fill:color-mix(in srgb,var(--m3),light-dark(#1b2a6b,#000) 16%)}.sky .w{fill:rgba(255,255,255,.34)}
 .bar{display:flex;align-items:center;gap:2px;min-height:46px}
 .bar h1{flex:1;font-size:15px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar button{flex:none;background:none;color:var(--hi);font-size:14px;font-weight:600;padding:8px 10px}@media(hover:hover){.bar button:hover{background:light-dark(rgba(255,255,255,.45),rgba(255,255,255,.14))}}
+.bar button{flex:none;background:none;color:inherit;font-size:14px;font-weight:600;padding:8px 10px}@media(hover:hover){.bar button:hover{background:color-mix(in srgb,var(--sk,var(--hi)) 14%,transparent)}}
 #thBtn{width:44px;margin-right:-10px;padding:0;display:grid;place-items:center}#thBtn svg{grid-area:1/1}
-#thBtn .a{color:light-dark(var(--hi),transparent)}#thBtn .b{color:light-dark(transparent,var(--hi))}
+#thBtn .a{color:light-dark(var(--sk,var(--hi)),transparent)}#thBtn .b{color:light-dark(transparent,var(--sk,var(--hi)))}
 #vHead{font-size:clamp(31px,8.6cqw,42px);line-height:1.2;font-weight:800;margin:6px 0 4px;text-wrap:balance}
 #vSub{font-size:16px;line-height:1.6;max-width:40em;font-weight:500}
 #vSteps{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:8px;max-width:760px;counter-reset:s}
-#vSteps li{counter-increment:s;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;background:light-dark(rgba(255,255,255,.86),rgba(12,12,24,.66));border-radius:20px;padding:12px 14px}
+#vSteps li{counter-increment:s;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;background:light-dark(rgba(255,255,255,.9),rgba(12,12,24,.74));color:var(--hi);border-radius:20px;padding:12px 14px}
 #vSteps li::before{content:counter(s);font:700 16px/28px var(--rd);width:28px;height:28px;border-radius:50%;background:var(--hi);color:light-dark(#fff,#14172b);text-align:center}
 #vSteps small{display:block;font-size:14px;opacity:.9}
 #vMeta{margin-top:8px;font-size:13px;line-height:1.55;font-weight:500}
 #stale{margin-top:14px;background:#ffd05e;color:#2e2000;border-radius:18px;padding:10px 14px;font-size:15px;font-weight:500}
 body:not([data-tab=today]) :is(#vSteps,#vMeta){display:none}body:not([data-tab=today]) #vHead{font-size:26px}
 /* ---------- 帳戶淨值 ---------- */
+.sw{margin:2px 0 14px}.sw label{display:flex;align-items:center;gap:14px;min-height:48px;cursor:pointer}.sw label>span{flex:1}.sw small{display:block;font-size:14px;color:var(--mute)}
+.sw input{appearance:none;flex:none;width:52px;min-height:0;height:32px;padding:0;border:0;border-radius:99px;background:light-dark(#b9c0d6,#4a4f68);position:relative;cursor:pointer;transition:background .2s}.sw input::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .2s}.sw input:checked{background:var(--co)}.sw input:checked::after{translate:20px}.sw input:focus-visible{outline:3px solid var(--co);outline-offset:3px}
 .acct{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .acct label{font-weight:700}.fld{display:inline-flex;align-items:center;gap:8px;font-weight:700}
 input,select{font-size:16px;min-height:48px;padding:8px 14px;border:2px solid transparent;border-radius:16px;background:var(--zone);color:var(--ink);width:100%}
@@ -179,8 +195,8 @@ svg text{font:500 13px var(--rd);fill:var(--mute)}
 .plan li>b{font-size:16px}.plan .q{margin-left:auto;font-size:17px;font-weight:700;text-align:right}.plan .q b{font-size:21px;font-weight:800}.plan small{flex:1 1 100%;font-size:14px;line-height:1.55;color:var(--mute)}
 .plan li.on{background:var(--gbg);border-radius:18px;padding:12px;margin:5px -8px;border-top:0}.plan li.on+li{border-top:0}.plan li.on .pill{background:var(--grn);color:light-dark(#fff,#06150c)}.plan .pill{margin-left:8px;vertical-align:1px}.plan .k8{font-size:15px;color:light-dark(#9a5b00,#ffc765)}
 /* ---------- 電腦、平板 ---------- */
-@container pane (min-width:560px){h2,.gh{font-size:21px}.ic{width:30px;height:30px}.orb{width:190px;right:20px;bottom:auto;top:44px}.card{padding:22px}.kpi>div{padding:16px 18px}.kpi{gap:12px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid .w2{grid-column:span 2}.bd{padding:2px 22px 22px}summary{padding-inline:22px}details.in2 .bd,details.in2>summary{padding-inline:0}#capTW{font-size:38px}}
-@container pane (min-width:800px){.orb{width:190px;right:318px;top:-44px}.orb+.sky{translate:0 52px}#plan .two{row-gap:16px}#plan .two,#mkBox{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}#mkBox{column-gap:16px;align-items:stretch}#mkBox>p{grid-column:1/-1}#secPlan .acct label{flex:none;margin:0;font-size:17px;color:inherit}
+@container pane (min-width:560px){h2,.gh{font-size:21px}.ic{width:30px;height:30px}.card{padding:22px}.kpi>div{padding:16px 18px}.kpi{gap:12px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid .w2{grid-column:span 2}.bd{padding:2px 22px 22px}summary{padding-inline:22px}details.in2 .bd,details.in2>summary{padding-inline:0}#capTW{font-size:38px}}
+@container pane (min-width:800px){.hl{translate:0 52px}.cld.a{width:132px;right:9%;top:28px}.cld.b{width:104px;left:49%;bottom:auto;top:104px}.cld.c{display:block;width:88px;left:33%;top:14px;opacity:.7}#plan .two{row-gap:16px}#plan .two,#mkBox{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;align-items:start}#mkBox{column-gap:16px;align-items:stretch}#mkBox>p{grid-column:1/-1}#secPlan .acct label{flex:none;margin:0;font-size:17px;color:inherit}
 .hero .in{display:grid;grid-template-columns:minmax(0,1fr) 452px;column-gap:28px;grid-template-rows:auto auto auto auto 1fr}.hero .in>*{grid-column:1}.hero .bar{grid-column:1/-1}.hero #cat{grid-column:2;grid-row:2/6;align-self:end}.hero:has(#cat.peek) .in{grid-template-columns:minmax(0,1fr) 230px}}
 @container pane (min-width:900px){.cols{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}#p-results .cols{align-items:stretch}}
 @container pane (max-width:799px){#mkBox{margin-top:0;gap:0}#mkBox>div{background:none;border-radius:0;padding:0}#mkBox>div+div{border-top:1px solid var(--line);margin-top:4px;padding-top:16px}#mkBox .rules li{border-color:var(--line)}}
@@ -203,8 +219,9 @@ footer .look,#thBtn,.jbar{display:none}
 #vHead{font-size:42px;margin-top:2px}#vMeta{margin-bottom:24px}#cat{margin:0!important}
 body:not([data-tab=today]) .hero>.in{min-height:0}
 main{margin-top:18px;padding-top:0;border-radius:0;background:none}.tab,.cols,.col,.two{gap:18px}footer{padding:22px 4px 40px}}
-@media(prefers-reduced-motion:no-preference){button{transition:scale .14s}button:active:not(:disabled){scale:.96}.tab{animation:tabin .26s ease-out}.ic[data-n]::after,.tl a[data-n]::after{animation:rdin .36s cubic-bezier(.3,1.7,.5,1)}@keyframes rdin{from{scale:0}}@keyframes tabin{from{opacity:.2;translate:0 10px}}}
-@media(prefers-reduced-motion:reduce){.tabs,.tl a,summary::after{transition:none}}
+@media(prefers-reduced-motion:no-preference){.tw{animation:wtw 3.6s ease-in-out infinite alternate}@keyframes wtw{from{opacity:calc(.25*var(--st,0))}}.cld.a{animation:wdr 46s ease-in-out infinite alternate}.cld.b{animation:wdr 62s ease-in-out -20s infinite alternate-reverse}.cld.c{animation:wdr 54s ease-in-out -9s infinite alternate}@keyframes wdr{from{transform:translateX(-22px)}to{transform:translateX(26px)}}.fl{animation:wfl .5s ease-in-out infinite alternate}@keyframes wfl{to{transform:scaleY(-.35)}}.wpl{animation:wbk 1.3s steps(2,jump-none) infinite}@keyframes wbk{to{opacity:.1}}.xm .xl circle:nth-child(3n){animation:wbk 2.2s steps(2,jump-none) infinite}.xm .xl circle:nth-child(3n+1){animation:wbk 3s steps(2,jump-none) -.8s infinite}.sc.off *{animation-play-state:paused!important}
+button{transition:scale .14s}button:active:not(:disabled){scale:.96}.tab{animation:tabin .26s ease-out}.ic[data-n]::after,.tl a[data-n]::after{animation:rdin .36s cubic-bezier(.3,1.7,.5,1)}@keyframes rdin{from{scale:0}}@keyframes tabin{from{opacity:.2;translate:0 10px}}}
+@media(prefers-reduced-motion:reduce){.wfx{display:none}.tabs,.tl a,summary::after{transition:none}}
 /* 小季（貓娘）＋拉拉看 */
 #cat{display:flex;align-items:flex-end;gap:14px;margin:10px 0 0}
 .kbub{position:relative;flex:1;max-width:440px;margin:0 0 22px auto;background:var(--kb);align-self:flex-end;color:var(--ki);border-radius:22px;padding:13px 14px;--kb:light-dark(#fff,#262338);--ki:light-dark(#2b1c28,#fbefe6);--k2:light-dark(#6d5a66,#c9b6c0)}
