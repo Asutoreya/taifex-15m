@@ -157,8 +157,5 @@
    "z": 0.39
   }
  ],
- "updated": "2026-12-24T08:45:28Z",
- "errors": [
-  "FinMind: <HTTPError 402: 'Payment Required'>"
- ]
+ "updated": "2026-12-24T09:00:23Z"
 }
