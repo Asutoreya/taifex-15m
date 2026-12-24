@@ -1,6 +1,7 @@
 """規則出場那天的細節：開盤就出（當天日盤算空手），還是盤中碰停損才出（那天日盤不算空手，收盤後的夜盤才算）。"""
-import sys, os; sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','health')); W=os.environ.get('TECHW',os.path.join(os.path.dirname(os.path.abspath(__file__)),'_cache'))+'/'
+import sys, os; sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','health'))
 from common import *
+W=os.environ.get('TECHW',os.path.join(os.path.dirname(os.path.abspath(__file__)),'_cache'))+'/'      # common 裡也有 W，要放在後面
 import json, collections
 S_=json.load(open(W+'state.json')); intr=[]; why=collections.Counter()
 for seg in ('old','new'):

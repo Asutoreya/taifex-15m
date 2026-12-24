@@ -47,12 +47,28 @@ SC=[('空手沒訊號',None,P()),('做多全倉 40萬，手上有0050',both(pend
 ('打8折 空手',l8(),P()),('打8折 要做多半倉 40萬',both(l8(),pend('enter',W+'；費半弱，口數減半')),P()),('打8折 要做多 300萬',both(l8(),pend('enter',W)),P(cap=3000000)),('打8折 放空待命',both(l8(),ps(status='pending',entry=None,entryDate=None,stopDist=3090)),P(cap=1000000)),('打8折 散戶放空',both(l8(),pend('enter','美國散戶 z +1.70 ≥ +1.5（散戶大買）且台指在季線下','txShort',B1)),P(cap=3000000)),
 ('8折時進場的全倉單',l8(False,-.03,[[B4,B0]]),P(mode='full',cap=1000000,px=36800,qty=4)),('同一張單 正常時進場',l8(False,-.03,[]),P(mode='full',cap=1000000,px=36800,qty=4)),('打8折 跌超過25%',l8(True,-.272,[[B4,None]]),P()),('沒有lev8的舊資料',lambda s:s.pop('lev8',None),P()),
 ('規則放空待命 看空手多單',both(ps(status='pending',entry=None,entryDate=None,stopDist=3090),z(-2.3)),P(mode='full',px=39000))]
+# 空手時的當沖單（gap10）：每種狀態的時間不一樣
+def gp(**k):
+    def f(s):
+        G=s['gap10']
+        for a,b in k.items():
+            o=G; q=a.split('__')
+            for x in q[:-1]: o=o[x]
+            o[q[-1]]=b
+    return f
+GT=dict(gap=-520,thr=289,open=38100.,ref=38620.,p10=37900.,why=''); G1={**GT,'d':'2026-12-28','dir':1,'entry':38810.,'exit':39230,'how':'13:44','pts':420,'r':.284,'exitS':39230,'howS':'13:44','ptsS':420,'rS':.284}; G2={**GT,'d':'2026-12-29','dir':-1,'entry':37890.,'exit':38973,'how':'停損','pts':-1083,'r':-.757,'exitS':38612,'howS':'停損','ptsS':-722,'rS':-.507}
+NOG=dict(next__ref=None,next__up=None,next__dn=None); GNOW={}
+for n_,f_,p_,t_ in [('當沖 早上還沒10點',gp(next__date='2026-12-24'),P(),'2026-12-24T07:30'),('當沖 前一晚還沒有夜盤收盤',gp(next__date='2026-12-28',**NOG),P(),'2026-12-24T20:00'),('當沖 規則有部位',gp(next__date='2026-12-28',next__busy='規則今天有外資轉空後的空單'),P(),'2026-12-24T20:00'),
+ ('當沖 今天檢查過了',gp(next__date='2026-12-24'),P(),'2026-12-24T10:31'),('當沖 有成績 100萬',gp(next__date='2026-12-30',last=G2,trades=S['gap10']['trades'][-6:]+[G1,G2],stats=dict(n=2,wins=1,cum=-.47,dd=-.76,maxDD=-.76,line=-5,stop=False)),P(cap=1000000),'2026-12-29T20:00'),
+ ('當沖 停用',gp(next__date='2026-12-30',last=G2,stats=dict(n=30,wins=11,cum=-3.1,dd=-5.2,maxDD=-5.2,line=-5,stop=True)),P(),'2026-12-29T20:00'),('當沖 帳戶太小 20萬',gp(next__date='2026-12-24'),P(cap=200000),'2026-12-24T07:30'),('當沖 自己有部位',gp(next__date='2026-12-24'),P(px=38000,mode='own'),'2026-12-24T07:30'),
+ ('當沖 結算日 300萬',gp(next__date='2027-01-20',next__settle=True),P(cap=3000000),'2027-01-20T07:30'),('當沖 資料舊了',gp(next__date='2026-12-24'),P(),'2026-12-28T09:00'),('當沖 沒有gap10的舊資料',lambda s:s.pop('gap10',None),P(),'2026-12-24T07:30')]:
+    SC.append((n_,f_,p_)); GNOW[n_]=t_+':00+08:00'
 async def main2():
     async with async_playwright() as pw:
         b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
         for i,(n,f,pr) in enumerate(SC):
             s=mod(f) if f else S
-            p=await page(b,world(s,pr),w=360,now=NX if '現在' in n or '開盤後' in n else '2026-12-23T07:30:00+08:00' if '開盤前' in n else '2026-12-24T20:00:00+08:00' if '休市前' in n else None)
+            p=await page(b,world(s,pr),w=360,now=GNOW[n] if n in GNOW else NX if '現在' in n or '開盤後' in n else '2026-12-23T07:30:00+08:00' if '開盤前' in n else '2026-12-24T20:00:00+08:00' if '休市前' in n else None)
             t=await p.evaluate("""()=>({lv:hero.dataset.lv,h:vHead.textContent,s:vSub.textContent,st:[...document.querySelectorAll('#vSteps li')].map(x=>x.innerText.replace(/\\n/g,' | ')),r:[...document.querySelectorAll('#pos .rules li')].map(x=>x.innerText.replace(/\\n/g,' | ')),pnl:document.querySelector('#pos .big')?.textContent,sub:[...document.querySelectorAll('#pos>p')].map(x=>x.textContent).join(' ／ '),box:document.querySelector('#sig .box')?.innerText.replace(/\\n/g,' | '),us:usToday.hidden?'':usBox.innerText.replace(/\\n/g,' | '),img:document.querySelectorAll('img').length,mk:document.querySelector('#mkBox>div').innerText.replace(/\\n/g,' | ')})""")
             st0=await p.evaluate("document.getElementById('stale').hidden?'':document.getElementById('stale').textContent")
             print(f"\n### {n} [{t['lv']}] {t['h']}\n   {t['s']}"); [print('   步驟',x) for x in t['st']]; st0 and print('   提示',st0)
@@ -63,6 +79,7 @@ async def main2():
             if n in('濾網擋住','空手沒訊號'): print('   ',t['box'])
             if '規則' in n or '真實' in n or n=='舊資料格式': print('   規則部位',t['mk'])
             if t['us']: print('   美國',t['us'])
+            if n in GNOW: print('   當沖',await p.evaluate("secGap.hidden?'沒有這張卡':gapBox.innerText.replace(/\\s*\\n\\s*/g,' | ')"))
             o=await over(p)
             if o or p.errs or t['img']: print('   !!!',o,p.errs,t['img'])
             await p.screenshot(path=f'/tmp/s{i:02d}.png'); await p.context.close()
