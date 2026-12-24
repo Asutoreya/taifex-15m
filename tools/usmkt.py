@@ -9,7 +9,7 @@
   → 最多半倉、不加大。真實訊號回測不變（那幾筆本來就因費半弱減半），81 組鄰近參數最差 5% 回檔 −34.1%→−30.1%；
   假訊號 1998～2026 金融海嘯回檔中位 −36%→−33%。
 - VIX 加大（2026/12/19 加入，研究「大跌後加碼」research/swing_2026_12/crash/）：沒有被標普擋下、VIX 收盤 ≥ 25、
-  而且台指訊號日收盤在季線（60 日線）上 → 不減半，目標槓桿 ×1.5（總槓桿最多 3 倍：swing.MAX_LEV，2026/12/20 起）。先後：標普不進場 ＞ 台指在 200 日線下最多半倉 ＞ VIX 加大 ＞ 費半減半。
+  而且台指訊號日收盤在季線（60 日線）上 → 不減半，目標槓桿 ×1.5（總槓桿最多 3 倍：swing.MAX_LEV，2026/12/20 起；帳戶低於 100 萬 3.75 倍：swing.SMALL_MAX）。先後：標普不進場 ＞ 台指在 200 日線下最多半倉 ＞ VIX 加大 ＞ 費半減半。
   40 萬（現行規則、今天級距）6,507 萬→1.03 億、年化 87.9%→98.9%、回檔 −17.9%→−26.0%；81 組鄰近參數最差 5% 回檔 −30%→−34%
   （不看季線是 1.40 億，但最差 5% −47%：2022 長空頭在季線下加大一再停損）。VIX 也蓋過標普不進場的話回檔 −48%，所以標普優先。
   費半兩倍不用（VIX 高時進場反而差）。
@@ -154,7 +154,7 @@ def risk_filter(spx, sox, d, vix=None, tw_above=None, tw_below200=None):
         notes.insert(0, "台指在 200 日線下 → 最多半倉、不加大")
     elif out["vix"] is not None and out["vix"] >= VIX_BOOST and tw_above is not False:
         out["boost"] = True; out["size"] = VIX_MULT
-        notes.insert(0, f"VIX {out['vix']:.1f}（≥ {VIX_BOOST:g}）且台指在季線上 → 不減半、槓桿 ×{VIX_MULT:g}（總槓桿最多 3 倍）")
+        notes.insert(0, f"VIX {out['vix']:.1f}（≥ {VIX_BOOST:g}）且台指在季線上 → 不減半、槓桿 ×{VIX_MULT:g}")
     elif out["soxGap"] is not None and out["soxGap"] < SOX_HALF:
         out["half"] = True; out["size"] = 0.5
         notes.insert(0, f"費半距 200 日線 {out['soxGap'] * 100:+.1f}%（不到 +10%）→ 口數減半")

@@ -1,10 +1,11 @@
 """tools/usmkt.py 測試（假資料、不連網）：標普 20 天報酬、費半距 200 日線、VIX 加大、只用台股日期之前的美股收盤、資料缺不套用；
 以及 swing.py 套用濾網（擋掉進場、口數減半、VIX 加大 1.5 倍）。"""
+import os; os.environ["SWING_SMALL"] = "0"      # 這裡測標準倍數；小帳戶加大在 test_swing.py
 import csv, json, os, sys, tempfile
 from datetime import date, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import usmkt as U  # noqa: E402
-import swing  # noqa: E402
+import swing  # noqa  # noqa: E402
 
 
 def series(n, start, f):

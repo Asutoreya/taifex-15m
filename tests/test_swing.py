@@ -2,6 +2,7 @@
 import csv, json, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import swing as S
+os.environ["SWING_SMALL"] = "0"        # 前面都測標準倍數；小帳戶加大在最後
 
 HDR = ["time", "open", "high", "low", "close", "volume", "contract", "session"]
 
@@ -173,4 +174,55 @@ assert l8(off, {**add, "pos": {"entryDate": "2026-03-23"}}) is None and l8(off, 
 for v, stt, want in ((2, "enter", True), (1, "enter", False), (2, "hold", False), (2, "exit", False), (None, "enter", False)):
     json.dump({"acct": v} if v is not None else {}, open(os.path.join(td, "signals_state.json"), "w"))
     assert bool(SW.pause_line(td, {"status": stt})) == want, (v, stt)
+# ---------- 小帳戶加大（2026/12/25 起）：低於 100 萬 ×1.5、總槓桿最多 3.75 倍 ----------
+os.environ["SWING_SMALL"] = "1"
+assert SW.tier(999999) == (1.5, 3.75) and SW.tier(1000000) == (1.0, 3.0) and SW.tier(0) == (1.0, 3.0)
+os.environ["SWING_SMALL"] = "0"; assert SW.tier(400000) == (1.0, 3.0); os.environ["SWING_SMALL"] = "1"
+near = lambda a, b: abs(a - b) < 1e-9
+# 波動小（ATR 1%）：標準 2.5／半倉 1.25／VIX 3.0／放空 3.125；小帳戶 3.75／1.875／3.75／3.75
+for cap, w in ((2000000, (2.5, 1.25, 3.0, 3.125)), (400000, (3.75, 1.875, 3.75, 3.75))):
+    got = [SW.long_lev(40000, 400, cap, k) for k in (1, .5, 1.5)] + [SW.post_lev(40000, 400, cap, 1.25)]
+    assert all(near(a, b) for a, b in zip(got, w)), (cap, got)
+# 波動大（2ATR＝8%）：停損一次最多虧 15%／22.5%；VIX 加大 3.0（2.8125→不到上限）／3.75
+for cap, w in ((2000000, (1.875, .9375, 2.8125, 2.34375)), (400000, (2.8125, 1.40625, 3.75, 3.515625))):
+    got = [SW.long_lev(40000, 1600, cap, k) for k in (1, .5, 1.5)] + [SW.post_lev(40000, 1600, cap, 1.25)]
+    assert all(near(a, b) for a, b in zip(got, w)), (cap, got)
+# 狀態兩份都在算：進出場、停損相同，小帳戶目標 3.75 倍、比較早補口數；資金大小只決定推播看哪一份；公開檔永遠是 40 萬
+tmp2 = tempfile.mkdtemp(); sent = []
+keep = SW.send; SW.send = lambda t, m, p=3: (sent.append((t, m)) or True, "ok")
+bars, z2 = list(base), {}
+def go(cap, d, z=None):
+    bars.append(d)
+    if z is not None:
+        z2[d[0]] = z
+    z2.setdefault(d[0], 0.1)
+    os.environ["SWING_CAPITAL"] = str(cap); sent.clear()
+    return run(tmp2, bars, z2, d[0])
+z2.update({b_[0]: 0.1 for b_ in base}); run(tmp2, bars, z2, base[-1][0])
+o = go(2000000, (day(31), (10310, 10410, 10210, 10315)), 1.8)
+assert o["capital"] == 400000 and "200 萬" not in o["message"] and "200 萬" in sent[0][1] and "目標 2.50 倍" in sent[0][1] and "低於 100 萬" not in sent[0][1], sent
+assert "帳戶低於 100 萬：倍數已經用 1.5 倍，總槓桿最多 3.75 倍" in o["message"] and "目標 3.75 倍" in o["message"], o["message"]
+os.environ["SWING_CAPITAL"] = "460000"
+o = go(460000, (day(32), (10400, 10900, 10380, 10850)), 1.0)      # +4.3%：小帳戶已低於 9 成（要補），標準的還沒
+st2 = json.load(open(os.path.join(tmp2, "swing_state.json")))
+a, b_ = st2["pos"], st2["small"]["pos"]
+assert a["stop"] == b_["stop"] and a["entry"] == b_["entry"] and a["lev"] == 2.5 and b_["lev"] == 3.75 and b_["mx"] == 3.75 and "mx" not in a, st2
+assert st2["pending"] is None and st2["small"]["pending"]["action"] == "add" and "46 萬" not in json.dumps(o, ensure_ascii=False) and "補口數" in sent[0][0], (st2, sent)
+assert "460000" not in json.dumps(st2) and "capital" not in json.dumps(st2)
+o = go(2000000, (day(33), (10850, 10900, 10700, 10800)), -1.6)
+st2 = json.load(open(os.path.join(tmp2, "swing_state.json")))
+assert st2["small"]["pos"]["adds"][0]["to"] == 3.75 and not st2["pos"].get("adds") and st2["pending"]["action"] == st2["small"]["pending"]["action"] == "exit", st2
+go(2000000, (day(34), (10800, 10850, 10700, 10750)), 0.1)
+st2 = json.load(open(os.path.join(tmp2, "swing_state.json")))
+assert st2["pos"] is None and st2["small"]["pos"] is None and "trades" not in st2["small"], st2
+# 和 signals.simulate(small=True) 一致：同一筆單每天的實際槓桿、補口數日期相同
+import signals as SG  # noqa: E402
+bz = [dict(x, d=x["d"].replace("2026-", "2027-")) for x in bq]
+sm = {"lastBar": bz[23]["d"], "pos": None, "pending": None}
+SW.step(sm, bz, {bz[24]["d"]: 2.0}, None, None, 3.75, .225, 3.75)
+p2, _, pend2 = SG.simulate(bz, {25: [("enter", "z", bz[24]["d"])]}, +1, start=bz[1]["d"], topup=True, add=True, small=True)
+assert abs(SW.eff_lev(p2) - SW.eff_lev(sm["pos"])) < 1e-6 and [x["date"] for x in p2["adds"]] == [x["date"] for x in sm["pos"]["adds"]] and len(p2["adds"]) >= 2, (p2["adds"], sm["pos"]["adds"])
+pb = SG.simulate(bq, {25: [("enter", "z", bq[24]["d"])]}, +1, start=bq[1]["d"], topup=True, add=True, small=True)[0]
+assert pb["lev"] == 2.5 and "mx" not in pb, pb                       # SMALL_FROM 以前進場的單照舊
+SW.send = keep; os.environ.pop("SWING_CAPITAL")
 print("test_swing OK")
