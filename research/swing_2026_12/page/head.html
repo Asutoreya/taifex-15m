@@ -230,25 +230,18 @@ button{transition:scale .14s}button:active:not(:disabled){scale:.96}.tab{animati
 #ktBtn{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 #ktBtn button{background:light-dark(#ffecd2,#453a4d);color:inherit;font-size:14px;padding:4px 9px;min-height:40px;line-height:1.35}
 #ktBtn button.wide{flex:1 1 100%;text-align:left;border-radius:14px;padding-inline:13px}#ktBtn button.off{background:transparent;color:var(--k2);margin-left:auto;padding-inline:6px}
-#ktPat{position:relative;flex:none;width:clamp(136px,37vw,228px);padding:0;border:0;background:none;border-radius:20px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-#ktPat svg{display:block;width:100%;height:auto;overflow:visible}
-#cat.peek{justify-content:flex-end}#cat.peek .kbub{display:none}#cat.peek #ktPat{height:clamp(78px,21.2vw,131px);overflow:hidden}
+/* 小季是一個 canvas，比按鈕大一圈（舉手、跳起來才不會切到），貼著按鈕底邊；尺寸對應 cat_rig.js 的 VX VY VW VH */
+#ktPat{--kw:clamp(136px,37vw,228px);position:relative;flex:none;width:var(--kw);height:calc(var(--kw)*1.05);min-height:0;padding:0;border:0;background:none;border-radius:20px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#ktPat:active{scale:none}
+#kt{position:absolute;left:-16.5%;bottom:calc(var(--kw)*-.06);width:133%;height:auto;pointer-events:none}
+#cat.peek{justify-content:flex-end}#cat.peek .kbub{display:none}#cat.peek #ktPat{height:clamp(72px,19.6vw,121px)}
 @media(max-width:430px){#cat{gap:10px}.kbub{padding:11px 12px;border-radius:20px}#ktBtn{gap:4px}#ktBtn button{padding:4px 8px;min-height:40px}#ktBtn button.wide{padding-inline:12px}}
-.kt [data-f]{display:none}.kt [data-f].s{display:inline}.kt :is(.hd2,.bh){transform-origin:200px 290px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;min-height:0!important}
 #ktTag{font-size:13px;color:var(--k2);min-height:0;margin-top:2px}#ktBtn button.hot{background:#ffd05e;color:#2b1c28}
 #ktForm{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#ktForm input{flex:1 1 7em;width:auto;min-height:44px;background:light-dark(#f7efe8,#38324a);color:inherit}#ktForm button{background:light-dark(#5a3340,#ffd9a8);color:light-dark(#fff,#2b1c28);font-size:14px;padding:6px 15px}#ktForm small{flex:1 1 100%;font-size:13px;line-height:1.4;color:var(--k2)}
 .kfx{position:absolute;pointer-events:none;width:26px;height:26px;left:50%;top:22%}
 @media(prefers-reduced-motion:no-preference){
-.kt .tail{transform-origin:112px 426px;animation:kwag 3.2s ease-in-out infinite}.kt:is([data-mood=go],[data-mood=happy],[data-mood=star],[data-mood=love],[data-mood=grin]) .tail{animation-duration:.9s}.kt:is([data-mood=angry],[data-mood=pout]) .tail{animation-duration:.45s}.kt[data-mood=sleep] .tail{animation-duration:7s}
-.kt :is(.hd2,.bh){animation:kbob 3.6s ease-in-out infinite}.kt .bh{animation-delay:.07s!important}.kt .sway{transform-origin:200px 80px;animation:ksway 4.6s ease-in-out infinite}.kt .lkL{transform-origin:128px 165px;animation:klock 3.9s ease-in-out infinite}.kt .lkR{transform-origin:272px 165px;animation:klock 4.4s ease-in-out infinite reverse}.kt .blink{transform-origin:200px 200px;animation:kblink 5.2s infinite}
-.kt .earL{transform-origin:150px 104px;animation:kear 6.5s infinite}.kt .earR{transform-origin:250px 104px;animation:kear 8.3s infinite reverse}
-.kt .paw{transform-origin:300px 420px}.kt.wave .paw{animation:kpaw .42s ease-in-out 3}.kt.flick .tail{animation:kflick .5s 2}.kt.nod :is(.hd2,.bh){animation:kchew .5s 2}.kt.shake :is(.hd2,.bh){animation:kshake .42s 3}.kt.tilt :is(.hd2,.bh){animation:ktilt 1.4s ease-in-out}.kt.hop{animation:khop .42s ease-out 2}.kt.tremble{animation:ktrem .12s 9}.kt.droop .earL{animation:kdrL 1.2s}.kt.droop .earR{animation:kdrR 1.2s}.kt.chew :is(.hd2,.bh){animation:kchew .26s 5}
 .kfx{animation:kup 1.1s ease-out forwards}.kfx.fish{animation:kfish .55s ease-in forwards}}
 @media(prefers-reduced-motion:reduce){.kfx{animation:kstill .9s forwards}}
-@keyframes kwag{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}@keyframes kflick{0%,100%{transform:rotate(0)}50%{transform:rotate(16deg)}}
-@keyframes kpaw{0%,100%{transform:none}50%{transform:rotate(-7deg)}}@keyframes kshake{0%,100%{transform:none}25%{transform:translateX(-9px) rotate(-3deg)}75%{transform:translateX(9px) rotate(3deg)}}@keyframes ktilt{0%,100%{transform:none}35%,70%{transform:rotate(9deg)}}@keyframes khop{0%,100%{transform:none}45%{transform:translateY(-14px)}}@keyframes ktrem{0%,100%{transform:none}50%{transform:translateX(3px)}}@keyframes kdrL{0%,100%{transform:none}30%,70%{transform:rotate(-24deg) scaleY(.86)}}@keyframes kdrR{0%,100%{transform:none}30%,70%{transform:rotate(24deg) scaleY(.86)}}@keyframes ksway{0%,100%{transform:rotate(-.9deg)}50%{transform:rotate(1deg)}}@keyframes klock{0%,100%{transform:rotate(1.6deg)}50%{transform:rotate(-1.4deg)}}@keyframes kbob{0%,100%{transform:none}50%{transform:translateY(3.5px)}}@keyframes kchew{50%{transform:translateY(6px)}}
-@keyframes kblink{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}@keyframes kear{0%,90%,100%{transform:none}93%{transform:rotate(-7deg)}96%{transform:rotate(4deg)}}
 @keyframes kup{from{opacity:1;transform:translate(-50%,0) scale(.6)}to{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-64px) scale(1.15)}}
 @keyframes kfish{from{opacity:1;transform:translate(-120px,60px) rotate(-30deg)}to{opacity:.2;transform:translate(-50%,40px) scale(.5)}}@keyframes kstill{to{opacity:0}}
 .jp{position:relative;height:82px;margin-top:10px}
@@ -256,7 +249,7 @@ button{transition:scale .14s}button:active:not(:disabled){scale:.96}.tab{animati
 .jp .tr i{position:absolute;top:0;bottom:0;background:light-dark(#ff9d8c,#a03a30);border-radius:7px}.jp .tr u{position:absolute;top:-4px;width:2px;height:20px;margin-left:-1px;background:var(--mute)}
 .jp input{position:absolute;inset:0;width:100%;height:82px;margin:0;padding:0;border:0;opacity:0;cursor:grab;touch-action:pan-y;-webkit-appearance:none;appearance:none}
 .jp input:active{cursor:grabbing}.jp input::-webkit-slider-thumb{-webkit-appearance:none;width:64px;height:74px}.jp input::-moz-range-thumb{width:64px;height:74px;border:0}
-#jpCat{position:absolute;top:0;width:64px;margin-left:-32px;pointer-events:none}#jpCat svg{position:relative;display:block;width:100%;height:auto;border-radius:0 0 32px 32px}#jpCat::before{content:"";position:absolute;inset:16px -2px -2px;border-radius:32px;background:#8fe0d0;border:2px solid #5a3340}
+#jpCat{position:absolute;top:0;width:64px;height:79px;margin-left:-32px;pointer-events:none}#jpCat canvas{position:relative;display:block;width:152px;height:auto;margin:-29px 0 0 -44px}#jpCat::before{content:"";position:absolute;inset:16px -2px -2px;border-radius:32px;background:#8fe0d0;border:2px solid #5a3340}
 .jp:has(input:focus-visible){outline:3px solid #ff9d2e;outline-offset:4px;border-radius:14px}
 .jpl{display:flex;justify-content:space-between;margin:0 12px;font:500 13px/1.4 var(--rd);color:var(--mute)}.jpl span{width:40px;text-align:center}
 #jpOut{margin-top:12px}
