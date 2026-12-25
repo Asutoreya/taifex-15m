@@ -1,0 +1,156 @@
+diff --git a/research/swing_2026_12/page/app.js b/research/swing_2026_12/page/app.js
+index 4ddb4f3..081fd87 100644
+--- a/research/swing_2026_12/page/app.js
++++ b/research/swing_2026_12/page/app.js
+@@ -190,10 +190,10 @@ function hpFig(h){const [y0,m0]=HC.from.split('-').map(Number),T=(y,m)=>(y-y0)*1
+   const P=q.filter(Boolean),X=i=>30+i/Math.max(1,cur)*286,Y=v=>132-v*1.18,ln=(v,t)=>`<line x1="30" x2="316" y1="${Y(v)}" y2="${Y(v)}" class="hl"/><text x="24" y="${Y(v)+4}" text-anchor="end">${v}</text>`,ys=[];for(let y=y0+1;y<=+h.date.slice(0,4);y++)if(y%2===0)ys.push(y);
+   return `<svg class="hpf" viewBox="0 0 360 154" role="img" aria-label="2015 年以來把握度走勢，現在 ${h.conf}%">${ln(60)}${ln(40)}${ys.map(y=>`<text x="${X(T(y,1))}" y="150" text-anchor="middle">${y}</text>`).join('')}<line x1="30" x2="316" y1="132" y2="132" class="ax"/><path d="${P.map(([i,v],j)=>`${j?'L':'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}" class="pl"/><circle cx="${X(cur)}" cy="${Y(h.conf)}" r="4" class="pt"/><text x="${X(cur)+8}" y="${Y(h.conf)+5}" class="now">${h.conf}%</text></svg>`}
+ /* 當沖單和夜盤單的下半部：上次、實戰累計、最近幾筆。sm＝這個帳戶用 0.5 ATR 停損（1 口超過帳戶 2%）→ 看 rS 那組結果 */
+-function dayTail(g,sm,id,no){const h=[],L=g.last,st=g.stats||{},F=t=>sm&&t.rS!=null?{x:t.exitS,how:t.howS,pts:t.ptsS,r:t.rS}:{x:t.exit,how:t.how,pts:t.pts,r:t.r},cls=v=>v<0?'neg':'pos';
++function dayTail(g,sm,id,no){const h=[],L=g.last,st=dayStat(g),b=flat2(),F=t=>sm&&t.rS!=null?{x:t.exitS,how:t.howS,pts:t.ptsS,r:t.rS}:{x:t.exit,how:t.how,pts:t.pts,r:t.r},cls=v=>v<0?'neg':'pos';
+   if(L){const r=L.dir&&L.exit!=null?F(L):null;h.push(`<p class="sm" style="margin-top:10px"><b>上次 ${md(L.d)}：</b>${r?`${L.dir>0?'做多':'放空'} ${f0(L.entry)} → ${f0(r.x)}，<b class="${cls(r.r)}">${r.pts<0?'賠':'賺'} ${f0(Math.abs(r.pts))} 點</b>（${esc(r.how)}${r.how==='停損'||r.how==='停利'?'':' 平倉'}）`:L.dir?`${L.dir>0?'做多':'放空'} ${f0(L.entry)}，還沒平倉`:no(L)}</p>`)}
+   const d=Math.min(0,+st.dd||0),ln=Math.abs(+st.line||5);
+-  if(st.n)h.push(`<p class="sm" style="margin-top:8px"><b>實戰 ${st.n} 筆</b>（${md(g.start)} 起），賺錢 ${st.wins} 筆，累計 <b class="${cls(st.cum)}">${sg(st.cum)}</b> ATR</p><div class="dd" role="img" aria-label="從高點掉了 ${Math.abs(d).toFixed(1)} ATR，掉到 ${ln} 就停用"><i class="${st.stop?'stop':''}" style="width:${Math.min(100,-d/ln*100)}%"></i></div><p class="sm mut">從高點掉了 ${Math.abs(d).toFixed(1)}，掉到 ${ln} 就停用</p>`);
++  if(st.n)h.push(`<p class="sm" style="margin-top:8px"><b>實戰 ${st.n} 筆</b>（${md(g.start)} 起），賺錢 ${st.wins} 筆，累計 <b class="${cls(st.cum)}">${sg(st.cum)}</b> ATR</p><div class="dd" role="img" aria-label="從高點掉了 ${Math.abs(d).toFixed(1)} ATR，掉到 ${ln} 就停用"><i class="${st.stop?'stop':''}" style="width:${Math.min(100,-d/ln*100)}%"></i></div><p class="sm mut">從高點掉了 ${Math.abs(d).toFixed(1)}，掉到 ${ln} 就停用${b.n?`。兩招合計從高點賠了帳戶的 ${(-b.dd*100).toFixed(1)}%，賠到 ${Math.round(b.line*100)}% 就都停用`:''}</p>`);
+   else h.push(`<p class="sm mut" style="margin-top:8px">${md(g.start)} 起開始記實戰成績。</p>`);
+   const T=(g.trades||[]).slice().reverse();
+   if(T.length)h.push(`<details class="in2" id="${id}"><summary>最近 ${T.length} 筆照規則做的結果</summary><div class="bd"><div class="scroll"><table><tr><th>日期</th><th class="n">進 → 出</th><th class="n">點數</th><th class="n">ATR</th></tr>${T.map(t=>{const r=F(t),c=cls(r.r);return`<tr><td>${md(t.d)} ${t.dir>0?'做多':'放空'}<br><span class="mut">${esc(r.how)}${t.d<g.start?'，回算':''}</span></td><td class="n">${f0(t.entry)}<br>${f0(r.x)}</td><td class="n ${c}">${r.pts<0?'−':'+'}${f0(Math.abs(r.pts))}</td><td class="n ${c}">${sg(r.r)}</td></tr>`}).join('')}</table></div><p class="sm mut">停損用 ${sm?'0.5':'0.75'} 倍 ATR 算。ATR 那欄已經扣掉手續費、稅和滑價。${T.filter(t=>F(t).r>0).length>=T.length*.8?'最近剛好多半賺錢，長期大約 10 筆賺 6 筆。':''}</p></div></details>`);
+@@ -201,14 +201,21 @@ function dayTail(g,sm,id,no){const h=[],L=g.last,st=g.stats||{},F=t=>sm&&t.rS!=n
+ /* ---------- 空手日的當沖單：早盤跳空、10 點確認（signals.json 的 gap10，算法同 tools/gap10.py）。2026/12/28 起；規則有台指部位的日子不做 ---------- */
+ const GP=()=>S.gap10?.next?.atr?S.gap10:null,gpEnd=()=>GP()?.next.settle?'13:29':'13:44';
+ function gapQ(C,a){const k=GP()?.k||{},m=k.mult||10,r=k.risk||.02;for(const s of [k.sl||.75,k.slS||.5]){const q=Math.floor(C*r/(s*a*m)+1e-9);if(q>=1)return{q,s,small:s<(k.sl||.75),loss:q*s*a*m}}return{q:0,small:true,need:(k.slS||.5)*a*m/r}}
++/* 停用線（同 tools/gap10.py 的 mine()、both()）。各自的：這個帳戶在做的版本（停損 0.75 或 0.5 ATR）從高點掉 5 ATR。合計的（2026/12/25 起）：兩招的實戰單依平倉先後排在一起，
++   用這個帳戶每筆該做的口數換成帳戶的比例，從高點賠掉 15% → 兩招都停。以前停過、還沒檢查的，看推播那邊的紀錄（push） */
++const dayStat=g=>(gapQ(CAPS.TW,+S.tx.atr).small&&g?.statsS)||g?.stats||{};
++function flat2(C=CAPS.TW){const G=[S.gap10,S.night],line=G[0]?.k?.both||.15,small=gapQ(C,+S.tx.atr).small,off=[0,0],c=[0,0],p=[0,0],R=G.flatMap((g,i)=>(g?.live||[]).map(x=>[x[0],i,...x.slice(1)])).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:a[1]-b[1]);let n=0,cum=0,pk=0,dd=0,md=0;
++  for(const [,i,a,r,rs] of R){if(off[i])continue;const q=gapQ(C,a);if(q.q){n++;cum+=(q.small?rs:r)*a*10*q.q/C;pk=Math.max(pk,cum);dd=cum-pk;md=Math.min(md,dd)}c[i]+=small?rs:r;p[i]=Math.max(p[i],c[i]);off[i]=c[i]-p[i]<=-5?1:0}
++  return{n,cum,dd,md,line,stop:md<=-line+1e-9||G.some(g=>g?.push?.status==='paused'&&g.push.date>=g.start&&/合計/.test(g.push.why||''))}}
++const dayOff=g=>{if(!g)return'';if(dayStat(g).stop)return'實戰累計從高點掉到停用線了';const b=flat2();return b.stop?`和${g===S.gap10?'夜盤單':'當沖單'}合計從高點賠超過帳戶的 ${Math.round(b.line*100)}%`:''};
+ /* 現在該看哪一天：ph＝old 等新資料／pre 還沒到 10 點／post 今天檢查過了 */
+ function gapDay(){const g=GP();if(!g)return null;const d=g.next.date,t=today(),m=now().getHours()*60+now().getMinutes();return{d,ph:d<t||d===t&&m>=17*60+30?'old':d===t&&m>=10*60+5?'post':'pre',say:d===t?'今天':d===addD(t,1)?'明天':`${md(d)}（${wk(d)}）`}}
+ const gapBusy=()=>{const n=GP().next;return n.date===today()?n.busy:String(n.busy).replace('今天','那天')};
+-const gapOn=()=>{const g=GP();return!!g&&!g.stats?.stop&&!g.next.busy};
++const gapOn=()=>{const g=GP();return!!g&&!dayOff(g)&&!g.next.busy};
+ const gapTip=()=>{const x=gapDay();return x&&gapOn()&&x.ph==='pre'?`${x.say}早上 10 點看一次早盤跳空，有訊號會推播。`:''};
+-function gapHtml(){const g=GP();if(!g)return'';const n=g.next,x=gapDay(),q=gapQ(CAPS.TW,+n.atr),st=g.stats||{},K=g.k||{},up=n.up,E=gpEnd(),h=[],own=calc();
++function gapHtml(){const g=GP();if(!g)return'';const n=g.next,x=gapDay(),q=gapQ(CAPS.TW,+n.atr),st=dayStat(g),off=dayOff(g),K=g.k||{},up=n.up,E=gpEnd(),h=[],own=calc();
+   const pill=(a,b)=>`<span class="pill ${a}">${b}</span>`,top=(t,w,p)=>h.push(`<div class="sig gp"><div class="t"><span><b>${t}</b><span class="dt">${w}</span></span>${p}</div></div>`);
+-  if(st.stop)top('先停用，不要做','實戰累計從高點掉到停用線了，要重新檢查過才會再用',pill('bad','停用'));
++  if(off)top('先停用，不要做',`${off}，要重新檢查過才會再用`,pill('bad','停用'));
+   else if(x.ph==='old')top('等新資料',`上一次算的是 ${md(n.date)}`,pill('','等資料'));
+   else if(n.busy)top(`${x.say}不做這張單`,`${esc(gapBusy())}。沒有台指部位的日子才做`,pill('','不用看'));
+   else if(x.ph==='post')top('今天 10 點檢查過了','有訊號才會推播，沒收到就是不用做。結果約 17:13 更新',pill('ok','檢查過'));
+@@ -220,18 +227,18 @@ function gapHtml(){const g=GP();if(!g)return'';const n=g.next,x=gapDay(),q=gapQ(
+ <ul class="rules" style="margin-top:4px"><li><div class="c">開盤在左右兩區，而且 <b>10:00 還沒被拉回開盤價</b></div><div class="a">${q.q?`往上跳就做多、往下跳就放空，微台 ${f0(q.q)} 口`:'帳戶太小，先不做'}</div><div class="w">${q.q?`停損 ${f0(q.small?n.slS:n.sl)} 點、停利 ${f0(n.tp)} 點，成交後一起掛。碰一次停損約賠 ${f0(q.loss)} 元（帳戶的 ${(q.loss/CAPS.TW*100).toFixed(1)}%）`:`停損一次最多賠帳戶的 ${Math.round((K.risk||.02)*100)}%，要 ${wan(Math.ceil(q.need/1e4)*1e4)} 萬元才做得到 1 口`}</div></li>
+ <li><div class="c">開盤在中間，或 10:00 已經被拉回開盤價</div><div class="a">不做</div></li><li><div class="c">${E} 停損、停利都沒碰到</div><div class="a">全部平倉，不留到夜盤</div>${n.settle?'<div class="w">這天是結算日，13:30 收盤，所以提早</div>':''}</li></ul>`)}
+   h.push(...dayTail(g,q.small,'gpHist',L=>`沒做。跳空 ${sg(L.gap,0)} 點，${L.why==='跳空不夠大'?`不到 ${f0(L.thr)} 點`:esc(L.why)}`));
+-  h.push(`<details class="in2" id="gpWhy"><summary>以前的成績和風險</summary><div class="bd sm"><p><b>想法</b>：開盤跳很多，過了一個多小時還沒被拉回，代表夜裡的消息還在影響，常常會再走一段。</p><p><b>回測</b>：2015/6～2026/12 規則空手的日子有 261 筆，一年約 23 筆，60% 賺錢。平均一筆賺 0.11 ATR，照現在的波動約 ${f0(.109*n.atr)} 點。最多連賠 5 筆。亂猜方向、同樣出場的話，只有 47% 賺錢。</p><p><b>對帳戶</b>：一年約多 5%，規則帳戶的最大回檔沒有變大。以後打對折想比較實際。</p><p><b>風險</b>：每筆賺得薄，下單太慢或滑價大就沒了，10:15 以後不要追。2019、2023 年是小賠。</p><p>實戰累計從高點掉 ${Math.abs(+st.line||5)} ATR 就停用（回測最多掉 2.5）。</p></div></details>`);
++  h.push(`<details class="in2" id="gpWhy"><summary>以前的成績和風險</summary><div class="bd sm"><p><b>想法</b>：開盤跳很多，過了一個多小時還沒被拉回，代表夜裡的消息還在影響，常常會再走一段。</p><p><b>回測</b>：2015/6～2026/12 規則空手的日子有 261 筆，一年約 23 筆，60% 賺錢。平均一筆賺 0.11 ATR，照現在的波動約 ${f0(.109*n.atr)} 點。最多連賠 5 筆。亂猜方向、同樣出場的話，只有 47% 賺錢。</p><p><b>對帳戶</b>：一年約多 5%，規則帳戶的最大回檔沒有變大。以後打對折想比較實際。</p><p><b>風險</b>：每筆賺得薄，下單太慢或滑價大就沒了，10:15 以後不要追。2019、2023 年是小賠。</p><p>實戰累計從高點掉 ${Math.abs(+st.line||5)} ATR 就停用（回測最多掉 2.5）。和夜盤單合計從高點賠掉帳戶 15%，兩招都停用（回測最多 7～11%）。</p></div></details>`);
+   return h.join('')}
+ 
+ /* ---------- 空手時的夜盤單：美股開盤 30 分鐘後順勢（signals.json 的 night，算法同 tools/night.py）。2026/12/28 起；規則完全空手的晚上才做 ---------- */
+ const NT=()=>S.night?.next?.atr?S.night:null,hm=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
+ /* 資料是哪一晚的：ph＝pre 今晚還沒到時間／post 檢查過了（到隔天 08:45）／old 那一晚過了，等下一次收盤 */
+ function nightDay(){const g=NT();if(!g)return null;const n=g.next,d=n.date,t=today(),m=mins();return{d,ph:d===t?(m<hm(n.at)+5?'pre':'post'):t===addD(d,1)&&m<525?'post':'old',nx:t>d&&nextWd(addD(t,-1))===t?t:nextWd(t>d?t:d)}}
+-const nightOn=()=>{const g=NT();return!!g&&!g.stats?.stop&&!g.next.kind};
++const nightOn=()=>{const g=NT();return!!g&&!dayOff(g)&&!g.next.kind};
+ const nightTip=()=>{const x=nightDay(),g=NT(),y=g?.push;if(!x)return'';if(x.ph==='post'&&y?.date===x.d&&y.status==='signal'&&gapQ(CAPS.TW,+g.next.atr).q)return `${today()===x.d?'今晚':'昨晚'}的夜盤單有訊號（${f0(y.entry)} ${y.dir>0?'做多':'放空'}），有跟的話${today()===x.d?'明天':'今天'} 08:45 開盤平倉。`;return nightOn()&&x.ph==='pre'?`今晚 ${g.next.at} 看一次夜盤單，有訊號會推播。`:''};
+-function nightHtml(){const g=NT();if(!g)return'';const n=g.next,x=nightDay(),q=gapQ(CAPS.TW,+n.atr),st=g.stats||{},P=g.push,h=[],own=calc(),sl=q.small?n.slS:n.sl,E=n.at;
++function nightHtml(){const g=NT();if(!g)return'';const n=g.next,x=nightDay(),q=gapQ(CAPS.TW,+n.atr),st=dayStat(g),off=dayOff(g),P=g.push,h=[],own=calc(),sl=q.small?n.slS:n.sl,E=n.at;
+   const pill=(a,b)=>`<span class="pill ${a}">${b}</span>`,top=(t,w,p)=>h.push(`<div class="sig gp"><div class="t"><span><b>${t}</b><span class="dt">${w}</span></span>${p}</div></div>`),wd=d=>`${md(d)}（${wk(d)}）`;
+-  if(st.stop)top('先停用，不要做','實戰累計從高點掉到停用線了，要重新檢查過才會再用',pill('bad','停用'));
++  if(off)top('先停用，不要做',`${off}，要重新檢查過才會再用`,pill('bad','停用'));
+   else if(x.ph==='old')top(`${wd(x.nx)}收盤後再看`,'規則要完全空手，當晚才會做。約 17:13 更新',pill('','等收盤'));
+   else if(n.kind==='nodata')top('等資料',`${esc(n.why)}，晚一點會再更新`,pill('','等資料'));
+   else if(n.kind)top('今晚不做',`${esc(n.why)}`,pill('','不用看'));
+@@ -247,7 +254,7 @@ function nightHtml(){const g=NT();if(!g)return'';const n=g.next,x=nightDay(),q=g
+ ${q.q?`<li><div class="c">成交後，賠到 <b>${f0(sl)} 點</b></div><div class="a">停損</div><div class="w">馬上掛停損單，有效到早上 05:00。碰到約賠 ${f0(q.loss)} 元（帳戶的 ${(q.loss/CAPS.TW*100).toFixed(1)}%）。沒有停利</div></li>
+ <li><div class="c">明天 <b>08:45</b> 開盤</div><div class="a">全部平倉，不留到日盤</div><div class="w">睡前先掛好預約單，08:33 會推播提醒</div></li>`:''}</ul>`)}
+   h.push(...dayTail(g,q.small,'ntHist',L=>`沒做。${L.move!=null?`30 分鐘動了 ${sg(L.move,0)} 點，`:''}${L.busy?esc(L.why):`不到 ${f0(L.thr)} 點`}`));
+-  h.push(`<details class="in2" id="ntWhy"><summary>以前的成績和風險</summary><div class="bd sm"><p><b>想法</b>：規則空手多半是台股在季線下、波動大的時候。這種時候美股開盤半小時走出方向，常常會順著走完整晚。</p><p><b>回測</b>：2017/5～2026/12 規則完全空手的晚上有 101 筆，一年約 10 筆，60% 賺錢。平均一筆賺 0.14 ATR，照現在的波動約 ${f0(.14*n.atr)} 點。最多連賠 4 筆，累計最多從高點掉 2.4 ATR。用 0.5 ATR 停損是 57% 賺錢、平均 0.12。</p><p><b>防止剛好矇到</b>：時間、門檻、停損換成鄰近的 420 組都賺錢；亂猜方向只有不到 1% 的機率這麼好；標普、那斯達克、羅素在同樣的環境也賺，但每筆只有 0.04～0.08。所以以後抓 0.05～0.08 比較實際。</p><p><b>對帳戶</b>：一年約多 2～3%，規則帳戶的最大回檔沒有變深。</p><p><b>風險</b>：晚 15 分鐘才下，就少賺三成。2019～2021、2024 年是小賠。夜裡突然大跳空，會賠超過停損。</p><p>實戰累計從高點掉 ${Math.abs(+st.line||5)} ATR 就停用。週五和連假前一晚不做。</p></div></details>`);
++  h.push(`<details class="in2" id="ntWhy"><summary>以前的成績和風險</summary><div class="bd sm"><p><b>想法</b>：規則空手多半是台股在季線下、波動大的時候。這種時候美股開盤半小時走出方向，常常會順著走完整晚。</p><p><b>回測</b>：2017/5～2026/12 規則完全空手的晚上有 101 筆，一年約 10 筆，60% 賺錢。平均一筆賺 0.14 ATR，照現在的波動約 ${f0(.14*n.atr)} 點。最多連賠 4 筆，累計最多從高點掉 2.4 ATR。用 0.5 ATR 停損是 57% 賺錢、平均 0.12。</p><p><b>防止剛好矇到</b>：時間、門檻、停損換成鄰近的 420 組都賺錢；亂猜方向只有不到 1% 的機率這麼好；標普、那斯達克、羅素在同樣的環境也賺，但每筆只有 0.04～0.08。所以以後抓 0.05～0.08 比較實際。</p><p><b>對帳戶</b>：一年約多 2～3%，規則帳戶的最大回檔沒有變深。</p><p><b>風險</b>：晚 15 分鐘才下，就少賺三成。2019～2021、2024 年是小賠。夜裡突然大跳空，會賠超過停損。</p><p>實戰累計從高點掉 ${Math.abs(+st.line||5)} ATR 就停用。和當沖單合計從高點賠掉帳戶 15%，兩招都停用（回測最多 7～11%）。週五和連假前一晚不做。</p></div></details>`);
+   return h.join('')}
+ const plusM=(t,k)=>{const m=(hm(t)+k)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
+ 
+@@ -540,8 +547,8 @@ function rdSig(){const y=S.systems||{},L=y.txLong||{},X=y.soxLong||{},H=y.txShor
+   if(c)o.secPos=[JSON.stringify(MY),[Math.round(c.stop),+!!c.near,+!!c.zn].join(),`停損 ${f0(c.stop)}，狀態有變`];
+   o.secSig=['',[S.foreign?.date,S.optForeign?.date,NX().usDate,RN()?.report].join(),`新資料：外資 ${md(S.foreign?.date)}、美股 ${md(NX().usDate)}`];
+   const hp=S.health;if(hp?.y1)o.secHp=['',[hp.light,+(hp.y1[3]<-10),+!!(hp.err||hp.behind>=2),+on8(),TRK().level||''].join(),'健康檢查有變化'];
+-  const gp=GP();if(gp)o.secGap=['',[gp.stats?.stop?'stop':'',gp.last?.dir?gp.last.d:'',+gapOn()].join(),gp.last?.dir?`${md(gp.last.d)} 的結果出來了`:'空手日的當沖單有變'];
+-  const nt=NT();if(nt)o.secNight=['',[nt.stats?.stop?'stop':'',nt.last?.dir&&nt.last.exit!=null?nt.last.d:'',+nightOn()].join(),nt.last?.dir&&nt.last.exit!=null?`${md(nt.last.d)} 晚上的結果出來了`:'夜盤單有變'];
++  const gp=GP();if(gp)o.secGap=['',[dayOff(gp)?'stop':'',gp.last?.dir?gp.last.d:'',+gapOn()].join(),gp.last?.dir?`${md(gp.last.d)} 的結果出來了`:'空手日的當沖單有變'];
++  const nt=NT();if(nt)o.secNight=['',[dayOff(nt)?'stop':'',nt.last?.dir&&nt.last.exit!=null?nt.last.d:'',+nightOn()].join(),nt.last?.dir&&nt.last.exit!=null?`${md(nt.last.d)} 晚上的結果出來了`:'夜盤單有變'];
+   if(parts()>1)o.secSp=['',[...(S.spread.thirds||[]).map(t=>thirdTxt(t)),(S.spread.trend?.legs||[]).map(g=>+g.on)].join(),'另外兩份或避險三腳有變'];
+   if(CAPS.US>0)o.usToday=['',[ps(X),S.sleeves?.us?.action||''].join(),'美國帳戶有變'];
+   const q=EPS&&fair();if(q)o.dFair=['',q.idx>q.hi?'貴':q.idx<q.lo?'便宜':'合理','台股估值換區間了'];
+diff --git a/research/swing_2026_12/page/body.html b/research/swing_2026_12/page/body.html
+index f2e2f76..a3fd458 100644
+--- a/research/swing_2026_12/page/body.html
++++ b/research/swing_2026_12/page/body.html
+@@ -111,12 +111,14 @@
+ <li><div class="c">賺到 <b>1.5 ATR</b></div><div class="a">停利</div></li>
+ <li><div class="c">都沒碰到，到了 <b>13:44</b>（結算日 13:29）</div><div class="a">全部平倉，不留到夜盤</div></li>
+ <li><div class="c">實戰累計從高點掉 <b>5 ATR</b></div><div class="a">停用，重新檢查</div><div class="w">回測最多掉 2.5 ATR</div></li>
++<li><div class="c">和夜盤單<b>合計</b>，從高點賠掉帳戶的 <b>15%</b></div><div class="a">兩招都停用，重新檢查</div><div class="w">照你的淨值和口數算。回測最多賠 7～11%</div></li>
+ </ul><p class="mut sm">2015/6～2026/12 規則空手的日子回測 261 筆，60% 賺錢，平均一筆 +0.11 ATR，成本已扣。樣本不多、每筆賺得薄，當加分就好。</p></div></details>
+ <details id="d-night"><summary>空手時的夜盤單</summary><div class="bd"><p class="mut sm">2026/12/28 起。規則<b>完全空手</b>的晚上才做：手上沒有台指部位、明天開盤也不會有，而且明天不抱 0050。明天台股休市（週五、連假前）或今晚美股休市就不做。</p><ul class="rules">
+ <li><div class="c">美股開盤（冬天 22:30、夏天 21:30）那一刻的台指，和 <b>30 分鐘後</b>的台指差<b>超過 0.15 ATR</b></div><div class="a">順著那個方向做微台</div><div class="w">漲就做多、跌就放空。晚超過 10 分鐘就不要追</div></li>
+ <li><div class="c">賠到 <b>0.75 ATR</b></div><div class="a">停損</div><div class="w">口數：停損一次最多賠帳戶的 2%。做不到 1 口就把停損縮到 0.5 ATR 再算，還是不夠就不做。沒有停利</div></li>
+ <li><div class="c">隔天 <b>08:45</b> 開盤</div><div class="a">全部平倉，不留到日盤</div></li>
+ <li><div class="c">實戰累計從高點掉 <b>5 ATR</b></div><div class="a">停用，重新檢查</div><div class="w">回測最多掉 2.4 ATR</div></li>
++<li><div class="c">和當沖單<b>合計</b>，從高點賠掉帳戶的 <b>15%</b></div><div class="a">兩招都停用，重新檢查</div><div class="w">照你的淨值和口數算。回測最多賠 7～11%</div></li>
+ </ul><p class="mut sm">2017/5～2026/12 回測 101 筆，60% 賺錢，平均一筆 +0.14 ATR，成本已扣。以後抓 +0.05～0.08 比較實際。抱著 0050 或台指的晚上測過沒有用，所以不做。</p></div></details>
+ <details id="d-big"><summary>帳戶到 100 萬以後</summary><div class="bd"><p><b>倍數回到標準。</b>下一筆起總槓桿最多 3 倍，不再乘 1.5。</p><p><b>台指分三份。</b>外資 z 看 4 天、5 天、6 天各一份，各用三分之一的錢，照一樣的規則各自進出。整套規則最怕剛好選到「5 天」，分三份就不怕選錯。訊號沒用的話，5 年內從高點掉 35% 的機率從 35% 降到 19%；代價是照回測少賺，年化 104% 變 76%，最大回檔 −21% 變 −20%。</p><p><b>加上避險三腳。</b>黃金、美元、美國 10 年債，各自收盤在 100 日均線上才抱，三腳合計一年波動約 10%。2000 年起一年約 4～6%，最大回檔約 −15～−17%，和台指規則沒有相關，所以每天都可以抱。</p><p class="mut sm">帳戶淨值填到 100 萬，「今天」頁就會多一張「另外兩份」的卡，推播也會分開寫。100 萬以下口數太少，分不開，先不用管。</p></div></details>
+ <details id="d-ev"><summary>突發消息：什麼時候減倍數</summary><div class="bd"><p>進出場照訊號，不因為消息改方向。只有一種情況要動手：<b>某一個消息一出來，台指可能大跳空，而且手上的部位跳一次會虧超過帳戶的 15%</b>。這時把倍數減到「15% ÷ 可能的反向跳空」以下。</p>
+@@ -139,7 +141,7 @@
+ </dl></div></details>
+ <details id="d-faq"><summary>遇到這些情況怎麼辦</summary><div class="bd"><dl>
+ <div><dt>錯過進場，晚了幾天</dt><dd>原本的單還沒出場，就照常進場，停損用自己的進場價算。回測晚 1～5 天進，平均還有 +0.62～+0.84R（準時是 +0.92R）。不要等跌回來才買：68 筆裡有 28 筆不會跌回來，而且那些平均賺 +1.03R。</dd></div>
+-<div><dt>轉倉（換下個月的契約）</dt><dd>把進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」，停損會跟著移同樣的點數。小型 0050 期貨也一樣，每個月第三個週三前換到下個月。</dd></div>
++<div><dt>轉倉（換下個月的契約）</dt><dd>結算前一天收盤後會推播提醒。08:45 把舊月平掉，同時做同方向的新月，口數一樣。停損單照推播的數字重掛，不用加減兩個月的價差。「我的部位」的進場價要改成「原進場價 ＋ 新月成交價 − 舊月成交價」；那裡算的停損可能差一個價差，兩種做法回測結果一樣。小型 0050 期貨也一樣，每個月第三個週三換到下個月。</dd></div>
+ <div><dt>還沒開通小型 0050 期貨</dt><dd>先照舊買 0050 股票，金額＝帳戶 × 比例，09:00 開盤買賣。要換成微台時，記得期貨戶先放好保證金。</dd></div>
+ <div><dt>正2 不能跟台指一起掛停損</dt><dd>停損只看日盤，所以兩個一起出：微台掛只在日盤有效的觸價單；正2 在券商設到價提醒，台指日盤碰到停損就手動賣。夜盤跌破不用動。</dd></div>
+ <div><dt>休市、颱風假</dt><dd>頁面和推播的「明天」已經扣掉週末和國定假日（台股、美股都算到 2027 年底）。颱風假事先不知道，遇到就順延到下一個開盤日。</dd></div>
+@@ -170,6 +172,9 @@
+ <h2 class="gh" style="margin-top:26px">更新紀錄</h2>
+ <div class="group" id="secLog">
+ <details><summary>2026/12/25 改了什麼</summary><div class="bd"><ul>
++<li><b>空手時的兩招多一條停用線。</b>當沖單和夜盤單合計從高點賠掉帳戶 15%，兩招都先停。以前只看各自掉 5 ATR，兩招都失效時，小帳戶可能賠到 35% 才全部停下來。進出場和口數沒有變。</li>
++<li><b>推播不會再漏單。</b>外資資料比 K 線晚到的那天，以前進場或出場可能永遠不會推播，現在每次更新都會重算最後一天。到晚上資料還沒到齊，也會告訴你。</li>
++<li><b>結算前一天會提醒換月。</b>規則手上有台指或小型 0050 期貨才推。</li>
+ <li><b>小季的手改回圓圓軟軟的。</b>拿掉指節、指甲和彎折線，手指變短變圓。手掌和拳頭的朝向照人體重排：揮手看到手心，托下巴、擦眼淚、叉腰、拿麥克風看到手背，拇指都在對的那一側。手臂彎起來時，頭髮會垂在上臂前面，手肘的線也接好了。</li>
+ <li><b>小季的手臂和脖子修好了。</b>逗貓棒改成斜斜握在拳頭裡、被手指包住，不再像插進手裡。貓拳改成貓手。手放到下巴、嘴邊時，手肘改成往下、上臂畫在胸前，不會像反折。頭放低一點、脖子加粗，頭身比比較協調。</li>
+ <li><b>手機看得到小季的動畫了。</b>手機開了「減少動態」或「移除動畫」時，以前整隻停住，像一張圖。現在會輕輕動，按一下就全部動起來；之後在「玩」→「動畫大小」可以改。玩和餵食的時候，她會放大站到畫面中間。</li>
+diff --git a/research/swing_2026_12/page/cat_talk.js b/research/swing_2026_12/page/cat_talk.js
+index 9c2be13..4f1abb5 100644
+--- a/research/swing_2026_12/page/cat_talk.js
++++ b/research/swing_2026_12/page/cat_talk.js
+@@ -62,8 +62,8 @@ const NOW=[
+  ['我的部位好嗎？',()=>{const c=calc();return !c?'ask|你還沒填部位。填了我才能幫你看停損喵。':c.hit?'worry|已經碰到停損了，先照上面的步驟出場。':`${c.pnl>=0?'happy':'calm'}|現在 ${yuan(c.pnl)}，停損 ${f0(c.stop)}，還差 ${f0(c.dist)} 點。${c.eff>MAXLEV()+.15?'不過倍數超過上限了，要小心。':c.pnl>=0?'照規則抱著就好。':'賠一點是正常的，停損還在就好。'}`},'我的部位|賺多少|賠多少|損益'],
+  ['規則現在有單嗎？',()=>{const s=S.systems?.txLong,p=S.postShort,h=S.systems?.txShort;return p&&['hold','pending','cover'].includes(p.status)?`${p.status==='cover'&&!DN()?'go':'calm'}|${p.status==='pending'?DN()?`${twDay(S.tx.date)} 08:45 開始放空了，成交價收盤後更新。`:'下一個開盤要放空，抱 1～2 天。':p.status==='cover'&&DN()?`空手。${md(p.entryDate)} ${f0(p.entry)} 放空的單，照規則${twDay(S.tx.date)} 08:45 已經回補了。`:p.status==='cover'?`${md(p.entryDate)} ${f0(p.entry)} 放空的單，${twDay(S.tx.date)} 08:45 回補。${p.cut?'第 1 天外資大量回補，所以只放 1 天。':'抱滿 2 天了。'}`:`正在放空，${md(p.entryDate)} 進場 ${f0(p.entry)}，日盤停損 ${f0(p.stop)}。`}`:s?.pos?`happy|抱著多單，${md(s.pos.entryDate)} 進場 ${f0(s.pos.entry)}，停損 ${f0(s.pos.stop)}。`:h?.pos?`calm|抱著空單，停損 ${f0(h.pos.stop)}。`:'calm|台指現在空手，等訊號。'},'規則.*(單|部位)|現在.*(空|多)單'],
+  ['有什麼大消息嗎？',()=>{const n=evItems().length;return evOld()?'worry|最近一次檢查過期了，先自己看一下新聞喵。':n?`worry|有 ${n} 件要留意：${evItems().map(x=>x.title).join('、')}。要不要減倍數看那張卡。`:`calm|沒有需要防的單一消息。${(EV?.seen||[]).length?`有 ${EV.seen.length} 件看過但不用防。`:''}`},'消息|新聞|大事'],
+- ['今天有當沖單嗎？',()=>{const g=GP(),x=gapDay();return !g?'think|這個資料還沒到。':g.stats?.stop?'worry|這張單先停用了，要重新檢查。':x.ph==='old'?'think|等新資料，約 17:13 更新。':g.next.busy?`calm|${x.say}不做。${gapBusy()}，空手的日子才做。`:x.ph==='post'?'calm|今天 10 點檢查過了。沒收到推播，就是不用做。':`go|${x.say}早上 10 點看一次。08:45 開盤${g.next.up?`在 ${f0(g.next.up)} 以上或 ${f0(g.next.dn)} 以下`:`跟夜盤收盤差 ${f0(g.next.thr)} 點以上`}，10 點還沒被拉回才做。`},'當沖|跳空|10 ?點'],
+- ['今晚有夜盤單嗎？',()=>{const g=NT(),x=nightDay();return !g?'think|這個資料還沒到。':g.stats?.stop?'worry|這張單先停用了，要重新檢查。':x.ph==='old'?`think|要等 ${md(x.nx)} 收盤，才知道那天晚上規則是不是完全空手。`:g.next.kind?`calm|不做。${g.next.why}。`:x.ph==='post'?`calm|${g.next.at} 檢查過了。沒收到推播，就是不用做。`:`go|今晚 ${g.next.at} 看一次。台指離 ${g.next.open} 那一刻超過 ${f0(g.next.thr)} 點，就順著做，明天 08:45 平倉。`},'夜盤單|今晚.*(單|做)|美股開盤'],
++ ['今天有當沖單嗎？',()=>{const g=GP(),x=gapDay();return !g?'think|這個資料還沒到。':dayOff(g)?'worry|這張單先停用了，要重新檢查。':x.ph==='old'?'think|等新資料，約 17:13 更新。':g.next.busy?`calm|${x.say}不做。${gapBusy()}，空手的日子才做。`:x.ph==='post'?'calm|今天 10 點檢查過了。沒收到推播，就是不用做。':`go|${x.say}早上 10 點看一次。08:45 開盤${g.next.up?`在 ${f0(g.next.up)} 以上或 ${f0(g.next.dn)} 以下`:`跟夜盤收盤差 ${f0(g.next.thr)} 點以上`}，10 點還沒被拉回才做。`},'當沖|跳空|10 ?點'],
++ ['今晚有夜盤單嗎？',()=>{const g=NT(),x=nightDay();return !g?'think|這個資料還沒到。':dayOff(g)?'worry|這張單先停用了，要重新檢查。':x.ph==='old'?`think|要等 ${md(x.nx)} 收盤，才知道那天晚上規則是不是完全空手。`:g.next.kind?`calm|不做。${g.next.why}。`:x.ph==='post'?`calm|${g.next.at} 檢查過了。沒收到推播，就是不用做。`:`go|今晚 ${g.next.at} 看一次。台指離 ${g.next.open} 那一刻超過 ${f0(g.next.thr)} 點，就順著做，明天 08:45 平倉。`},'夜盤單|今晚.*(單|做)|美股開盤'],
+  ['0050 可以買嗎？',()=>{const e=S.etf;return !e?'think|0050 的資料還沒到。':e.above?'happy|0050 在季線上。沒有台指部位的時候，照規則可以抱。':`calm|0050 收 ${(+e.close).toFixed(2)}，在季線 ${(+e.ma60).toFixed(2)} 下面，照規則先不買。`},'0050'],
+  ['台股現在貴嗎？',()=>{const c=fair();return !c?'think|公道價還沒算好。':`think|${c.idx>c.hi?'偏貴':c.idx<c.lo?'偏便宜':'在合理範圍'}，比中間值 ${pc((c.idx/c.mid-1)*100)}。不過貴可以更貴，所以規則不看這個進出場。`},'貴|便宜|公道'],
+  ['下次什麼時候看？',()=>'calm|平日下午 5:15 以後看一次就好。中間不用一直開喵。','什麼時候看|幾點|多久看'],
+@@ -73,7 +73,7 @@ const NOW=[
+ 
+ const TEACH=[
+  ['勝率重要嗎？',()=>`think|要跟「一次賺多少」一起看。這套規則的多單 ${BT.n} 筆，${BT.win}% 賺錢，平均一筆 ${sg(BT.avgR)}R。賺的時候賺得夠多，才是重點。`,'勝率'],
+- ['結算日是什麼？','teach|每個月第三個星期三，當月的台指期到期。要繼續抱，就得換到下個月，叫做轉倉。','結算',[['轉倉要注意什麼？','teach|進場價和停損都要跟著移一樣的點數：新月成交價減舊月成交價。']]],
++ ['結算日是什麼？','teach|每個月第三個星期三，當月的台指期到期。要繼續抱，就得換到下個月，叫做轉倉。','結算',[['轉倉要注意什麼？','teach|停損單重掛在新月，價位照推播的數字，不用加減兩個月的價差。這裡填的進場價要改：原進場價，加新月成交價，減舊月成交價。']]],
+  ['為什麼夏天期貨比較低？','teach|公司發股利時，指數會先扣掉那一塊。所以夏天的台指期常常比加權指數低，不一定是有人看壞。','除息|除權|逆價差'],
+  ['為什麼要寫紀錄？','teach|記憶會自己修圖，紀錄不會。寫下進場的理由，三個月後回來看，會嚇一跳。','紀錄|日記'],
+  ['z 是什麼？','teach|外資這 5 天的部位變化，比平常大多少。0 是普通，+1.5 以上是明顯轉多，−1.5 以下是明顯轉空。','z ?(是|值)',[['為什麼看 5 天？','think|回測裡 5 天效果最好，但換成 6 天就差很多。這是整套規則最脆弱的地方，我不想騙你喵。'],['什麼時候公布？','teach|期交所每天約 15:00 公布，這頁大約 17:13 更新。']]],
+@@ -101,7 +101,7 @@ const TEACH=[
+  ['回測能信嗎？',`think|只能信一半。規則是在同一段歷史裡挑出來的，真的做一定比較差。所以要看「中間值」：一年大約 ${BT.nb.cagr[2].toFixed(0)}%，回檔大約 ${Math.abs(BT.nb.dd[2]).toFixed(0)}%。`,'回測|能信|準嗎',[['那為什麼還要做？','calm|因為有規則，至少知道自己什麼時候會進、什麼時候會出。沒規則的時候，只剩心情。'],['規則會失效嗎？','worry|會有可能。所以有煞車：規則帳戶從高點掉 15%，下一筆只用 0.8 倍；照你的倍數算掉 35%，就先暫停。']]],
+  ['弱點是什麼？',`think|賺的錢很集中。${BT.n} 筆裡，最好的 5 筆就佔了 ${BT.top5}%。所以中間會無聊很久，而且不能漏掉那幾筆。`,'弱點|缺點'],
+  ['錯過進場怎麼辦？','teach|原本的單還在，就照常進場，停損用自己的進場價。回測晚 1～5 天，平均還是賺的。','錯過|晚了',[['等跌回來再買？','worry+shake|不要等。68 筆裡有 28 筆不會跌回來，而且那些平均賺比較多。']]],
+- ['轉倉怎麼做？','teach|進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」，停損跟著移一樣的點數。','轉倉|結算'],
++ ['轉倉怎麼做？','teach|08:45 把舊月平掉，同時做同方向的新月，口數一樣。停損照推播的數字重掛，不用加減價差。這裡填的進場價改成「原進場價 ＋ 新月成交價 − 舊月成交價」。','轉倉|結算'],
+  ['連虧怎麼辦？','calm|回測裡最長連虧 5 筆。連虧的時候先確認有沒有照規則做；有的話，就繼續做下一筆。','連虧|一直賠'],
+  ['為什麼一年才 8 筆？','smug|因為大部分的日子不值得出手。貓抓老鼠也不是整天跑喵。','8 筆|很少'],
+  ['美國散戶是誰？','teach|美國 CFTC 報告裡，部位小到不用申報的那些人，大多是散戶。他們一窩蜂賣的時候，常常是低點。','cftc|散戶'],
