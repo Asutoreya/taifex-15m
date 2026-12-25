@@ -46,6 +46,7 @@ function build(svg,o={}){const R=document.createElementNS(NS,'svg');R.innerHTML=
 const HM=[1.09,0,0,.97,200-218,262-262*.97];   // 頭的圖先套這個
 const VX=-66,VY=-96,VW=532,VH=540;              // 畫布範圍（單位同 viewBox），比按鈕大，跳起來、舉手才不會切到
 const SH={L:[130,336],R:[270,336]},AL=74,AF=72; // 肩膀、上臂長、前臂長
+const NK=6;   // 頭往下放一點，脖子才不會太長（只畫頭的那張不用）
 const PK={x:0,y:0,sq:0,bz:0,bx:0,hx:0,hy:0,hz:-4*D,hs:0,hd:0,ho:0,eL:0,eR:0,eF:0,gx:0,gy:0,bw:0,ta:0,tc:0,tp:0,ah:0,al:0,wL:1,wR:1,pL:0,pR:0,sL:1,sR:1};   // 可以動的參數和平常的值
 const PW={x:[9,1],y:[11,.8],sq:[17,.38],bz:[6.5,.75],bx:[6,.9],hx:[8,.85],hy:[8,.85],hz:[7.5,.62],hs:[19,.36],hd:[11,.7],ho:[9,.9],eL:[20,.42],eR:[20,.42],eF:[14,.7],gx:[26,1],gy:[26,1],bw:[14,.9],ta:[5,.8],tc:[4,.9],tp:[13,.5],ah:[15,.25],al:[12,.4],wL:[10,1],wR:[10,1],pL:[13,.7],pR:[13,.7],sL:[16,.5],sR:[16,.5]};   // 每個參數的彈簧 [速度, 阻尼]：<1 會彈一下
 function make(cv,o={}){
@@ -59,7 +60,7 @@ function make(cv,o={}){
      轉太多會變形（遠的那隻眼睛被頭髮切掉、下巴歪掉），所以角度到一定程度就慢慢收住；曲面邊緣也不能太陡，不然遠的那一側會擠成一團 */
   const soft=(v,m)=>m*Math.tanh(v/m);
   let h0,h1,h2,h3,h4,h5,h6,h7,roll=0,NX=0,NY=0;
-  const headSet=()=>{B(200,266);NX=ox+P.ho;NY=oy+P.hd;roll=P.hz+P.bz*.62;const u=soft(P.hx+R.qx,.38),v=soft(P.hy+R.qy,.28),a=cos(u),b=sin(u),c=cos(v),d=sin(v),r=cos(roll),s=sin(roll),w=1-P.hs*.5,t=1+P.hs;
+  const headSet=()=>{B(200,266);NX=ox+P.ho;NY=oy+P.hd+(only?0:NK);roll=P.hz+P.bz*.62;const u=soft(P.hx+R.qx,.38),v=soft(P.hy+R.qy,.28),a=cos(u),b=sin(u),c=cos(v),d=sin(v),r=cos(roll),s=sin(roll),w=1-P.hs*.5,t=1+P.hs;
     // 前面的點 z>0：轉頭往旁邊、抬頭往上
     h0=r*w*a-s*t*d*b;h1=-s*t*c;h2=r*w*b+s*t*d*a;h3=NX+s*t*86;h4=s*w*a+r*t*d*b;h5=r*t*c;h6=s*w*b-r*t*d*a;h7=NY-r*t*86};
   const Z=(x,y)=>{const a=(x-200)/99,b=(y-180)/114,t=1-.76*a*a-(b<0?.8:.45)*b*b;return 43*(t+sqrt(t*t+.012))};   // 臉的輪廓一圈深度差不多，轉頭時下巴和臉頰才不會歪
