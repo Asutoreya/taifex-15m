@@ -35,10 +35,10 @@ function build(svg,o={}){const R=document.createElementNS(NS,'svg');R.innerHTML=
   R.querySelectorAll('linearGradient,radialGradient').forEach(e=>{grads[e.id]={t:e.tagName[0],v:['x1','y1','x2','y2'].map((k,i)=>+(e.getAttribute(k)??(i===2?1:0))),s:[...e.children].map(s=>[+s.getAttribute('offset'),s.getAttribute('stop-color'),+(s.getAttribute('stop-opacity')??1)])}});
   const op=(d,s)=>{const P=path(d),m=s.m,n=P.p.length,p=new Float32Array(n+2);let a=1e9,b=1e9,e=-1e9,f=-1e9;for(let i=0;i<n;i+=2){const x=P.p[i],y=P.p[i+1],X=m[0]*x+m[2]*y+m[4],Y=m[1]*x+m[3]*y+m[5];p[i]=X;p[i+1]=Y;a=min(a,X);e=max(e,X);b=min(b,Y);f=max(f,Y)}
     p[n]=(a+e)/2;p[n+1]=(b+f)/2;   // 最後多一個點＝中心，漸層跟著它走
-    return{c:Uint8Array.from(P.c),p,q:new Float32Array(n+2),bb:[a,b,e,f],b:s.b,z:s.z,f:s.f,ball:s.ball,d:s.d,k:s.k}};
+    return{c:Uint8Array.from(P.c),p,q:new Float32Array(n+2),bb:[a,b,e,f],b:s.b,z:s.z,f:s.f,ball:s.ball,d:s.d,k:s.k,pv:s.pv}};
   const walk=(E,s)=>{for(const e of E.children){const t=e.tagName;if(/^(defs|clipPath|linearGradient|radialGradient)$/.test(t))continue;const g=k=>e.getAttribute(k),n={...s};if(g('transform'))n.m=mul(s.m,tfm(g('transform')));
       if(g('fill')!=null)n.fill=g('fill');if(g('stroke')!=null)n.st=g('stroke');if(g('stroke-width')!=null)n.w=+g('stroke-width');if(g('stroke-linecap'))n.cap=g('stroke-linecap');if(g('stroke-linejoin'))n.jn=g('stroke-linejoin');if(g('stroke-dasharray'))n.da=g('stroke-dasharray').match(NUM).map(Number);
-      if(g('opacity')!=null)n.a=s.a*+g('opacity');if(g('fill-opacity')!=null)n.fa=+g('fill-opacity');if(g('data-f'))n.f=g('data-f');if(g('data-b'))n.b=g('data-b');if(g('data-z')!=null)n.z=+g('data-z');if(g('data-d')){const [x,y,l,h]=g('data-d').match(NUM).map(Number),m=n.m;n.d=[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5],l*m[3],h||0]}if(g('data-g'))n.ball=1;if(g('data-k'))n.k=g('data-k');
+      if(g('opacity')!=null)n.a=s.a*+g('opacity');if(g('fill-opacity')!=null)n.fa=+g('fill-opacity');if(g('data-f'))n.f=g('data-f');if(g('data-b'))n.b=g('data-b');if(g('data-z')!=null)n.z=+g('data-z');if(g('data-d')){const [x,y,l,h]=g('data-d').match(NUM).map(Number),m=n.m;n.d=[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5],l*m[3],h||0]}if(g('data-g'))n.ball=1;if(g('data-q')){const [x,y,i]=g('data-q').match(NUM).map(Number),m=n.m;n.pv=[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5],i]}if(g('data-k'))n.k=g('data-k');
       const cp=/url\(#([^)]+)\)/.exec(g('clip-path')||'');if(cp){const q=defs[cp[1]];n.clip=q?op([...q.children].map(shape).join(''),n):cp[1]}   // 本地的 clipPath，或外面給的名字（T、U、F）
       if(t==='g'){walk(e,n);continue}const d=shape(e);if(!d)continue;const r=op(d,n);r.rd=t==='circle';const u=/url\(#([^)]+)\)/.exec(n.fill||'');r.fill=n.fill==='none'?null:u?grads[u[1]]||null:n.fill;r.st=n.st&&n.st!=='none'?n.st:null;r.w=n.w*sqrt(abs(n.m[0]*n.m[3]-n.m[1]*n.m[2]));r.cap=n.cap;r.jn=n.jn;r.da=n.da;r.a=n.a;r.fa=n.fa;r.clip=n.clip||null;ops.push(r)}};
   walk(R,{m:o.m||ID,fill:'#000',st:null,w:1,cap:'butt',jn:'miter',da:null,a:1,fa:1,b:o.b||'b',z:o.z??1,f:null,clip:null});return ops}
@@ -51,15 +51,18 @@ const PW={x:[9,1],y:[11,.8],sq:[17,.38],bz:[6.5,.75],bx:[6,.9],hx:[8,.85],hy:[8,
 function make(cv,o={}){
   const g=cv.getContext('2d'),only=!!o.head,P={...PK},V={},G={...PK},nodes=[],R={P,G,V,cv,o};for(const k in P)V[k]=0;
   let K=1,T=0,L={},feat=new Set(),clipR={};
-  const A={L:{a:[2.1,.17],v:[0,0],g:[2.1,.17],l:[1,1],gl:[1,1]},R:{a:[.92,-1.68],v:[0,0],g:[.92,-1.68],l:[1,1],gl:[1,1]}};R.arm=A;R.br=0;R.dx=R.dy=R.ds=R.tk=R.tk2=R.qx=R.qy=0;R.wind=0;R.blink=[0,0];R.mouth=0;R.pokes=[];
+  const A={L:{a:[2.1,.17],v:[0,0],g:[2.1,.17],l:[1,1],gl:[1,1]},R:{a:[.92,-1.68],v:[0,0],g:[.92,-1.68],l:[1,1],gl:[1,1]}};for(const s in A){A[s].f=[0,0,0,0,0];A[s].fv=[0,0,0,0,0];A[s].tap=0}   // f＝每根手指現在多彎幾度，fv＝速度，tap＝敲手指
+  R.arm=A;R.br=0;R.dx=R.dy=R.ds=R.tk=R.tk2=R.qx=R.qy=0;R.wind=0;R.blink=[0,0];R.mouth=0;R.pokes=[];
   /* 身體：從 y=470 往上彎的脊椎。拱起、壓扁、呼吸、轉身都在這裡 */
   let ox=0,oy=0;const B=(x,y)=>{let u=470-y,d=x-200;const sq=P.sq+R.ds;const h=cl(u/188,-.3,1.3),c=max(0,1-abs(u-126)/66),ch=c*c*(3-2*c);d*=1-sq*.55+R.br*.018*ch;d+=P.bx*13*max(0,1-(d/112)**2)*h;u=u*(1+sq)+R.br*2.6*sm(u,60,150);const f=P.bz*h;ox=200+P.x+R.dx+P.bz*u*u/376+d*cos(f);oy=470+P.y+R.dy-u*(1-f*f/6)+d*sin(f)};
-  /* 頭：把圖貼在橢球上再轉，所以五官、瀏海、後腦勺移動的量不一樣 */
+  /* 頭：把圖貼在圓滑的曲面上再轉，所以五官、瀏海、後腦勺移動的量不一樣。
+     轉太多會變形（遠的那隻眼睛被頭髮切掉、下巴歪掉），所以角度到一定程度就慢慢收住；曲面邊緣也不能太陡，不然遠的那一側會擠成一團 */
+  const soft=(v,m)=>m*Math.tanh(v/m);
   let h0,h1,h2,h3,h4,h5,h6,h7,roll=0,NX=0,NY=0;
-  const headSet=()=>{B(200,266);NX=ox+P.ho;NY=oy+P.hd;roll=P.hz+P.bz*.62;const u=P.hx+R.qx,v=P.hy+R.qy,a=cos(u),b=sin(u),c=cos(v),d=sin(v),r=cos(roll),s=sin(roll),w=1-P.hs*.5,t=1+P.hs;
+  const headSet=()=>{B(200,266);NX=ox+P.ho;NY=oy+P.hd;roll=P.hz+P.bz*.62;const u=soft(P.hx+R.qx,.38),v=soft(P.hy+R.qy,.28),a=cos(u),b=sin(u),c=cos(v),d=sin(v),r=cos(roll),s=sin(roll),w=1-P.hs*.5,t=1+P.hs;
     // 前面的點 z>0：轉頭往旁邊、抬頭往上
     h0=r*w*a-s*t*d*b;h1=-s*t*c;h2=r*w*b+s*t*d*a;h3=NX+s*t*86;h4=s*w*a+r*t*d*b;h5=r*t*c;h6=s*w*b-r*t*d*a;h7=NY-r*t*86};
-  const Z=(x,y)=>{const a=(x-200)/99,b=(y-180)/114,t=1-a*a-b*b;return t<=0?0:t*(1.5-.5*t)*86};
+  const Z=(x,y)=>{const a=(x-200)/99,b=(y-180)/114,t=1-.76*a*a-(b<0?.8:.45)*b*b;return 43*(t+sqrt(t*t+.012))};   // 臉的輪廓一圈深度差不多，轉頭時下巴和臉頰才不會歪
   const H=(x,y,z)=>{const a=x-200,b=y-180;ox=h0*a+h1*b+h2*z+h3;oy=h4*a+h5*b+h6*z+h7};
   R.H=(x,y,z=Z(x,y))=>{H(x,y,z);return[ox,oy]};R.B=(x,y)=>{B(x,y);return[ox,oy]};
   /* 會慢半拍的東西（頭髮、耳朵、鈴鐺、帶子）都是節點：跟著父節點，用彈簧追上去 */
@@ -68,7 +71,7 @@ function make(cv,o={}){
   const ROW=[112,182,252,322,392,462],HALF=[92,108,122,146,162,150];
   for(let j=0;j<5;j++){let pa=null;HR[j]=ROW.map((y,i)=>pa=node(200+(j/2-1)*HALF[i],y,{pa,z:-26,om:[0,17,14.5,12.5,11,10][i],ze:[0,.6,.52,.46,.42,.4][i],wd:[0,.25,.6,.95,1.2,1.3][i],rot:[0,.8,.55,.35,.2,.1][i],bo:only?0:[0,0,.1,.26,.3,.3][i]}))}
   const lockX=[[118,172],[106,208],[102,246],[107,284],[120,320],[134,354]];
-  for(const s of ['L','R']){let pa=null;LK[s]=lockX.map(([x,y],i)=>pa=node(s==='L'?x:400-x,y,{pa,z:18,om:[0,22,18,15.5,13.5,12][i],ze:[0,.55,.46,.4,.36,.34][i],wd:[0,.25,.6,1,1.4,1.7][i],rot:[0,.85,.6,.4,.25,.15][i],bo:only?0:[0,0,0,.1,.2,.24][i],ph:(s==='L'?0:1.7)+i*.35}))}
+  for(const s of ['L','R']){let pa=null;LK[s]=lockX.map(([x,y],i)=>pa=node(s==='L'?x:400-x,y,{pa,z:42,om:[0,22,18,15.5,13.5,12][i],ze:[0,.55,.46,.4,.36,.34][i],wd:[0,.25,.6,1,1.4,1.7][i],rot:[0,.85,.6,.4,.25,.15][i],bo:only?0:[0,0,0,.1,.2,.24][i],ph:(s==='L'?0:1.7)+i*.35}))}
   [120,147,173,199,225,250,277].forEach((x,j)=>BG.push(node(x,[222,214,196,204,196,212,222][j],{z:null,om:[19,22,24,21,25,22,18][j],ze:.36,wd:[1.5,1.2,.9,1.1,.9,1.2,1.5][j],lag:1})));
   const EL=node(102,25,{z:-4,om:27,ze:.3,wd:.6,lag:1}),ER=node(298,25,{z:-4,om:25,ze:.3,wd:.6,lag:1}),AH=node(206,31,{z:4,om:17,ze:.17,wd:3,lag:1}),HT=node(200,30,{z:30,om:21,ze:.34,wd:0,lag:1});
   const BE=only?null:node(200,312,{fr:'b',om:17,ze:.11,wd:.5,lag:1});
@@ -83,17 +86,20 @@ function make(cv,o={}){
   const put=(q,i)=>{q[i]=(ox-VX)*K;q[i+1]=(oy-VY)*K};
   const poke=(x,y)=>{let a=0,b=0;for(const k of R.pokes){const dx=x-k.x,dy=y-k.y,t=1-(dx*dx+dy*dy)/(k.r*k.r);if(t>0){a+=k.dx*t*t;b+=k.dy*t*t}}ox=x+a;oy=y+b};
   const YE=207;   // 眨眼時往這條線收
+  /* 眨眼：上眼皮（剪裁的邊）蓋下來，睫毛跟著往下、變平；瞳孔和亮點不動，才不會被壓扁。e＝張開多少 */
+  const lid=(k,y,e)=>k==='X'?YE+(y-YE)*(y<YE?e:.6+.4*e):k==='U'?mix(YE-1,186,e)+(y-186)*(.4+.6*e):k==='S'?y+(YE-182)*(1-e):k==='C'?y+7*(1-e):k==='D'?y-3*(1-e):y;
   const bones={
     b:{run(o){const p=o.p,q=o.q;for(let i=0;i<p.length;i+=2){B(p[i],p[i+1]);put(q,i)}}},
     n:{pre(o){zs(o,(x,y)=>Z(x,y)*.55);const n=o.p.length/2;o.nw=new Float32Array(n);for(let i=0;i<n;i++)o.nw[i]=sm(o.p[2*i+1],292,248)},run(o){const p=o.p,q=o.q;for(let i=0,j=0;i<p.length;i+=2,j++){H(p[i],p[i+1],o.zz[j]);const a=ox,b=oy,t=o.nw[j];B(p[i],p[i+1]);ox=mix(ox,a,t);oy=mix(oy,b,t);put(q,i)}}},
-    h:{pre(o){zs(o,(x,y)=>Z(x,y)*o.z+(o.z>1?4:0));o.eye=/^(eL|eR|sL|sR|wL)$/.test(o.f||'')},run(o){const p=o.p,q=o.q,pk=R.pokes.length,e=o.eye?1-R.blink[o.p[0]<200?0:1]:1,bx=o.ball?P.gx*4.4:0,by=o.ball?P.gy*3.4:0,e2=o.f==='eL'||o.f==='eR';for(let i=0,j=0;i<p.length;i+=2,j++){let x=p[i]+bx,y=p[i+1]+by;if(e2&&e<1)y=YE+(y-YE)*e;if(pk){poke(x,y);x=ox;y=oy}H(x,y,o.zz[j]);put(q,i)}}},
+    h:{pre(o){zs(o,o.z===.97?(x,y)=>mix(Z(x<200?171:229,202),Z(x,y),.55)*o.z:(x,y)=>Z(x,y)*o.z+(o.z>1?4:0));   // 眼睛當成一整塊移動，瞳孔才不會被拉歪
+      o.eye=/^(eL|eR|sL|sR|wL)$/.test(o.f||'')},run(o){const p=o.p,q=o.q,pk=R.pokes.length,e=o.eye?1-R.blink[o.p[0]<200?0:1]:1,bx=o.ball?P.gx*4.4:0,by=o.ball?P.gy*3.4:0,e2=o.f==='eL'||o.f==='eR';for(let i=0,j=0;i<p.length;i+=2,j++){let x=p[i]+bx,y=p[i+1]+by;if(e2&&e<1)y=lid(o.k,y,e);if(pk){poke(x,y);x=ox;y=oy}H(x,y,o.zz[j]);put(q,i)}}},
     /* 眉毛、嘴巴：多一點自己的位移 */
     w:{pre(o){zs(o,(x,y)=>Z(x,y)*.98)},run(o){const p=o.p,q=o.q;for(let i=0,j=0;i<p.length;i+=2,j++){H(p[i],p[i+1]-P.bw,o.zz[j]);put(q,i)}}},
-    m:{pre(o){zs(o,(x,y)=>Z(x,y));o.top=o.bb[1]+1},run(o){const p=o.p,q=o.q,s=o.f==='talk'?R.mouth:/laugh|oh|yawn|sing|grin/.test(o.f||'')?.62+.38*R.mouthO:1,pk=R.pokes.length;for(let i=0,j=0;i<p.length;i+=2,j++){let x=p[i],y=o.top+(p[i+1]-o.top)*s;if(pk){poke(x,y);x=ox;y=oy}H(x,y,o.zz[j]);put(q,i)}}},
+    m:{pre(o){zs(o,(x,y)=>mix(Z(200,246),Z(x,y),.5));o.top=o.bb[1]+1},run(o){const p=o.p,q=o.q,s=o.f==='talk'?R.mouth:/laugh|oh|yawn|sing|grin/.test(o.f||'')?.62+.38*R.mouthO:1,pk=R.pokes.length;for(let i=0,j=0;i<p.length;i+=2,j++){let x=p[i],y=o.top+(p[i+1]-o.top)*s;if(pk){poke(x,y);x=ox;y=oy}H(x,y,o.zz[j]);put(q,i)}}},
     /* 瀏海：髮根黏著頭，髮尾慢半拍 */
     g:{pre(o){zs(o,(x,y)=>Z(x,y)*1.06+5);wts(o,(x,y)=>{const s=sm(y,78,226);return[spl((x-118)/27,7).map(([i,w])=>[BG[i],w*s*s*(.35+.65*s)]),1]})},run(o){const p=o.p,q=o.q,pk=R.pokes.length;for(let i=0,j=0;i<p.length;i+=2,j++){let x=p[i],y=p[i+1];if(pk){poke(x,y);x=ox;y=oy}H(x,y,o.zz[j]);const N=o.ni[j];for(let k=0;k<N.length;k++){const w=o.nw[j*9+k];ox+=N[k].lx*w;oy+=N[k].ly*w}put(q,i)}}},
     /* 長髮：上面跟頭，下面跟節點 */
-    c:{pre(o){if(o.k==='bh')zs(o,(x,y)=>-24*(1-sm(y,120,260))),wts(o,(x,y)=>{const a=spl((y-112)/70,6),b=spl(((x-200)/half(y)+1)*2,5),l=[];for(const [i,u] of a)for(const [j,v] of b)l.push([HR[j][i],u*v]);return[l,1-sm(y,122,190)]});else chain(o,LK[o.k||'L'],172,354,.5)},
+    c:{pre(o){if(o.k==='bh')zs(o,(x,y)=>-24*(1-sm(y,120,260))),wts(o,(x,y)=>{const a=spl((y-112)/70,6),b=spl(((x-200)/half(y)+1)*2,5),l=[];for(const [i,u] of a)for(const [j,v] of b)l.push([HR[j][i],u*v]);return[l,1-sm(y,122,190)]});else chain(o,LK[o.k||'L'],172,354,.9)},
       run(o){const p=o.p,q=o.q,a=o.k==='bh'?0:R.pokes.length;for(let i=0,j=0;i<p.length;i+=2,j++){const N=o.ni[j],t=o.hw[j];let x=p[i],y=p[i+1];for(let k=0;k<N.length;k++){const w=o.nw[j*9+k];x+=N[k].dx*w;y+=N[k].dy*w}if(t>0){H(p[i],p[i+1],o.zz[j]);x=mix(x,ox,t);y=mix(y,oy,t)}ox=x;oy=y;put(q,i)}}},
     /* 耳朵、呆毛：越靠尖端轉越多 */
     e:{pre(o){const r=o.k==='R';o.cx=r?256:144;o.cy=112;o.len=88},run(o){const p=o.p,q=o.q,r=o.k==='R',N=r?ER:EL,s=r?1:-1,t=(r?P.eR:P.eL)*s+cl(N.lx*.013,-.5,.5),f=1-P.eF*.34,F=P.eF*s*.5;for(let i=0;i<p.length;i+=2){const x=p[i]-o.cx,y=p[i+1]-o.cy,u=cl(-y/o.len,0,1.2),a=(t+F)*(.5+.62*u),c=cos(a),d=sin(a),Y=y*f;H(o.cx+x*c-Y*d,o.cy+x*d+Y*c,-3);put(q,i)}}},
@@ -114,10 +120,10 @@ function make(cv,o={}){
   /* 手要放到 (X,Y)（畫面座標）時兩根骨頭的角度；e＝手肘往哪邊彎 */
   R.ik=(k,X,Y,e=1,l=[1,1])=>{const j=J[k],a=AL*l[0],b=AF*l[1],dx=X-j.sx,dy=Y-j.sy,d=cl(hypot(dx,dy),abs(a-b)+.5,a+b-.5),t=atan2(dy,dx)+(k==='L'?e:-e)*acos(cl((a*a+d*d-b*b)/(2*a*d),-1,1)),q=[cos(t)*a,sin(t)*a],m=hypot(dx,dy)||1;return[t-j.f,atan2(dy/m*d-q[1],dx/m*d-q[0])-j.f]};
   const seg=(x,y,c,d,s,b,l,z)=>o=>{const p=o.p,q=o.q,X=x(),Y0=y(),C=c(),S=d(),s1=s(),b1=b(),z1=z();for(let i=0;i<p.length;i+=2){const u=p[i],v=(p[i+1]+b1*u*(u-l))*s1,w=u*z1;ox=X+w*C-v*S;oy=Y0+w*S+v*C;put(q,i)}};
-  for(const k of ['L','R']){const j=J[k];bones['u'+k]={run:seg(()=>j.sx,()=>j.sy,()=>j.uc,()=>j.us,()=>j.s,()=>j.ub,AL,()=>j.lu)};bones['f'+k]={run:seg(()=>j.ex,()=>j.ey,()=>j.fc,()=>j.fs,()=>j.s,()=>j.fb,AF,()=>j.lf)};bones['p'+k]={run(o){const p=o.p,q=o.q,z=j.ps_;for(let i=0;i<p.length;i+=2){const u=p[i]*z,v=p[i+1]*z*j.s;ox=j.wx+u*j.pc-v*j.ps;oy=j.wy+u*j.ps+v*j.pc;put(q,i)}}}}
+  for(const k of ['L','R']){const j=J[k];bones['u'+k]={run:seg(()=>j.sx,()=>j.sy,()=>j.uc,()=>j.us,()=>j.s,()=>j.ub,AL,()=>j.lu)};bones['f'+k]={run:seg(()=>j.ex,()=>j.ey,()=>j.fc,()=>j.fs,()=>j.s,()=>j.fb,AF,()=>j.lf)};bones['p'+k]={run(o){const p=o.p,q=o.q,z=j.ps_,V=o.pv,f=V?A[k].f[V[2]]:0,c=cos(f),d=sin(f);for(let i=0;i<p.length;i+=2){let x=p[i],y=p[i+1];if(f){const a=x-V[0],b=y-V[1];x=V[0]+a*c-b*d;y=V[1]+a*d+b*c}const u=x*z,v=y*z*j.s;ox=j.wx+u*j.pc-v*j.ps;oy=j.wy+u*j.ps+v*j.pc;put(q,i)}}}}
   R.dg={};
   /* ===== 3. 畫 ===== */
-  const load=(svg,q)=>{const l=build(svg,q);for(const o of l){bones[o.b].pre?.(o);if(o.clip&&typeof o.clip==='object'){o.clip.f=o.f;bones[o.b].pre?.(o.clip)}}return l};R.load=load;
+  const load=(svg,q)=>{const l=build(svg,q);for(const o of l){bones[o.b].pre?.(o);if(o.clip&&typeof o.clip==='object'){o.clip.f=o.f;o.clip.k='X';bones[o.b].pre?.(o.clip)}}return l};R.load=load;
   const trace=o=>{const c=o.c,q=o.q;g.beginPath();for(let i=0,j=0;i<c.length;i++){const k=c[i];if(k===2){g.bezierCurveTo(q[j],q[j+1],q[j+2],q[j+3],q[j+4],q[j+5]);j+=6}else if(k===3)g.closePath();else{k?g.lineTo(q[j],q[j+1]):g.moveTo(q[j],q[j+1]);j+=2}}};
   const grad=(o,G)=>{if(o.gr)return o.gr;const [a,b,c,d]=o.bb,w=c-a||1,h=d-b||1,v=G.v;const r=G.t==='l'?g.createLinearGradient(a+v[0]*w,b+v[1]*h,a+v[2]*w,b+v[3]*h):g.createRadialGradient(0,0,0,0,0,1);for(const [s,k,p] of G.s)r.addColorStop(s,p<1?k+(p*255|0).toString(16).padStart(2,'0'):k);return o.gr=r};
   let cur=null;const unclip=()=>{if(cur){g.restore();cur=null}};
@@ -150,7 +156,9 @@ function make(cv,o={}){
   const spring=(k,dt)=>{const [w,z]=PW[k];V[k]+=((G[k]-P[k])*w*w-2*z*w*V[k])*dt;P[k]+=V[k]*dt};
   let first=true;
   const step=dt=>{T+=dt;for(const k in PW)spring(k,dt);
-    for(const s of ['L','R']){const a=A[s];for(let i=0;i<2;i++){a.l[i]+=(a.gl[i]-a.l[i])*min(1,dt*11);const w=(i?17:14)*(a.fast||1),z=.74;let d=(a.g[i]-a.a[i])%(2*PI);if(d>PI)d-=2*PI;if(d<-PI)d+=2*PI;a.v[i]+=(d*w*w-2*z*w*a.v[i])*dt;a.a[i]+=a.v[i]*dt}}
+    for(const s of ['L','R']){const a=A[s];for(let i=0;i<2;i++){a.l[i]+=(a.gl[i]-a.l[i])*min(1,dt*11);const w=(i?17:14)*(a.fast||1),z=.74;let d=(a.g[i]-a.a[i])%(2*PI);if(d>PI)d-=2*PI;if(d<-PI)d+=2*PI;a.v[i]+=(d*w*w-2*z*w*a.v[i])*dt;a.a[i]+=a.v[i]*dt}
+      // 手指：手一動就慢半拍跟上，停著的時候也會微微動；小指慢一點
+      const e=s==='L'?1:-1,vw=a.v[1]+V[s==='L'?'pL':'pR']*e;for(let i=0;i<5;i++){const o=i>3?1:i,w=21-o*2.4,t=cl(-vw*e*.045*(.75+o*.22),-.34,.34)*(i>3?.6:1)+sin(T*1.25+i*.8+(e>0?0:2))*.028-(i<4&&a.tap>0?max(0,sin(T*13-i*.95))**2*.3*min(1,a.tap*3):0);a.fv[i]+=((t-a.f[i])*w*w-1.05*w*a.fv[i])*dt;a.f[i]+=a.fv[i]*dt}if(a.tap>0)a.tap-=dt}
     headSet();if(!only)armSet();const cr=cos(roll),sr=sin(roll),W=R.wind;
     for(const n of nodes){if(n.lag||!n.pa){if(n.fr==='b')B(n.x,n.y);else H(n.x,n.y,n.z??Z(n.x,n.y)*1.06+5);n.tx=ox;n.ty=oy;if(!n.lag){n.px=ox;n.py=oy;n.dx=ox-n.x;n.dy=oy-n.y;continue}}
       else{const p=n.pa,a=n.x-p.x,b=n.y-p.y,r=n.rot;let x=p.px+mix(a,a*cr-b*sr,r),y=p.py+mix(b,a*sr+b*cr,r);if(n.bo){B(n.x,n.y);x=mix(x,ox,n.bo);y=mix(y,oy,n.bo)}n.tx=x;n.ty=y}

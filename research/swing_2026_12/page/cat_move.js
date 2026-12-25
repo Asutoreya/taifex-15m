@@ -4,7 +4,7 @@
 const KTAIL={a:'#fdeedd',b:'#f3d6bd',t:'#f4a45c',s:'#c98c6c',l:LN};
 /* [跟著誰：w 窗台（不動）、b 身體、h 頭, 手腕 x, y（左手的位置，右手自動左右翻）, 手肘往哪彎, 上臂長, 前臂長, 手的樣子, 手多轉幾度] */
 const ARMS={sill:['w',166,413,1,1,1,'flat',0],fold:['w',192,390,-1,.43,1,'flat',.08],neko:['b',93,323,-1,1,1,'neko',0],wave:['b',64,300,-1,1,1,'open',0],up:['b',68,206,-1,1.08,1.1,'open',0],half:['b',74,284,-1,1,1,'open',0],fist:['b',100,300,-1,.9,.95,'fist',0],pump:['b',84,250,-1,1,1,'fist',0],
- cheek:['h',112,268,-1,.62,1,'back',.25],chin:['h',172,296,1,.72,.92,'fist',-.15],mouth:['h',176,284,1,.8,.95,'back',.12],eyes:['h',132,238,-1,.92,.95,'back',.2],wipe:['h',122,256,-1,.7,1,'fist',.1],brow:['h',118,214,-1,1,1,'back',.35],
+ cheek:['h',112,268,-1,.62,1,'back',.25],chin:['h',172,296,1,.72,.92,'fist',-.15],mouth:['h',179,287,1,.8,.95,'back',.5],eyes:['h',132,238,-1,.92,.95,'back',.2],wipe:['h',122,256,-1,.7,1,'fist',.1],brow:['h',118,214,-1,1,1,'back',.35],
  chest:['b',168,336,1,.74,1.08,'back',.1],heart:['b',168,340,1,.8,1.08,'back',.1],hold:['h',154,312,1,.72,1.16,'back',-.1],hip:['b',120,402,1,.8,.75,'fist',.5],cross:['b',188,380,1,.88,1,'flat',0],down:['b',112,480,1,1,1,'fist',0],point:['b',66,240,-1,1,1,'open',-.1],stick:['b',72,268,-1,1,1,'stick',0],crown:['h',108,178,-1,1.1,1.1,'back',.55],prop:['w',108,404,1,1,1,'back',0],punch:['b',152,322,1,.7,.62,'open',.05],
  rest:['h',128,276,1,1,.95,'back',.1],edge:['w',80,419,-1,1,1,'neko',0],clap:['b',176,324,1,.74,1.22,'back',.05],mic:['h',158,306,1,.8,.9,'mic',-.1],spec:['h',118,232,-1,.95,1,'back',.3]};
 const MOODS={
@@ -83,13 +83,13 @@ function catMake(cv,opt={}){
   const one=(d,b)=>R.load(`<path d="${d}"/>`,{b})[0],torso=only?null:one(TP,'b');R.clip.T=torso;
   const props={};if(!only)for(const k in PROPS)props[k]=R.load(DEFS+PROPS[k].g,{b:'o'});
   /* ---- 狀態 ---- */
-  let t=0,md='calm',fc='calm',pend=null,bl={t:0,next:2,n:1},shut=0,act=null,look=null,ptr=null,gz={x:0,y:0,next:1},talk=0,gust={t:0,a:0,next:6},nextF=9,tw=0,pk=0,pr={};
+  let t=0,md='calm',fc='calm',pend=null,bl={t:0,next:2,n:1},shut=0,act=null,look=null,ptr=null,gz={x:0,y:0,next:1},talk=0,gust={t:0,a:0,next:6},nextF=6,nextT=6,tw=0,pk=0,pr={};
   R.paw={L:'flat',R:'neko'};const pw={L:{n:'flat'},R:{n:'neko'}},side={};R.mood=()=>md;
   const M=k=>MOODS[k]||MOODS.calm,setF=k=>{fc=k;R.feat(M(k).f.split(' '));R.closed=/omega|flat|wave|smirk|pout|eat/.test(M(k).f)};setF('calm');
   const DQ=['dx','dy','ds','tk','tk2','qx','qy'];let cut=0,rs=DQ.map(()=>0),ro=rs;   // 動作換到一半：跳的高度不會突然歸零，用零點幾秒收掉
   R.setMood=k=>{if(!MOODS[k])k='calm';if(k!==md){md=k;cut=1;if(R.still)setF(k);else{pend=k;if(!bl.t)bl.t=1e-4}}};
   R.setAct=(k,o)=>{const a=ACT[k];if(!a)return;act={a,k,t:0,s:rand()<.5?-1:1,one:{},...o};cut=1;R.pop=1};R.acting=()=>act?.k||'';
-  R.kick=(vx,vy)=>{for(const n of R.nodes)if(n.pa||n.lag){const w=n.pa?1:.6;n.vx+=vx*w*(.6+rand()*.8)+(n.x-200)*(abs(vy)*.006);n.vy+=vy*w*(.5+rand()*.7)}};
+  R.kick=(vx,vy)=>{if(R.soft){vx*=.3;vy*=.3}for(const n of R.nodes)if(n.pa||n.lag){const w=n.pa?1:.6;n.vx+=vx*w*(.6+rand()*.8)+(n.x-200)*(abs(vy)*.006);n.vy+=vy*w*(.5+rand()*.7)}};
   R.talk=on=>talk=on?1:0;R.lookAt=(x,y,h)=>{ptr=x==null?null:{x,y,t,hold:h}};R.peek=on=>{pk=on?1:0};
   /* ---- 抓著拉：z＝哪裡，(x,y)＝滑鼠或手指（圖的座標） ---- */
   let gb=null,gp=null;R.grab=(z,x,y)=>{gb={z,x0:x,y0:y,x,y,s:x<R.info().NX?'L':'R'};if(z==='cheek'){gp={x:gb.s==='L'?144:256,y:224,r:74,hold:1,dx:0,dy:0,X:0,Y:0,t:0};R.pokes.push(gp)}};
@@ -124,6 +124,7 @@ function catMake(cv,opt={}){
     const [aL,aR]=(m.a||'sill neko').split(' ');side.L=[aL];side.R=[aR];if(pk){side.L=['edge'];side.R=['edge'];G.y=182;G.hy=.02;G.eF=PK.eF;for(const q of ['hs','hd','sq'])G[q]=0}
     if(act){act.t+=dt;if(act.t>=act.a.d)act=null;else{k.s=act.s;k.food=act.food;k.e=env(act.t,act.a.d);act.a.f(act.t,k)}}
     {const q=DQ.map(c=>R[c]);if(cut){cut=0;rs=ro.map((v,i)=>v-q[i])}ro=q.map((v,i)=>v+rs[i]);const w=Math.exp(-dt*13);rs=rs.map(v=>v*w);DQ.forEach((c,i)=>R[c]=ro[i])}
+    if(R.soft){R.dx*=.2;R.dy*=.25;R.ds*=.4;R.qx*=.6;R.qy*=.7;R.tk*=.5;R.tk2*=.5;R.wind*=.5}   // 輕輕動：不跳、不晃，其他照做
     if(la){lx=mix(lx,la[0],la[2]);ly=mix(ly,la[1],la[2])}const av=m.g&&!la;if(av){const f=(md==='shy'||md==='pout')&&ptr&&t-ptr.t<4&&lx<-.15?-1:1;G.gx=m.g[0]*f;G.gy=m.g[1];if(f<0){G.hx=-G.hx;G.bx=-G.bx}lx*=.25;ly*=.25}else{G.gx=lx;G.gy=ly}
     G.hx+=lx*.24;G.hy-=ly*.15;G.bx+=lx*.6;G.bz+=lx*.018;G.hz+=lx*.03;G.eL-=lx*.05;G.eR+=lx*.05;
     if(talk){const v=sin(t*23)*.5+sin(t*14.3+1)*.5;R.mouth=max(0,R.mouth+(max(0,.25+.75*v)-R.mouth)*min(1,dt*30));G.hy+=.022*sin(t*7.4);G.hd-=.8*max(0,v)}else R.mouth*=max(0,1-dt*16);
@@ -136,6 +137,7 @@ function catMake(cv,opt={}){
     // 尾巴
     const [ta,ts]=m.w||[.13,2.1];tw+=dt*ts;R.tw=tw;R.tamp=ta;G.tc+=m.tc||0;R.pop=max(0,R.pop-dt*3.2);
     let n=min(8,Math.max(1,Math.round(dt*120)));for(let i=0;i<n;i++){R.step(dt/n);if(gb?.z==='tail'){const N=R.TN,b=N[0],l=hypot(gb.x-b.x,gb.y-b.y)||1,m=min(1,200/l),X=b.x+(gb.x-b.x)*m,Y=b.y+(gb.y-b.y)*m;for(let j=4;j<9;j++){const w=(j-3)/6*.34;N[j].x+=(mix(b.x,X,j/8)-N[j].x)*w;N[j].y+=(mix(b.y,Y,j/8)-N[j].y)*w;N[j].vx*=.9;N[j].vy*=.9}}}
+    if(t>nextT){nextT=t+7+rand()*12;const s=R.paw.L==='flat'?'L':R.paw.R==='flat'?'R':'';if(s&&!act&&!slow)A[s].tap=.9+rand()*1.1}   // 手閒著的時候敲敲窗台
     // 自己做小動作
     if(R.idle&&!act&&!pk&&t>nextF){nextF=t+8+rand()*13;const l=FID.map(([n,w])=>[n,R.idle[n]??w]),s=l.reduce((a,q)=>a+q[1],0);let u=rand()*s;for(const [n,w] of l)if((u-=w)<0){if(['calm','happy','sing','proud','smug','grin'].includes(md))R.setAct(n);break}}};
   /* ---- 衣服 ---- */

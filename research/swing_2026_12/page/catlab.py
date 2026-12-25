@@ -2,6 +2,8 @@
     python catlab.py clo all 250 8 calm      # 衣服總覽：all 或 hoodie,shark；格子寬、一列幾格、表情
     python catlab.py act flick,nod 12 200    # 動作拆成 12 格；格子寬、衣服
     python catlab.py food                    # 每種點心拿在手上的樣子
+    python catlab.py face                    # 臉的特寫：35 種轉頭角度＋眨眼，看有沒有變形
+    python catlab.py hand                    # 手的特寫：每種表情和幾個動作
     python catlab.py jump                    # 亂切表情和動作 8 分鐘，列出一格之內移動最大的地方
     python catlab.py monkey 200              # 整頁亂點 200 下 × 4 種日期和螢幕，找錯誤（先跑 build.py）
 """
@@ -13,6 +15,11 @@ def lab():
     open(LAB,'w',encoding='utf-8').write('<!DOCTYPE html><meta charset="utf-8"><canvas id="c"></canvas><script>\n'+js+'</script>')
 SNAP='''({size,cols,items})=>{const {KR,catMake}=X,c=document.getElementById('c'),out=document.createElement('canvas'),w=size,h=Math.round(size*KR.VH/KR.VW),errs=[];out.width=w*cols;out.height=h*Math.ceil(items.length/cols);const o=out.getContext('2d');o.fillStyle='#7a2437';o.fillRect(0,0,out.width,out.height);const R=catMake(c);R.size(w,1);
 items.forEach(([t,js],i)=>{try{new Function('R','X',js)(R,X);R.draw();o.drawImage(c,(i%cols)*w,Math.floor(i/cols)*h);o.fillStyle='#fff';o.font='15px sans-serif';o.fillText(t,(i%cols)*w+8,Math.floor(i/cols)*h+18)}catch(e){errs.push(t+': '+e.stack)}});return[out.toDataURL('image/png'),errs]}'''
+# 特寫：cell＝要看的範圍（圖的座標 x,y,寬,高），W＝整張畫布的寬
+CLOSE='''({W,cols,cell,items})=>{const {KR,catMake}=X,c=document.getElementById('c'),R=catMake(c);R.size(W,1);const K=W/KR.VW,out=document.createElement('canvas'),[cx,cy,cw,ch]=cell,errs=[];out.width=cols*cw*K;out.height=Math.ceil(items.length/cols)*ch*K;const o=out.getContext('2d');o.fillStyle='#8fb7ff';o.fillRect(0,0,out.width,out.height);
+items.forEach(([t,js],i)=>{try{new Function('R','X',js)(R,X);R.draw();const x=(i%cols)*cw*K,y=Math.floor(i/cols)*ch*K;o.save();o.beginPath();o.rect(x,y,cw*K,ch*K);o.clip();o.drawImage(c,x-(cx-KR.VX)*K,y-(cy-KR.VY)*K);o.restore();o.fillStyle='#123';o.font='13px sans-serif';o.fillText(t,x+5,y+14)}catch(e){errs.push(t+': '+e.stack)}});return[out.toDataURL('image/png'),errs]}'''
+async def close(items,cols,W,cell,out='/tmp/catlab.png'):
+    r=await ev(CLOSE,dict(items=items,cols=cols,W=W,cell=cell)); open(out,'wb').write(base64.b64decode(r[0].split(',')[1])); print(out,r[1] or '沒有錯誤')
 RUN=lambda n:f'for(let i=0;i<{n};i++)R.frame(1/60);'
 JUMP='''()=>{const {catMake,CLO,MOODS,ACT,PROPS}=X,R=catMake(document.getElementById('c'));R.size(152,1);const ms=Object.keys(MOODS),as=Object.keys(ACT);let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,pk=a=>a[Math.floor(rnd()*a.length)];R.wear(CLO.hoodie,{});
 const pts=()=>{const i=R.info(),j=R.J,o={'頭':[i.NX,i.NY],'左手':[j.L.wx,j.L.wy],'右手':[j.R.wx,j.R.wy]};R.TN.forEach((n,k)=>{if(k)o['尾巴'+k]=[n.x,n.y]});R.nodes.forEach((n,k)=>o['頭髮'+k]=[n.px,n.py]);return o},worst={};let last=null,ev=[],next=0,nan=0;
@@ -57,6 +64,15 @@ def main(a):
     if k=='food':
         import re
         return snap([[f,"R.wear(X.CLO.hoodie,{});R.setMood('eat');%sR.setAct('chew',{food:'%s'});%s"%(RUN(50),f,RUN(36))] for f in re.findall(r"'(\w+)'\]",re.search(r'SNACK=\[.*?\]\];',rd('cat_talk.js'),re.S).group(0))],300,7)
+    if k=='face':
+        z="R.wear(X.CLO.hoodie,{});R.setMood('calm');R.settle();Object.assign(R.P,{hx:%s,hy:%s,gx:%s,gy:%s});for(const k in R.G)R.G[k]=R.P[k];R.blink=[%s,%s];for(let i=0;i<60;i++)R.step(1/120);"
+        it=[[f'左右 {a} 上下 {b}',z%(a,b,a*1.6,-b*1.6,0,0)] for b in (.35,.18,0,-.18,-.35) for a in (-.55,-.35,-.18,0,.18,.35,.55)]+[[f'眨眼 {b}',z%(0,0,0,0,b,b)] for b in (0,.2,.4,.55,.7,.8,1)]
+        return close(it,7,700,(80,20,240,300))
+    if k=='hand':
+        import re
+        ms=[m for m in re.findall(r"^ (\w+):\{f:",rd('cat_move.js'),re.M) if m!='sleep']
+        it=[[m,f"R.wear(X.CLO.hoodie,{{}});R.setMood('{m}');"+RUN(150)] for m in ms]+[[a,f"R.setMood('calm');{RUN(60)}R.setAct('{a}',{{s:1}});"+RUN(n)] for a,n in (('wave',60),('heart',80),('clap',50),('salute',70),('maneki',60),('punch',30))]
+        return close(it,8,760,(20,150,360,290))
     if k=='jump':
         async def j():
             r=await ev(JUMP); [print(k,*v) for k,v in r['worst'].items()]; print('算不出來的格數',r['nan'])
