@@ -1,14 +1,10 @@
 # 小季：臉型、平常的表情、換裝（2026-12-25）
 
-「日線波段規則」頁面的改動，頁面已更新。原始檔在 `research/swing-compounding-2026-12` 分支的 `research/swing_2026_12/page/`，那邊**還沒改**，這裡存的是差異。
+「日線波段規則」頁面的改動，頁面和 Android App 都已更新（2026-12-25）。
 
-`page.patch` 以那個分支的 `7f853c4` 為基準，**已經包含** `claude/stoic-hawking-4n6020` 的 `research/flat2_2026_12/page/page.patch`（合計停用線），兩份不要重複套：
+原始檔已經推到 `research/swing-compounding-2026-12`（提交 `d0bc115`，`research/swing_2026_12/page/`），以後直接在那邊改。`page.patch` 只是紀錄，**不要再套**；`claude/stoic-hawking-4n6020` 的 `research/flat2_2026_12/page/page.patch`（合計停用線）也已經包含在內。
 
-    git switch research/swing-compounding-2026-12
-    git apply page.patch
-    cd research/swing_2026_12/page && python build.py && python ../app/build_page.py
-
-Android App 讀的是那個分支的 `page/app.html`，所以套進去、推上去以後 App 才會換成新的。
+Android App 讀的是那個分支的 `page/app.html`，推上去後，App 開一次會在背景下載，再開一次就是新的。
 
 ## 改了什麼
 - 臉（cat_art.js、cat_rig.js）：臉頰飽滿、下巴小而圓；右下臉和脖子加暗部、左側加頭髮影子、鼻子加亮點；轉頭時下半臉跟著轉。眼睛、瀏海、線條和上色方式沒動。
