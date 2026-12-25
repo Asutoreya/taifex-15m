@@ -45,6 +45,25 @@ def list_files():
     return sorted(out)
 
 
+def warn(msg):
+    """印在 Actions 頁面上的警告（不用登入也看得到，出事時才找得到原因）。"""
+    print(f"::warning title=期交所資料::{msg}")
+
+
+def guess_files(have, now=None):
+    """下載頁打不開（維護、改版）時：檔名就是交易日，直接猜最近 5 個交易日＋下一個交易日（夜盤算下一個交易日的）。have＝已經有的檔名，用來排出前一個交易日。"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import mktdays
+    d = (now or datetime.utcnow() + timedelta(hours=8)).date()
+    out, x = {mktdays.next_day(d.isoformat())}, d
+    while len(out) < 6:
+        if mktdays.is_open(x.isoformat()):
+            out.add(x.isoformat())
+        x -= timedelta(days=1)
+    out |= {f[6:16].replace("_", "-") for f in have}
+    return [(date.fromisoformat(k), f"Daily_{k.replace('-', '_')}.zip") for k in sorted(out)]
+
+
 def session_of(t):
     """t = 秒數（當天 00:00 起算）。日盤 08:45–13:45，其餘為夜盤"""
     return "day" if 8 * 3600 + 45 * 60 <= t <= 13 * 3600 + 45 * 60 else "night"
@@ -174,7 +193,11 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     state_p = os.path.join(DATA, "state.json")
     state = json.load(open(state_p)) if os.path.exists(state_p) else {"done": {}}
-    files = list_files()
+    try:
+        files = list_files()
+    except Exception as e:  # noqa  2026/12/25 休市日早上發生過：下載頁一壞，後面的規則、推播就全部沒跑
+        warn(f"下載頁讀不到（{type(e).__name__}: {str(e)[:120]}），改成直接猜檔名")
+        files = guess_files(state["done"])
     tds = [td for td, _ in files]
     recent = set(tds[-3:])
     changed = 0
@@ -186,7 +209,10 @@ def main():
             raw = get(BASE + fn)
         except Exception as e:
             print("下載失敗", fn, e); continue
-        rows = parse_ticks(raw, td, prev_td)
+        try:
+            rows = parse_ticks(raw, td, prev_td)
+        except Exception as e:  # noqa  檔案壞掉（下載到錯誤頁、還在產生中）：跳過這一天，下次再抓
+            warn(f"{fn} 讀不了（{type(e).__name__}: {str(e)[:120]}，{len(raw)} bytes），先跳過"); continue
         bars = ticks_to_15m(rows)
         if not bars:
             print("沒有 TX 成交", fn); continue
@@ -210,4 +236,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # noqa
+        print(f"::error title=fetch.py::{type(e).__name__}: {str(e)[:300]}")
+        raise

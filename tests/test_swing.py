@@ -157,23 +157,47 @@ for fz, want in ((-1.5, None), (-2.1, None), (-1.49, "enter"), (0.3, "enter"), (
     if want is None:
         o = SW.summary(dict(st, _events=ev), bc, {"date": d, "z": fz}, 400000, 2.5, 0.15, {"date": d, "z": 2.5})
         assert o["status"] == "flat" and "外資轉空" in o["message"], o["message"]
-# 8 折標準（signals.json 的 lev8）成立時，進場與補口數的推播多一行 8 折的口數；沒成立、沒資料就完全照舊
+# 行情差（signals.json 的 lev8）成立時進場：全倉目標 ×0.8、總槓桿最多 2.4 倍，小帳戶也一樣；補倉、補口數只補到那裡；進出場和停損不變
 import json, os, tempfile
+import signals as SG0  # noqa: E402
+v8 = {"on": True, "spans": [[bb[23]["d"], None]]}
+cut = lambda d: SG0.cut_at(v8, d)
+assert SW.entry_tier("2027-01-05") == (1.0, 3.0) and SW.entry_tier("2027-01-05", True) == (1.5, 3.75) and SW.entry_tier("2026-12-24", True) == (1.0, 3.0)
+assert SW.entry_tier("2027-01-05", True, lambda d: True) == SW.entry_tier("2027-01-05", False, lambda d: True) == (0.8, 2.4)
+halff = lambda d: {"skip": False, "half": True, "size": 0.5, "text": "費半弱"}
+S0 = lambda: {"lastBar": bb[23]["d"], "pos": None, "pending": None, "trades": []}
+n0, c0, c1 = S0(), S0(), S0()
+SW.step(n0, bb, {bb[24]["d"]: 2.0}, filt=halff, tier_of=lambda d: SW.entry_tier(d))
+SW.step(c0, bb, {bb[24]["d"]: 2.0}, filt=halff, tier_of=lambda d: SW.entry_tier(d, False, cut))
+SW.step(c1, bb, {bb[24]["d"]: 2.0}, filt=halff, tier_of=lambda d: SW.entry_tier(d, True, cut))
+assert c0["pos"]["cut"] and c0["pos"]["mx"] == 2.4 and abs(c0["pos"]["lev"] - .8 * n0["pos"]["lev"]) < 1e-3 and "cut" not in n0["pos"] and "mx" not in n0["pos"], (c0, n0)
+assert c0["pos"] == c1["pos"] and c0["pos"]["stop"] == n0["pos"]["stop"] and c0["pos"]["entry"] == n0["pos"]["entry"], (c0, c1)
+assert c0["pos"]["top"]["date"] == n0["pos"]["top"]["date"] and c0["pos"]["adds"][0]["kind"] == "topup" and c0["pos"]["adds"][0]["to"] == round(c0["pos"]["lev"], 2) < n0["pos"]["adds"][0]["to"], (c0, n0)
+sp_, _, _ = SG0.simulate(bb, {25: [("enter", "z", bb[24]["d"])]}, +1, start=bb[1]["d"], sizes={bb[24]["d"]: .5}, topup=True, add=True, cut=cut)
+assert abs(SW.eff_lev(sp_) - SW.eff_lev(c0["pos"])) < 1e-6 and sp_["cut"], sp_                    # 和 signals.simulate(cut=) 一致
+# 推播：行情差成立時的口數就是最後的口數（不用自己再打折），另外寫一行說明
+st = {"lastBar": bq[23]["d"], "pos": None, "pending": None, "trades": []}
+SW.step(st, bq[:25], {bq[24]["d"]: 2.0})
+for cap, on, w in ((900000, False, "目標 2.50 倍"), (900000, True, "目標 2.00 倍")):
+    o = SW.summary(dict(st, _events=[]), bq[:25], {"date": bq[24]["d"], "z": 2.0}, cap, 2.5, 0.15, cut=on)
+    assert o["status"] == "enter" and w in o["message"] and ("行情差：規則帳戶離最高點超過 15%，口數已經只用 0.8 倍" in o["message"]) == on, o["message"]
+assert SW.tier_note(400000) == "" and "行情差" in SW.tier_note(400000, True) and "1.5 倍" not in SW.tier_note(400000, True)
+# 100 萬以上分三份：這支推的是看 5 天的那一份；倍數看整個帳戶，不會因為一份不到 100 萬就變成小帳戶
+assert SW.share(999999) == 999999 and SW.share(1500000) == 500000
+# 暫停中（signals_state.json）：進場的推播先提醒，其他狀態不寫；標準倍數看 acct、小帳戶看 acctS
 td = tempfile.mkdtemp()
-def l8(v, out):
-    json.dump({"lev8": v} if v else {}, open(os.path.join(td, "signals.json"), "w"))
-    return SW.lev8_line(td, out, 1000000, 2.5, 0.15)
-ent = {"status": "enter", "pos": None, "close": 40000.0, "atr": 1200, "sizing": {"size": 1.0}}
-on, off = {"on": True, "k": .8, "spans": [["2026-03-03", None]]}, {"on": False, "k": .8, "spans": [["2026-03-03", "2026-03-20"]]}
-assert "這筆改買 微台 5 口" in l8(on, ent) and "2.00 倍" in l8(on, ent), l8(on, ent)
-assert l8(off, ent) is None and l8(None, ent) is None and l8(on, {**ent, "status": "flat"}) is None
-add = {"status": "add", "pos": {"entryDate": "2026-03-10"}, "close": 40000.0, "atr": 1200, "sizing": {"equity": 1000000, "to": {"target": 2.5}}}
-assert "調整到 微台 5 口" in l8(off, add), l8(off, add)                          # 8 折時進場的單，恢復以後補口數還是 8 折
-assert l8(off, {**add, "pos": {"entryDate": "2026-03-23"}}) is None and l8(off, {**add, "status": "hold"}) is None
-# 暫停中（signals_state.json 的 acct＝2）：進場的推播先提醒，其他狀態不寫
 for v, stt, want in ((2, "enter", True), (1, "enter", False), (2, "hold", False), (2, "exit", False), (None, "enter", False)):
     json.dump({"acct": v} if v is not None else {}, open(os.path.join(td, "signals_state.json"), "w"))
-    assert bool(SW.pause_line(td, {"status": stt})) == want, (v, stt)
+    assert bool(SW.pause_line(td, {"status": stt}, 2000000)) == want, (v, stt)
+os.environ["SWING_SMALL"] = "1"
+json.dump({"acct": 1, "acctS": 2}, open(os.path.join(td, "signals_state.json"), "w"))
+assert SW.pause_line(td, {"status": "enter"}, 450000) and not SW.pause_line(td, {"status": "enter"}, 2000000)
+os.environ["SWING_SMALL"] = "0"
+# 空手那天：今晚、明天有單要看就多一行
+sg = {"night": {"next": {"kind": "", "at": "23:00"}, "stats": {}}, "gap10": {"next": {"date": "2026-12-29", "busy": ""}, "stats": {}}}
+assert SW.flat_line(sg) == "空手時還有：今晚 23:00 看夜盤單、明天 10:00 看跳空單。有訊號才推播"
+assert SW.flat_line({**sg, "night": {"next": {"kind": "cal", "at": "23:00"}}}) == "空手時還有：明天 10:00 看跳空單。有訊號才推播"
+assert SW.flat_line({}) is None and SW.flat_line({"gap10": {"next": {"date": "x", "busy": ""}, "stats": {"stop": True}}, "night": None}) is None
 # ---------- 小帳戶加大（2026/12/25 起）：低於 100 萬 ×1.5、總槓桿最多 3.75 倍 ----------
 os.environ["SWING_SMALL"] = "1"
 assert SW.tier(999999) == (1.5, 3.75) and SW.tier(1000000) == (1.0, 3.0) and SW.tier(0) == (1.0, 3.0)
@@ -189,6 +213,7 @@ for cap, w in ((2000000, (1.875, .9375, 2.8125, 2.34375)), (400000, (2.8125, 1.4
     assert all(near(a, b) for a, b in zip(got, w)), (cap, got)
 # 狀態兩份都在算：進出場、停損相同，小帳戶目標 3.75 倍、比較早補口數；資金大小只決定推播看哪一份；公開檔永遠是 40 萬
 tmp2 = tempfile.mkdtemp(); sent = []
+from_, SW.SMALL_FROM = SW.SMALL_FROM, "2026-01-01"      # 假資料的進場日比 2026/12/25 早
 keep = SW.send; SW.send = lambda t, m, p=3: (sent.append((t, m)) or True, "ok")
 bars, z2 = list(base), {}
 def go(cap, d, z=None):
@@ -200,7 +225,7 @@ def go(cap, d, z=None):
     return run(tmp2, bars, z2, d[0])
 z2.update({b_[0]: 0.1 for b_ in base}); run(tmp2, bars, z2, base[-1][0])
 o = go(2000000, (day(31), (10310, 10410, 10210, 10315)), 1.8)
-assert o["capital"] == 400000 and "200 萬" not in o["message"] and "200 萬" in sent[0][1] and "目標 2.50 倍" in sent[0][1] and "低於 100 萬" not in sent[0][1], sent
+assert o["capital"] == 400000 and "67 萬" not in o["message"] and "看 5 天的那一份，用 67 萬算" in sent[0][1] and "目標 2.50 倍" in sent[0][1] and "低於 100 萬" not in sent[0][1], sent
 assert "帳戶低於 100 萬：倍數已經用 1.5 倍，總槓桿最多 3.75 倍" in o["message"] and "目標 3.75 倍" in o["message"], o["message"]
 os.environ["SWING_CAPITAL"] = "460000"
 o = go(460000, (day(32), (10400, 10900, 10380, 10850)), 1.0)      # +4.3%：小帳戶已低於 9 成（要補），標準的還沒
@@ -215,6 +240,7 @@ assert st2["small"]["pos"]["adds"][0]["to"] == 3.75 and not st2["pos"].get("adds
 go(2000000, (day(34), (10800, 10850, 10700, 10750)), 0.1)
 st2 = json.load(open(os.path.join(tmp2, "swing_state.json")))
 assert st2["pos"] is None and st2["small"]["pos"] is None and "trades" not in st2["small"], st2
+SW.SMALL_FROM = from_
 # 和 signals.simulate(small=True) 一致：同一筆單每天的實際槓桿、補口數日期相同
 import signals as SG  # noqa: E402
 bz = [dict(x, d=x["d"].replace("2026-", "2027-")) for x in bq]

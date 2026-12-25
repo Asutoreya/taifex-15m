@@ -352,7 +352,9 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
         return done("busy", why)
     if ((sig.get("gap10") or {}).get("stats") or {}).get("stop"):
         return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
-    if (read_json(os.path.join(data_dir, "signals_state.json"), {}) or {}).get("acct") == 2:
+    import signals
+    capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
+    if signals.paused(data_dir, capital):
         return done("paused", "規則帳戶掉超過 35%，現在是暫停")
     while wait and clock() < t.replace(hour=T_ENTRY[0], minute=T_ENTRY[1], second=8, microsecond=0):
         sleep(3)
@@ -389,7 +391,6 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
     c.update(dir=dr, entry=after[0][1] if after else p10)
     if late:
         return done("late", "檢查得太晚（過了 10:20），不追", dir=dr)
-    capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
     msg = entry_msg(c, capital)
     if dry:
         print(msg[0] + "\n" + msg[1]); return done("signal")

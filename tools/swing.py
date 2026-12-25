@@ -13,6 +13,8 @@
   VIX 加大、補倉、補口數都不超過）。第二項是「停損一次最多虧資金 15%」的上限：波動大時自動減量。
 - 小帳戶（2026/12/25 起進場的單，tier()）：資金低於 100 萬 → 全倉目標 ×1.5（最多 3.75 倍、停損一次最多虧 22.5%），總槓桿最多 3.75 倍；
   狀態多記一份 state["small"]：進出場、停損都一樣，只有補口數的時間不同。
+- 行情差（2026/12/25 起是正式規則，以前只提醒）：規則帳戶收盤從最高點回檔 ≥15%（signals.py 的 lev8）→ 之後進場的單全倉目標 ×0.8、總槓桿最多 2.4 倍，
+  小帳戶的 1.5 倍也先關掉；回到離高點 5% 以內恢復。進場時決定（entry_tier()），抱到出場不換。signals.py 要先跑，這裡才讀得到今天收盤的狀態。
 - 買法（2026/12/17 起，split()）：微台口數＝floor(淨值 × 目標槓桿 ÷ (價格×10))；不夠 1 口的零頭買正2（00631L），
   金額＝(淨值 × 目標槓桿 − 口數 × 契約值) ÷ 2，不到 1 萬元就不買；期貨保證金先留著。
 - 半倉補倉：半倉的單，收盤時停損已移到成本以上、且收盤賺到 +1R（R＝2×ATR）、明天不出場
@@ -46,6 +48,8 @@ MULT = 10  # 微台每點 10 元
 # 做多和外資轉空後放空都算。進場時決定，抱到出場不換。前提是每月固定投入（研究：research/swing_2026_12/contrib/）。
 # 散戶放空、0050、空手日跳空單、美國帳戶、規則帳戶的成績都不變。環境變數 SWING_SMALL=0 可以關掉。
 SMALL_CAP, SMALL_K, SMALL_MAX, SMALL_FROM = 1000000, 1.5, 3.75, "2026-12-25"
+CUT_K = 0.8                # 行情差（signals.py 的 lev8 成立）時進場的單：倍數 ×0.8，不再用小帳戶的 1.5 倍（2026/12/25 起是正式規則）
+THIRDS = 3                 # 帳戶 100 萬以上：外資 z 看 4／5／6 天各一份，各自進出（2026/12/25 起；tools/spread.py）。這支推的是看 5 天的那一份
 PUB_CAP = 400000           # data/swing.json 和 Actions 紀錄是公開的：一律用 40 萬當例子，真的資金只用在推播
 LEV, RISK = 2.5, 0.15      # 槓桿上限、停損一次最多虧資金的比例
 MAX_LEV = 3.0              # 多單總槓桿上限：VIX 加大、補倉、補口數都不超過（2026/12/20 起；research/swing_2026_12/gemini/r2_caps.py：
@@ -135,21 +139,39 @@ def size_lev(full, k=1.0, mx=None):
     return min(full * k, mx or MAX_LEV)
 
 
-def tier(capital):
-    """這個資金的（倍數, 總槓桿上限）：低於 SMALL_CAP 是 (1.5, 3.75)，其他是 (1, 3)。"""
-    small = 0 < capital < SMALL_CAP and os.environ.get("SWING_SMALL", "1") != "0"
-    return (SMALL_K, SMALL_MAX) if small else (1.0, MAX_LEV)
+def is_small(capital):
+    """帳戶低於 100 萬、而且沒有用 SWING_SMALL=0 關掉 → 平常用 1.5 倍。"""
+    return 0 < capital < SMALL_CAP and os.environ.get("SWING_SMALL", "1") != "0"
 
 
-def long_lev(price, atr, capital, size=1.0, lev=LEV, risk=RISK):
+def tier(capital, cut=False):
+    """這個資金下一筆進場的（倍數, 總槓桿上限）：行情差（cut）是 (0.8, 2.4)，低於 SMALL_CAP 是 (1.5, 3.75)，其他是 (1, 3)。"""
+    if cut:
+        return CUT_K, round(MAX_LEV * CUT_K, 4)
+    return (SMALL_K, SMALL_MAX) if is_small(capital) else (1.0, MAX_LEV)
+
+
+def entry_tier(d, small=False, cut=None):
+    """d 那天開盤進場的單用的（倍數, 總槓桿上限）。small＝小帳戶那一份；cut(d)＝前一個收盤時行情差成不成立（signals.cut_at）。"""
+    if cut and cut(d):
+        return CUT_K, round(MAX_LEV * CUT_K, 4)
+    return (SMALL_K, SMALL_MAX) if small and d >= SMALL_FROM else (1.0, MAX_LEV)
+
+
+def share(capital):
+    """看 5 天那一份用的資金：100 萬以上分成三份，各自進出（tools/spread.py）。"""
+    return capital / THIRDS if capital >= SMALL_CAP else capital
+
+
+def long_lev(price, atr, capital, size=1.0, lev=LEV, risk=RISK, cut=False):
     """這個資金做多的目標槓桿（size＝濾網倍數）。"""
-    k, mx = tier(capital)
+    k, mx = tier(capital, cut)
     return size_lev(lev_cap(price, atr, lev * k, risk * k), size, mx)
 
 
-def post_lev(price, atr, capital, post_k):
+def post_lev(price, atr, capital, post_k, cut=False):
     """這個資金在外資轉空後放空的目標槓桿：全倉 × post_k；小帳戶最多 SMALL_MAX 倍。"""
-    k, mx = tier(capital)
+    k, mx = tier(capital, cut)
     x = lev_cap(price, atr, LEV * k, RISK * k) * post_k
     return min(x, mx) if k > 1 else x
 
@@ -236,9 +258,10 @@ def why_enter(z, oz):
     return "、".join(parts) + "（≥+1.5）"
 
 
-def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None):
+def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None, tier_of=None):
     """把狀態推進到最後一根日K。回傳這次發生的事件。ozmap＝外資選擇權 z（≥+1.5 也進場）。
-    filt(訊號日)＝美股濾網（usmkt.risk_filter），skip 就不進場、size 乘在口數上；None＝不套用。"""
+    filt(訊號日)＝美股濾網（usmkt.risk_filter），skip 就不進場、size 乘在口數上；None＝不套用。
+    tier_of(進場日)＝這筆的（倍數, 總槓桿上限）（entry_tier）；沒給就照 lev、risk、mx。"""
     ev = []
     ozmap = ozmap or {}
     idx = {b["d"]: i for i, b in enumerate(bars)}
@@ -255,7 +278,10 @@ def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None):
             e = b["o"]
             pos = {"entryDate": b["d"], "entry": e, "atr0": pend["atr"], "stop": round(e - INIT_K * pend["atr"]),
                    "high": e, "signalDate": pend["signalDate"], "z": pend.get("z"), "size": pend.get("size", 1.0)}
-            open_lev(pos, lev, risk, mx=mx)
+            k, m = tier_of(b["d"]) if tier_of else (1.0, mx)
+            open_lev(pos, lev * k, risk * k, mx=None if tier_of and k == 1 else m)
+            if k < 1:
+                pos["cut"] = True      # 行情差時進場：補倉、補口數也只到 0.8 倍
             state["pos"] = pos
             ev.append({"type": "entered", "date": b["d"], "price": e, "stop": pos["stop"]})
             state["pending"] = None
@@ -355,16 +381,27 @@ def close_pos(state, d, px, why):
     return {"type": "closed", **tr}
 
 
-def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
+def tier_note(capital, cut=False):
+    """推播裡說明用了幾倍的那一行；標準倍數就不寫。"""
+    if cut:
+        return f"行情差：規則帳戶離最高點超過 15%，口數已經只用 {CUT_K:g} 倍" + ("，小帳戶的 1.5 倍也先關掉" if is_small(capital) else "")
+    if is_small(capital):
+        return f"帳戶低於 {SMALL_CAP / 10000:.0f} 萬：倍數已經用 {SMALL_K:g} 倍，總槓桿最多 {SMALL_MAX:g} 倍"
+    return ""
+
+
+def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None, cut=False, whole=None):
+    """cut＝今天收盤後行情差成不成立（下一筆進場的倍數用）；whole＝整個帳戶的資金（100 萬以上分三份時，capital 是看 5 天的那一份）。"""
     b = bars[-1]
     z = fj.get("z")
     oz = (oj or {}).get("z") if (oj or {}).get("date") == fj.get("date") else None
     fdate = fj.get("date")
     pos, pend = state.get("pos"), state.get("pending")
-    tk, mx = tier(capital)                    # 小帳戶：state 要給小帳戶那一份（run() 的 small）
+    whole = whole or capital
+    tk, mx = tier(whole, cut)                 # 小帳戶：state 要給小帳戶那一份（run() 的 small）
     lev, risk = lev * tk, risk * tk
     cap_lev = lev_cap(b["c"], b["atr"], lev, risk) if b["atr"] else 0.0
-    small = f"帳戶低於 {SMALL_CAP / 10000:.0f} 萬：倍數已經用 {tk:g} 倍，總槓桿最多 {mx:g} 倍" if tk > 1 else ""
+    small = tier_note(whole, cut)
     full = split(capital, b["c"], cap_lev)
     stop_pct = INIT_K * (b["atr"] or 0) / b["c"] if b["c"] else 0
     fnow = filt(b["d"]) if filt else None     # 今天收盤若有訊號，會套用的美股濾網
@@ -373,7 +410,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
            "usFilter": fnow,
-           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則台指在 200 日線下最多半倉，否則 VIX ≥ 25 且台指在季線上不減半且槓桿 ×1.5（總槓桿最多 3 倍），否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場。資金低於 100 萬：倍數 ×1.5、總槓桿最多 3.75 倍",
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則台指在 200 日線下最多半倉，否則 VIX ≥ 25 且台指在季線上不減半且槓桿 ×1.5（總槓桿最多 3 倍），否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場。資金低於 100 萬：倍數 ×1.5、總槓桿最多 3.75 倍。規則帳戶離最高點超過 15%：下一筆起只用 0.8 倍（1.5 倍也先關掉），回到 5% 以內恢復",
            "sizing": {"micro": full["micro"], "etf2": full["etf2"], "levCap": round(cap_lev, 2),
                       "lossPctPerStop": round(full["lev"] * stop_pct * 100, 1),
                       "note": f"微台＝floor(資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值)；正2＝剩下的金額÷2"}}
@@ -394,7 +431,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
         if small:
             lines.insert(1, small)
         if pend.get("filter"):
-            lines.append("美股濾網：" + pend["filter"])
+            lines.append("美股濾網：" + pend["filter"].replace("美股濾網：", ""))
     elif skipped and not pos:
         e = skipped[-1]
         out["status"], out["title"] = "skip", "日線波段｜訊號被擋，明天不進場"
@@ -412,7 +449,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
                f"賺錢後實際槓桿掉到 {pend['from']:.2f} 倍，低於目標 {pend['to']:.2f} 倍的 9 成")
         lines = [f"調整到：{lots_text(sp)}（現在約 {lots_text(now)}）；只加不減，手上比這個多就不用動",
                  f"停損不變：{pos['stop']:,}，加進來的也用同一個停損",
-                 f"理由：{why}",
+                 f"理由：{why}" + ("。這筆是行情差時進場的，只補到 0.8 倍" if pos.get("cut") else ""),
                  f"（淨值以 {equity / 10000:,.1f} 萬估；請用自己帳戶的淨值在頁面重算）"]
     elif pend and pend["action"] == "exit":
         out["status"], out["title"] = "exit", "日線波段｜明天 08:45 開盤出場"
@@ -446,7 +483,7 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None):
         if small and k:
             lines.insert(2, small)
         if fnow:
-            lines.append("美股濾網：" + fnow["text"])
+            lines.append("美股濾網：" + fnow["text"].replace("美股濾網：", ""))
     if stale:
         lines.append(f"⚠ 外資資料日期 {fdate} 和今天日K {b['d']} 不同，訊號可能還沒更新")
     closed = [e for e in state.get("_events", []) if e["type"] == "closed"]
@@ -478,33 +515,29 @@ def send(title, msg, prio=3):
         return False, f"{type(e).__name__}: {e}"
 
 
-def lev8_line(data_dir, out, capital, lev, risk):
-    """8 折標準（signals.py 的 lev8，2026/12/24 起）成立時，在進場、補倉的推播多寫一行 8 折的口數。規則的口數不變。
-    signals.py 在這支之後跑，所以這裡讀到的是前一次收盤的狀態；今天剛好變了，signals.py 會另外推「開始打 8 折／恢復」並寫明明天那筆。"""
+def read_signals(data_dir):
+    """signals.json。signals.py 先跑（update.yml），所以是今天收盤的；沒有就空的。lev8＝行情差的狀態（沒有＝當作正常）。"""
     try:
-        import signals
-        v = json.load(open(os.path.join(data_dir, "signals.json"), encoding="utf-8"))["lev8"]
-        pos, px = out["pos"], out["close"]
-        if out["status"] == "enter" and v["on"]:
-            sp = split(capital, px, long_lev(px, out["atr"], capital, out["sizing"].get("size", 1.0), lev, risk) * v["k"])
-            return f"現在打 8 折：這筆改買 {lots_text(sp)}（合計 {sp['lev']:.2f} 倍）"
-        if out["status"] in ("topup", "add") and signals.cut_at(v, pos["entryDate"]):
-            z = out["sizing"]
-            return f"這筆是打 8 折進場的：改成調整到 {lots_text(split(z['equity'], px, z['to']['target'] * v['k']))}"
-    except Exception:  # noqa  沒有資料就不寫
-        pass
-    return None
-
-
-def pause_line(data_dir, out):
-    """規則帳戶掉超過 35%（signals.py 推過「先暫停」、還沒解除）時，進場的推播第一行先提醒。"""
-    try:
-        import signals
-        if out["status"] == "enter" and json.load(open(os.path.join(data_dir, "signals_state.json"), encoding="utf-8")).get("acct") == 2:
-            return signals.PAUSED
+        return json.load(open(os.path.join(data_dir, "signals.json"), encoding="utf-8")) or {}
     except Exception:  # noqa
-        pass
-    return None
+        return {}
+
+
+def pause_line(data_dir, out, capital=PUB_CAP):
+    """規則帳戶（照你的倍數算）掉超過 35%（signals.py 推過「先暫停」、還沒解除）時，進場的推播第一行先提醒。"""
+    import signals
+    return signals.PAUSED if out["status"] == "enter" and signals.paused(data_dir, capital) else None
+
+
+def flat_line(sig):
+    """空手那天的推播多一行：今晚、明天有沒有當沖單和夜盤單要看（gap10.py、night.py）。沒有資料就不寫。"""
+    n, g = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}
+    a = []
+    if n and not n.get("kind") and not ((sig["night"].get("stats") or {}).get("stop")):
+        a.append(f"今晚 {n['at']} 看夜盤單")
+    if g and not g.get("busy") and not ((sig["gap10"].get("stats") or {}).get("stop")):
+        a.append("明天 10:00 看跳空單")
+    return "空手時還有：" + "、".join(a) + "。有訊號才推播" if a else None
 
 
 def run(data_dir):
@@ -529,20 +562,23 @@ def run(data_dir):
     zm = z_by_date(fj)
     # 小帳戶另外記一份部位：進出場和停損完全一樣，只有目標槓桿、補口數的時間不同（和資金是多少無關，兩份都一直算）
     sm = state.get("small") or {k: copy.deepcopy(state.get(k)) for k in ("lastBar", "pos", "pending")}
-    ev = step(state, bars, zm, ozmap, filt, lev, risk)
-    step(sm, bars, zm, ozmap, filt, lev * SMALL_K, risk * SMALL_K, SMALL_MAX)
+    import signals                                    # 行情差：每筆單用「前一個收盤」的狀態決定倍數
+    sig = read_signals(data_dir)
+    v8 = sig.get("lev8") or {}
+    cut = lambda d: signals.cut_at(v8, d)
+    ev = step(state, bars, zm, ozmap, filt, lev, risk, tier_of=lambda d: entry_tier(d, False, cut))
+    step(sm, bars, zm, ozmap, filt, lev, risk, tier_of=lambda d: entry_tier(d, True, cut))
     sm.pop("trades", None)
     state["small"] = sm
 
     def view(cap):
-        use = sm if tier(cap)[0] > 1 else state
-        o = summary({**state, "pos": use["pos"], "pending": use["pending"], "_events": ev}, bars, fj, cap, lev, risk, oj, filt)
-        x8 = lev8_line(data_dir, o, cap, lev, risk)
-        if x8:
-            a = o["message"].split("\n")
-            a.insert(next((i + 1 for i, t in enumerate(a) if t.startswith(("買：", "調整到："))), 0), x8)
-            o["message"] = "\n".join(a)
-        pz = pause_line(data_dir, o)
+        use, part = sm if is_small(cap) else state, share(cap)
+        o = summary({**state, "pos": use["pos"], "pending": use["pending"], "_events": ev}, bars, fj, part, lev, risk, oj, filt, bool(v8.get("on")), cap)
+        if part != cap and o["status"] != "flat":
+            o["message"] += f"\n（帳戶 100 萬以上分三份，這是看 5 天的那一份，用 {part / 10000:,.0f} 萬算；看 4 天、6 天的另外推播）"
+        if o["status"] == "flat" and (sig.get("tx") or {}).get("date") == o["date"] and flat_line(sig):
+            o["message"] += "\n" + flat_line(sig)
+        pz = pause_line(data_dir, o, cap)
         if pz:
             o["message"] = pz + "\n" + o["message"]
         return o

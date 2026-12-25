@@ -25,6 +25,16 @@ def next_day(d, mk="TW"):
     return x.isoformat()
 
 
+def us_open_tpe(d):
+    """美股日期 d（YYYY-MM-DD）開盤的台北時間：夏令 21:30、冬令 22:30（3 月第 2 個週日～11 月第 1 個週日是夏令）。"""
+    x = date.fromisoformat(d)
+
+    def nth_sun(mo, n):
+        a = date(x.year, mo, 1)
+        return a + timedelta(days=(6 - a.weekday()) % 7, weeks=n - 1)
+    return "21:30" if nth_sun(3, 2) <= x < nth_sun(11, 1) else "22:30"
+
+
 def md(d):
     x = date.fromisoformat(d)
     return f"{x.month}/{x.day}（{'一二三四五六日'[x.weekday()]}）"

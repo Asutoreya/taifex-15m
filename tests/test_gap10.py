@@ -134,7 +134,11 @@ check("休市日不做", go("2026-12-25T10:00:20") is None and not sent)
 check("規則資料不是前一個交易日 → 不推", go(sig={**S(), "tx": {"date": "2026-12-23", "atr": 1443.5}})["status"] == "nodata" and not sent)
 check("規則有部位 → 不做", go(sig=S(L={"pos": {"x": 1}}))["status"] == "busy" and not sent)
 check("停用線到了 → 不推", go(sig={**S(), "gap10": {"stats": {"stop": True}}})["status"] == "paused" and not sent)
+os.environ["SWING_SMALL"] = "0"
 check("規則帳戶 −35% 暫停中 → 不推", go(state={"acct": 2})["status"] == "paused" and not sent)
+os.environ["SWING_SMALL"] = "1"
+check("小帳戶看 1.5 倍那一份：標準那份暫停、自己這份沒有 → 照推", go(state={"acct": 2, "acctS": 1})["status"] == "signal" and len(sent) == 1)
+check("小帳戶看 1.5 倍那一份：自己這份暫停 → 不推", go(state={"acct": 1, "acctS": 2})["status"] == "paused" and not sent)
 check("跳空不夠大", go(q=quote("2026-12-28", {"08:46": 38300, "10:00": 38400}))["why"] == "跳空不夠大" and not sent)
 check("被拉回", go(q=quote("2026-12-28", {"08:46": 38600, "10:00": 38590}))["why"] == "10 點已經被拉回開盤價" and not sent)
 check("10:20 以後不追", go("2026-12-28T10:21:00")["status"] == "late" and not sent)
