@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]   # 研究分支推上來不要跑（會用到正式的推播）
-    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "tools/health.py", "tools/gap10.py", "tools/night.py", "tools/spread.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "tools/txalt.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "tools/health.py", "tools/gap10.py", "tools/night.py", "tools/spread.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
 
 permissions:
   contents: write

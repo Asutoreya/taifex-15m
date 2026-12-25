@@ -198,8 +198,15 @@ def fetch_night():
     """期交所行情資訊網這一段夜盤的 1 分K：{contract, cdate（夜盤開始那天）, ticks: [(分鐘數, 開, 高, 低, 收)]}，分鐘數＝那一分鐘結束時。"""
     sys.path.insert(0, ROOT)
     import intraday
-    sym = intraday.near_symbol("1")
-    return parse(intraday.post("getChartData1M", {"SymbolID": sym}), sym, intraday.contract_of)
+    try:
+        sym = intraday.near_symbol("1")
+        return parse(intraday.post("getChartData1M", {"SymbolID": sym}), sym, intraday.contract_of)
+    except Exception as e:  # noqa  行情資訊網抓不到（2026/12/25 起要求真人驗證）→ 備援
+        print("行情資訊網抓不到，改用備援", repr(e)[:120])
+        import txalt
+        g = txalt.live("night")
+        g["ticks"] = sorted((mins(k[0]), *k[1:]) for k in g["ticks"])
+        return g
 
 
 def parse(d, sym, contract_of=None):

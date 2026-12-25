@@ -76,4 +76,24 @@ assert days[40] not in dc and days[41] in dc                                    
 assert abs(F.next_sd(rw) - statistics.stdev(chg[-60:])) < 1e-9                            # 明天的門檻含今天
 assert F.next_sd({d: rw[d] for d in days[:30]}) is None
 
+# 8. 期交所開放資料：格式、只接下一個交易日、FinMind 有的那天以 FinMind 為準；三個來源的順序
+api = [{"Date": "20261224", "ContractCode": c, "Item": w, "OpenInterest(Long)": a, "OpenInterest(Short)": b} for c, w, a, b in
+       (("臺股期貨", "自營商", "1749", "4420"), ("臺股期貨", "外資及陸資", "6071", "105555"), ("小型臺指期貨", "外資及陸資", "3641", "2254"), ("微型臺指期貨", "外資及陸資", "15226", "776"))]
+o = F.from_openapi_rows(api); assert o == {"2026-12-24": {"date": "2026-12-24", "tx_long": 6071.0, "tx_short": 105555.0, "mtx_long": 3641.0, "mtx_short": 2254.0, "net": -99137.25}}, o
+real = F.load()
+if "2026-12-24" in real: assert real["2026-12-24"] == o["2026-12-24"]                      # 和 FinMind 存下來的一模一樣
+assert F.from_openapi_rows(api[:2]) == {}                                                 # 小台還沒有 → 先不要
+assert F.latest_only({"2026-12-23": 1}, o) == o and F.latest_only({"2026-12-22": 1}, o) == {} and F.latest_only({"2026-12-24": 1}, o) == {}
+def boom(*a): raise OSError("掛了")
+with tempfile.TemporaryDirectory() as d:
+    F.CSV_P, F.JSON_P, F.DATA = os.path.join(d, "f.csv"), os.path.join(d, "f.json"), d
+    F.load.__defaults__ = F.save.__defaults__ = (F.CSV_P,)
+    base = {k: v for k, v in real.items() if k <= "2026-12-23"}
+    F.save(base); F.fetch_openapi = lambda s=None: o; calls = []
+    F.fetch_taifex = lambda s: (calls.append(1), boom())[1]
+    F.fetch_finmind = lambda s: {"2026-12-23": base["2026-12-23"]}; F.main()                # FinMind 晚一天 → 開放資料補
+    assert max(F.load()) == "2026-12-24" and json.load(open(F.JSON_P))["date"] == "2026-12-24" and not calls
+    F.save(base); F.fetch_finmind = boom; F.main(); assert max(F.load()) == "2026-12-24" and not calls       # FinMind 掛了 → 一樣有
+    F.save(base); F.fetch_openapi = boom; F.main(); assert max(F.load()) == "2026-12-23" and calls and len(json.load(open(F.JSON_P))["errors"]) == 3
+    F.save(base); calls.clear(); F.fetch_finmind = lambda s: {"2026-12-24": o["2026-12-24"]}; F.main(); assert max(F.load()) == "2026-12-24" and not calls
 print("test_foreign OK")

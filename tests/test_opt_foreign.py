@@ -20,6 +20,20 @@ r = OF.from_rows(rows)
 assert set(r) == {"2026-01-02", "2026-01-05"}, r
 assert r["2026-01-02"]["net"] == (100 - 30) - (50 - 80) == 100, r
 
+# 1b. 期交所開放資料：和 FinMind 存下來的一樣；FinMind 晚一天就用它補，缺一天就不補
+api = [{"Date": "20261224", "ContractCode": "臺指選擇權", "CallPut": cp, "Item": w, "ContractValueofOpenInterest(Long)(Thousands)": a, "ContractValueofOpenInterest(Short)(Thousands)": b}
+       for cp, w, a, b in (("CALL", "自營商", "961132", "388899"), ("CALL", "外資及陸資", "1151362", "464339"), ("PUT", "外資及陸資", "545047", "532133"))]
+x = OF.from_openapi_rows(api); assert x["2026-12-24"]["net"] == 674109, x
+real = OF.load(os.path.join(ROOT, "data", "opt_foreign.csv"))
+if "2026-12-24" in real: assert real["2026-12-24"] == x["2026-12-24"]
+fm, op = OF.fetch_finmind, OF.fetch_openapi
+with tempfile.TemporaryDirectory() as d:
+    cp = os.path.join(d, "opt_foreign.csv"); base = {k: v for k, v in real.items() if k <= "2026-12-23"}
+    OF.fetch_openapi = lambda: x
+    for fin, keep, want in ((lambda s: {}, "2026-12-23", "2026-12-24"), (lambda s: 1 / 0, "2026-12-23", "2026-12-24"), (lambda s: {}, "2026-12-22", "2026-12-22")):
+        OF.save({k: v for k, v in base.items() if k <= keep}, cp); OF.fetch_finmind = fin; OF.main(d); assert max(OF.load(cp)) == want, want
+OF.fetch_finmind, OF.fetch_openapi = fm, op
+
 # 2. z：和 foreign.py 一樣，前 60 天 5 日變化母體標準差（不含今天）
 import random
 random.seed(1)

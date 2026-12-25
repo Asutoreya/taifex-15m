@@ -24,6 +24,8 @@ def get(url, tries=3):
     if fn not in good: raise OSError("404")
     return good[fn]
 F.get = get
+sys.path.insert(0, os.path.join(ROOT, "tools")); import txalt
+alt = []; txalt.fill = lambda bars, done: (alt.append(1), [])[1]          # 備援行情另外測（test_txalt.py），這裡不連網
 import analyze
 F.main(); s0 = open(os.path.join(tmp, "tx_15m.csv")).read(); assert s0.count("\n") > 40, s0[:300]
 bad[F.LIST_URL] = OSError("維護中")                      # 下載頁打不開：直接猜檔名，結果一樣
@@ -32,4 +34,10 @@ bad.clear(); keep = good["Daily_2026_12_24.zip"]; good["Daily_2026_12_24.zip"] =
 F.main(); assert open(os.path.join(tmp, "tx_15m.csv")).read() == s0
 page = b"<html>maintenance</html>"; good["Daily_2026_12_24.zip"] = keep                                       # 下載頁有開、但沒有清單
 F.main(); assert open(os.path.join(tmp, "tx_15m.csv")).read() == s0
+bad[F.LIST_URL] = __import__("urllib.error").error.HTTPError("u", 403, "Forbidden", {}, None); n = len(alt)      # 網站擋住：不硬試每個檔案，直接換備援
+calls = []; F.get = lambda url, tries=3: (calls.append(url), get(url))[1]
+F.main(); assert calls == [F.LIST_URL] and len(alt) == n + 1 and open(os.path.join(tmp, "tx_15m.csv")).read() == s0
+bad.clear(); st = json.load(open(os.path.join(tmp, "state.json"))); st["done"]["Daily_2026_12_22.zip"]["alt"] = True      # 恢復以後：備援存的那天用官方的蓋掉
+page = b"".join(f'<a href="Daily_2026_12_{d}.zip">'.encode() for d in (17, 18, 21, 22, 23, 24)); json.dump(st, open(os.path.join(tmp, "state.json"), "w")); F.main()
+st = json.load(open(os.path.join(tmp, "state.json"))); assert "alt" not in st["done"]["Daily_2026_12_22.zip"]
 print("test_fetch OK")

@@ -1,0 +1,37 @@
+name: 收盤後先存當天的K線（備援）
+
+# tools/txalt.py：期交所網站擋住自動抓取時（2026/12/25 起要求真人驗證），當天的 1 分K 只有 13:45～15:00 之間拿得到，
+# 所以 13:50 先存一次、14:10 備援（clock.yml 觸發）。只存K線，不算規則、不推播；期交所的檔案抓得到的話，16:45 的更新會用官方的蓋掉。
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "52 5 * * 1-5"   # 台北 13:52（GitHub 的 cron 常延遲，只是備援）
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bars
+  cancel-in-progress: false
+
+jobs:
+  bars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/txalt.py save
+      - name: 有變動就存回 repo
+        run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/bars data/state.json
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -qm "bars: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push -q && exit 0; sleep $((i*3)); done
+          exit 1

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import gap10  # noqa: E402
+gap10._night = lambda: None          # 測試不連網（行情資訊網、備援行情另外測）
 import swing  # noqa: E402
 
 fails = 0

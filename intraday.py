@@ -9,7 +9,7 @@
 - 成交量是單邊，和 data/bars 一致
 - 還沒走完的那根 15 分K 會標 partial；型態只用走完的K線判斷，均線位置用含最新價的K線
 """
-import json, os, sys, time, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
 import fetch
@@ -35,6 +35,11 @@ def post(api, body, tries=3):
             if str(j.get("RtCode")) != "0":
                 raise RuntimeError(f"{api} RtCode={j.get('RtCode')} {j.get('RtMsg')}")
             return j["RtData"]
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code == 403:          # 網站要求真人驗證：重試沒有用，馬上換備援（tools/txalt.py）
+                break
+            time.sleep(3 * (i + 1))
         except Exception as e:  # noqa
             last = e
             time.sleep(3 * (i + 1))

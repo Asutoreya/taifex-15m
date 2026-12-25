@@ -251,9 +251,13 @@ def fetch_day():
     """期交所行情資訊網的當天日盤 1 分K：{sym, contract, cdate, ticks: [(分鐘結束 'HH:MM', 開, 高, 低, 收)]}。"""
     sys.path.insert(0, ROOT)
     import intraday
-    sym = intraday.near_symbol("0")
-    d = intraday.post("getChartData1M", {"SymbolID": sym})
-    return parse(d, sym, intraday.contract_of)
+    try:
+        sym = intraday.near_symbol("0")
+        return parse(intraday.post("getChartData1M", {"SymbolID": sym}), sym, intraday.contract_of)
+    except Exception as e:  # noqa  行情資訊網抓不到（2026/12/25 起要求真人驗證）→ 備援
+        print("行情資訊網抓不到，改用備援", repr(e)[:120])
+        import txalt
+        return txalt.live("day")
 
 
 def parse(d, sym, contract_of=None):
@@ -295,7 +299,12 @@ def night_ref(data_dir, day, contract, fetch=None):
 def _night():
     sys.path.insert(0, ROOT)
     import intraday
-    return intraday.get_session("1", "night")
+    try:
+        return intraday.get_session("1", "night")
+    except Exception as e:  # noqa
+        print("行情資訊網抓不到，改用備援", repr(e)[:120])
+        import txalt
+        return txalt.night_15m()
 
 
 def f0(x):

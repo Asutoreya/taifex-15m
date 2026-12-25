@@ -24,4 +24,5 @@ assert clock.due(D("2026-12-28T22:58"), set()) == ["2026-12-28 22:57"] and clock
 assert clock.due(D("2026-12-28T21:58"), set()) == [] and clock.due(D("2027-01-08T22:58"), set()) == []          # 冬令 21:57 不用；週五晚上不用
 assert clock.due(D("2026-12-29T08:33"), set()) == ["2026-12-29 08:33"] and clock.due(D("2026-12-28T08:33"), set()) == [] and clock.due(D("2027-01-09T08:33"), set()) == []
 assert clock.job("2026-12-28 22:57") == clock.job("2027-07-01 21:57") == "night.yml entry" and clock.job("2026-12-29 08:33") == "night.yml morning" and clock.job("2026-12-28 21:00") == "update.yml"
+assert clock.due(D("2026-12-28T13:51"), {"2026-12-28 13:37", "2026-12-28 13:40"}) == ["2026-12-28 13:50"] and clock.job("2026-12-28 13:50") == "bars.yml" and clock.due(D("2026-12-26T13:50"), set()) == []
 print("ok")

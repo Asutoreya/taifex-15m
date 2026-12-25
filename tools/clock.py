@@ -28,6 +28,8 @@ GAP = {"09:56": "entry", "10:03": "entry", "13:22": "exit", "13:37": "exit", "13
 # 空手時的夜盤單（tools/night.py，2026/12/28 起）：美股開盤 27 分後先開好機器、等到 30 分判斷，33 分是備援；隔天 08:33 提醒 08:45 平倉，08:38 是備援。
 NIGHT_M = [27, 33]
 NIGHT_OUT = ["08:33", "08:38"]
+# 日盤收盤後先存當天的K線（tools/txalt.py，期交所網站擋住時的備援；15:00 夜盤一開就拿不到了）。14:10 是備援。
+BARS = ["13:50", "14:10"]
 WIN = 15   # 到點後 15 分鐘內都算（job 接力的空檔、sleep 誤差）
 
 
@@ -39,7 +41,7 @@ def night_in(now):
 
 def due(now, done):
     wd, m = now.weekday(), now.hour * 60 + now.minute
-    slots = (EVE + list(GAP) if wd < 5 else []) + (MORN if 1 <= wd <= 5 else [])
+    slots = (EVE + list(GAP) + BARS if wd < 5 else []) + (MORN if 1 <= wd <= 5 else [])
     slots += (night_in(now) if wd < 4 else []) + (NIGHT_OUT if 1 <= wd <= 4 else [])      # 週五晚上不做，所以週六早上也不用提醒
     out = []
     for s in slots:
@@ -55,6 +57,8 @@ def job(k):
     t = k.split()[-1]
     if t in GAP:
         return f"gap10.yml {GAP[t]}"
+    if t in BARS:
+        return "bars.yml"
     if t in NIGHT_OUT:
         return "night.yml morning"
     return "night.yml entry" if t > "21:30" else "update.yml"

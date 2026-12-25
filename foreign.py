@@ -13,7 +13,8 @@
   資料是收盤後（約 15:00）才公布，對應「下一個日盤」。
 
 資料：data/foreign.csv（每天一列，累積保存）。第一次從 data/hist/inst_fm.csv（FinMind 歷史）建立。
-每次執行：FinMind 免費 API 抓最近一段補上；失敗改抓期交所「三大法人-區分各期貨契約」。
+每次執行：FinMind 免費 API 抓最近一段補上；FinMind 還沒有的最新一天用期交所開放資料 API（openapi.taifex.com.tw，數字完全一樣，只有最新一天）；
+兩個都抓不到才抓期交所網頁「三大法人-區分各期貨契約」（2026/12/25 起網頁擋自動抓取）。
 輸出：data/foreign.json，fetch.py／intraday.py 會把它放進 latest.json／intraday.json 的 "foreign" 欄位。
 測試：python tests/test_foreign.py
 """
@@ -143,6 +144,37 @@ def fetch_taifex(start):
     return out
 
 
+OPENAPI = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate"
+
+
+def from_openapi_rows(items):
+    """期交所開放資料（只有最新一天）→ {date: row}；臺股期貨、小型臺指期貨都要有。"""
+    got = {}
+    for it in items:
+        pre = {"臺股期貨": "tx", "小型臺指期貨": "mtx"}.get(it.get("ContractCode"))
+        if not pre or not str(it.get("Item", "")).startswith("外資"):
+            continue
+        d = f"{it['Date'][:4]}-{it['Date'][4:6]}-{it['Date'][6:8]}"
+        r = got.setdefault(d, {"date": d})
+        r[pre + "_long"], r[pre + "_short"] = float(it["OpenInterest(Long)"].replace(",", "")), float(it["OpenInterest(Short)"].replace(",", ""))
+    out = {d: r for d, r in got.items() if len(r) == 5}
+    for r in out.values():
+        r["net"] = net_of(r)
+    return out
+
+
+def fetch_openapi(start=None):
+    return from_openapi_rows(json.loads(get(OPENAPI)))
+
+
+def latest_only(rows, extra):
+    """開放資料只有最新一天：剛好接在已有資料的下一個交易日才收，中間缺了別天就不收（z 是數第幾列，缺一天會算錯）。"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import mktdays
+    last = max(rows) if rows else ""
+    return {d: r for d, r in extra.items() if last and d == mktdays.next_day(last)}
+
+
 def label(z):
     if z is None:
         return "資料不足", "neutral"
@@ -260,12 +292,14 @@ def main():
     last = max(rows) if rows else "2018-06-01"
     start = datetime.strptime(last, "%Y-%m-%d").date() - timedelta(days=10)
     new, errs = {}, []
-    for name, fn in (("FinMind", fetch_finmind), ("期交所", fetch_taifex)):
+    for name, fn in (("FinMind", fetch_finmind), ("期交所開放資料", lambda s: latest_only({**rows, **new}, fetch_openapi())), ("期交所", fetch_taifex)):
+        if name == "期交所" and (new or not errs):
+            continue
         try:
-            new = fn(start)
-            if new:
-                print(name, "取得", len(new), "天，最新", max(new))
-                break
+            got = fn(start)
+            if got:
+                print(name, "取得", len(got), "天，最新", max(got))
+            new = {**got, **new}
         except Exception as e:  # noqa
             errs.append(f"{name}: {e!r}"[:300])
     rows.update(new)
