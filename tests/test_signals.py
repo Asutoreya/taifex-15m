@@ -651,5 +651,15 @@ m = pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": dic
 assert pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": dict(bad_)}) == []
 okk[0] = False; m = pushr(ts_, d="2027-01-05", cap="3000000", night={"stats": dict(bad_), "statsS": ok_}); assert len(m) == 1 and "夜盤單先停用" in m[0][0] and "night" not in stf()       # 推失敗：下次再推
 okk[0] = True; assert len(pushr(ts_, d="2027-01-05", cap="3000000", night={"stats": dict(bad_), "statsS": ok_})) == 1 and stf()["night"] == "stop"
+# 兩招合計從高點賠掉帳戶 15%：推一次，狀態檔只記停用、不寫賠幾 %；推失敗下次再推；資金變大也不會自己恢復；改了 START 才拿掉記號
+lv_ = lambda n: {"stats": ok_, "statsS": ok_, "live": [[f"2027-01-{i:02d}", 1200.0, -.8, -.55] for i in range(4, 4 + n)]}
+tb_ = tempfile.mkdtemp(); ts_ = tb_
+assert pushr(tb_, d="2027-01-11", cap="400000", gap10=lv_(4), night=lv_(5)) == [] and "flat2" not in stf()                                                        # 9 筆 × 0.55 ATR × 3%＝14.9%
+okk[0] = False; m = pushr(tb_, d="2027-01-12", cap="400000", gap10=lv_(5), night=lv_(5)); assert len(m) == 1 and "flat2" not in stf()
+okk[0] = True; m = pushr(tb_, d="2027-01-12", cap="400000", gap10=lv_(5), night=lv_(5))
+assert len(m) == 1 and m[0][0] == "台指｜兩招空手單先停用" and "合計 10 筆，從高點最多賠掉帳戶的 16.5%，超過停用線 15%" in m[0][1] and m[0][2] == 5 and stf() == {**stf(), "flat2": S.gap10.both_key()}, m
+assert pushr(tb_, d="2027-01-13", cap="400000", gap10=lv_(5), night=lv_(5)) == [] and "16.5" not in open(os.path.join(tb_, "signals_state.json")).read()
+assert pushr(tb_, d="2027-01-13", cap="900000", gap10=lv_(5), night=None) == [] and stf()["flat2"] == S.gap10.both_key() and S.gap10.both_off(tb_, {"tx": {"atr": 1200.0}}, 900000)
+kS, S.gap10.START = S.gap10.START, "2027-03-01"; assert pushr(tb_, d="2027-03-01", cap="400000", gap10=lv_(0), night=lv_(5)) == [] and "flat2" not in stf(); S.gap10.START = kS
 S.swing.send = keep
 print("test_signals 28 OK")

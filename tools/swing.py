@@ -574,9 +574,11 @@ def no_data(out, now):
             "清晨 05:20～06:00 會再抓，有訊號會補推；手上有單的話停損照掛（今天是颱風假就不用管）")
 
 
-def flat_line(sig, capital=PUB_CAP):
-    """空手那天的推播多一行：今晚、明天有沒有當沖單和夜盤單要看（gap10.py、night.py）。沒有資料就不寫。"""
+def flat_line(sig, capital=PUB_CAP, data_dir=""):
+    """空手那天的推播多一行：今晚、明天有沒有當沖單和夜盤單要看（gap10.py、night.py）。沒有資料、已經停用就不寫。"""
     import gap10
+    if gap10.both_off(data_dir, sig, capital):
+        return None
     n, g, atr = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}, (sig.get("tx") or {}).get("atr")
     a = []
     if n and not n.get("kind") and not gap10.mine(sig["night"], capital, atr).get("stop"):
@@ -622,8 +624,9 @@ def run(data_dir, now=None):
         o = summary({**state, "pos": use["pos"], "pending": use["pending"], "_events": ev}, bars, fj, part, lev, risk, oj, filt, bool(v8.get("on")), cap)
         if part != cap and o["status"] != "flat":
             o["message"] += f"\n（帳戶 100 萬以上分三份，這是看 5 天的那一份，用 {part / 10000:,.0f} 萬算；看 4 天、6 天的另外推播）"
-        if o["status"] == "flat" and (sig.get("tx") or {}).get("date") == o["date"] and flat_line(sig, cap):
-            o["message"] += "\n" + flat_line(sig, cap)
+        fl = flat_line(sig, cap, data_dir) if o["status"] == "flat" and (sig.get("tx") or {}).get("date") == o["date"] else None
+        if fl:
+            o["message"] += "\n" + fl
         pz = pause_line(data_dir, o, cap)
         if pz:
             o["message"] = pz + "\n" + o["message"]

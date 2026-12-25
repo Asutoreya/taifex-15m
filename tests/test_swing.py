@@ -197,6 +197,8 @@ os.environ["SWING_SMALL"] = "0"
 sg = {"night": {"next": {"kind": "", "at": "23:00"}, "stats": {}}, "gap10": {"next": {"date": "2026-12-29", "busy": ""}, "stats": {}}}
 assert SW.flat_line(sg) == "空手時還有：今晚 23:00 看夜盤單、明天 10:00 看跳空單。有訊號才推播"
 assert SW.flat_line({**sg, "night": {"next": {"kind": "cal", "at": "23:00"}}}) == "空手時還有：明天 10:00 看跳空單。有訊號才推播"
+lo_ = {"next": {"date": "2026-12-29", "busy": "", "at": "23:00"}, "stats": {}, "live": [[f"2027-01-{i:02d}", 1400.0, -.8, -.55] for i in range(4, 9)]}
+assert SW.flat_line({**sg, "tx": {"atr": 1400.0}, "gap10": lo_}) and SW.flat_line({**sg, "tx": {"atr": 1400.0}, "gap10": lo_, "night": {**lo_, "next": sg["night"]["next"]}}) is None   # 兩招合計停用：不再提
 assert SW.flat_line({}) is None and SW.flat_line({"gap10": {"next": {"date": "x", "busy": ""}, "stats": {"stop": True}}, "night": None}) is None
 # ---------- 小帳戶加大（2026/12/25 起）：低於 100 萬 ×1.5、總槓桿最多 3.75 倍 ----------
 os.environ["SWING_SMALL"] = "1"

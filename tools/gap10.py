@@ -7,6 +7,10 @@
 4. 停損 0.75 ATR、停利 1.5 ATR，都沒碰到就 13:44 平倉（結算日 13:29），不留倉。
 5. 口數：停損一次最多賠本金 2%（RISK）。1 口都不夠時停損縮到 0.5 ATR 再算；還是不夠就不做。
 6. 停用線：累計損益從高點回落 5 ATR（STOP_DD）→ 停止推播、重新檢查；之後帳面漲回來也不會自己恢復（要恢復就把 START 改成檢查完那天）。
+7. 合計停用線（2026/12/25 使用者同意加）：這一招和夜盤單（night.py）的實戰損益合在一起，從高點賠掉帳戶 15%（BOTH_LINE）→ 兩招都停。
+   照自己的資金、每筆該做的口數算（both()）；停用後一樣不會自己恢復，檢查完把 gap10.START 或 night.START 改掉才會再推。
+   研究：分支 claude/stoic-hawking-4n6020 的 research/flat2_2026_12/own/kill3.py。以 40 萬、現在的波動算，兩招都失效時，只有各自 5 ATR 要賠到帳戶約 33～38% 才全部停，
+   加上合計線約 16～17% 就停；2015/6～2026/12 的 360 筆照順序跑，最多賠 7～11%，不會誤停；優勢還在時 5 年內誤停約 2～9%。
 
 用法：
   python tools/gap10.py entry [--dry]   09:56 由 clock.yml 觸發；等到 10:00 過幾秒再抓價，有訊號就推播，寫 data/gap10.json
@@ -31,6 +35,7 @@ TPE = timezone(timedelta(hours=8))
 START = "2026-12-28"                 # 實戰成績從這天起算
 GAP_K, SL_K, SL_SMALL, TP_K = 0.2, 0.75, 0.5, 1.5
 RISK, STOP_DD, COST = 0.02, 5.0, 0.00025
+BOTH_LINE = 0.15                     # 早盤跳空單＋夜盤單合計從高點賠掉帳戶的幾 % 就兩招都停
 T_ENTRY, T_LATE = (10, 0), (10, 20)  # 10:20 以後不追（回測晚 15 分鐘內成績差不多）
 
 
@@ -116,6 +121,51 @@ def mine(sec, capital, atr):
     """signals.json 的 gap10／night → 這個帳戶真正在做的那個版本（停損 0.75 或 0.5 ATR）的成績。"""
     sec = sec or {}
     return (sec.get("statsS") if atr and size(capital, atr)[1] == SL_SMALL else None) or sec.get("stats") or {}
+
+
+def live_rows(trades, start=START):
+    """實戰的單縮成 [日期, 當時的 ATR, r, rS]，給合計停用線用（signals.json 的 gap10.live、night.live；頁面也用這個算）。"""
+    return [[t["d"], round(t["atr"], 1), t["r"], t.get("rS", t["r"])] for t in trades if t["d"] >= start]
+
+
+def both(sig, capital):
+    """兩招合計的停用線。sig：signals.json（gap10.live、night.live）。照這個資金每筆該做的口數，把實戰的單依平倉先後排在一起，
+    換成帳戶的比例，看從高點賠了多少。已經各自碰到 5 ATR 停用線的那一招，之後沒在做，就不再算進來。
+    每次都用現在的資金重算，所以公開的檔案不用寫資金、口數和賠了幾 %。回傳 {n, cum, dd, maxDD, stop}（0.15＝帳戶的 15%）。"""
+    atr = (sig.get("tx") or {}).get("atr")
+    small = atr and size(capital, atr)[1] == SL_SMALL                 # 各自的停用線看哪個版本：同 mine()
+    rows = sorted([x[0], i, x[1], x[2], x[3]] for i, k in enumerate(("gap10", "night")) for x in (sig.get(k) or {}).get("live") or [])
+    off, c1, p1 = [False, False], [0.0, 0.0], [0.0, 0.0]
+    cum = peak = dd = mdd = 0.0
+    n = 0
+    for _, i, a, r, rs in rows:                                       # 同一天：早盤單 13:44 平倉在前，夜盤單隔天 08:45 平倉在後
+        if off[i]:
+            continue
+        q, s = size(capital, a)
+        if q:
+            n += 1
+            cum += (rs if s == SL_SMALL else r) * a * swing.MULT * q / capital
+            peak = max(peak, cum); dd = cum - peak; mdd = min(mdd, dd)
+        c1[i] += rs if small else r
+        p1[i] = max(p1[i], c1[i])
+        off[i] = c1[i] - p1[i] <= -STOP_DD
+    return {"n": n, "cum": round(cum, 4), "dd": round(dd, 4), "maxDD": round(mdd, 4), "stop": mdd <= -BOTH_LINE + 1e-9}
+
+
+def both_key():
+    """合計停用的記號（signals_state.json 的 flat2）：兩招的 START。改了其中一個 START，舊的記號就失效、重新算。
+    用程式裡的常數，不用 signals.json 的 start：哪天其中一段算失敗（gap10＝null）也不會變成自己恢復。"""
+    import night
+    return f"{START}|{night.START}"
+
+
+def both_off(data_dir, sig, capital):
+    """兩招是不是因為合計停用線停著：以前碰到過（資金改了也不會自己恢復），或照現在的資金重算碰到了。"""
+    st = read_json(os.path.join(data_dir, "signals_state.json"), {}) or {}
+    return st.get("flat2") == both_key() or both(sig, capital)["stop"]
+
+
+BOTH_WHY = f"早盤跳空單和夜盤單合計從高點賠掉超過帳戶的 {BOTH_LINE * 100:.0f}%，兩招都停用"
 
 
 # ---------- 用 15 分K 重算每一天（收盤後） ----------
@@ -212,9 +262,9 @@ def section(data_dir, tx, busy, out):
     last = H[-1] if H else None
     chk = read_json(os.path.join(data_dir, "gap10.json"), {}) or {}
     keep = lambda h: {k: h[k] for k in ("d", "dir", "gap", "thr", "open", "ref", "p10", "entry", "exit", "how", "pts", "r", "exitS", "howS", "ptsS", "rS") if k in h}
-    return {"start": START, "k": {"gap": GAP_K, "sl": SL_K, "slS": SL_SMALL, "tp": TP_K, "risk": RISK, "mult": swing.MULT},
+    return {"start": START, "k": {"gap": GAP_K, "sl": SL_K, "slS": SL_SMALL, "tp": TP_K, "risk": RISK, "mult": swing.MULT, "both": BOTH_LINE},
             "next": {"date": nxt, "busy": why, "ref": ref, "settle": settle_day(nxt), "atr": a, **levels(ref, a)},
-            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(t) for t in T[-8:]], "stats": stats(T), "statsS": stats(T, key="rS"),
+            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(t) for t in T[-8:]], "stats": stats(T), "statsS": stats(T, key="rS"), "live": live_rows(T),
             "push": {k: chk[k] for k in ("date", "status", "why", "at", "exitAt") if k in chk} or None}
 
 
@@ -373,6 +423,8 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
     capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
     if mine(sig.get("gap10"), capital, tx.get("atr")).get("stop"):
         return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
+    if both_off(data_dir, sig, capital):
+        return done("paused", BOTH_WHY)
     if signals.paused(data_dir, capital):
         return done("paused", "規則帳戶掉超過 35%，現在是暫停")
     while wait and clock() < t.replace(hour=T_ENTRY[0], minute=T_ENTRY[1], second=8, microsecond=0):
