@@ -1,0 +1,13 @@
+import numpy as np, pandas as pd, sys, os
+W=os.environ.get('TECHW',os.path.join(os.path.dirname(os.path.abspath(__file__)),'_cache'))+'/'; z=np.load(W+'tx1m.npz'); day,ses,key=z['day'],z['ses'],z['key']; dates=z['dates']; raw=z['raw']; o,h,l,c,v=(z[k] for k in 'ohlcv'); fac=z['fac']; f=fac[day,ses]; syn=set(z['syn'].tolist())
+X=pd.read_pickle(W+'shio1m.pkl'); m=X.t.dt.hour*60+X.t.dt.minute; X=X[(m>525)&(m<=825)].copy(); X['k']=X.t.dt.hour*60+X.t.dt.minute; X['cd']=X.t.dt.strftime('%Y-%m-%d')
+i=(ses==1); T=pd.DataFrame({'cd':dates[day[i]],'k':key[i],'o':o[i]/f[i],'h':h[i]/f[i],'l':l[i]/f[i],'c':raw[i],'v':v[i]}); T=T[(T.cd>='2020-03-02')&(T.cd<='2023-03-23')]
+M=T.merge(X,on=['cd','k'],how='outer',indicator=True); print('日盤分鐘比對',M._merge.value_counts().to_dict()); B=M[M._merge=='both']; print('  四價都相同 %.3f%%'%(100*np.mean((abs(B.o-B.open)<.01)&(abs(B.h-B.high)<.01)&(abs(B.l-B.low)<.01)&(abs(B.c-B.close)<.01))),'收盤價相同 %.3f%%'%(100*np.mean(abs(B.c-B.close)<.01)),'收盤差 >3 點 %.4f%%'%(100*np.mean(abs(B.c-B.close)>3))); q=B[abs(B.c-B.close)>3]; print('  差很多的日子',q.cd.value_counts().head(8).to_dict()); print('  只有一邊',M[M._merge!='both'].groupby(['_merge','cd'],observed=True).size().sort_values(ascending=False).head(6).to_dict())
+fd=pd.read_csv(W+'txd/fm_tx_daily.csv',dtype={'contract_date':str}); p=fd[(fd.trading_session=='position')&(fd.contract_date.str.len()==6)&(fd.open>0)].sort_values(['date','contract_date']); n=p.groupby('date').first()
+def cmp(i,ref,nm):
+    T=pd.DataFrame({'cd':dates[day[i]],'o':o[i]/f[i],'h':h[i]/f[i],'l':l[i]/f[i],'c':raw[i]}); g=T.groupby('cd').agg(o=('o','first'),h=('h','max'),l=('l','min'),c=('c','last')); J=g.join(ref[['open','max','min','close','contract_date']],how='inner'); same=lambda a,b:100*np.mean(abs(J[a]-J[b])<.01); print(nm,'天數',len(J),'開 %.2f 高 %.2f 低 %.2f 收 %.2f %% 相同'%(same('o','open'),same('h','max'),same('l','min'),same('c','close'))); bad=J[(abs(J.o-J.open)>.01)|(abs(J.h-J['max'])>.01)|(abs(J.l-J['min'])>.01)|(abs(J.c-J.close)>.01)]; print('  不同',len(bad),bad.index.str[:4].value_counts().sort_index().to_dict()); print(bad.head(14).round(1).to_string()); return g
+g=cmp(ses==1,n,'日盤')
+a=fd[(fd.trading_session=='after_market')&(fd.contract_date.str.len()==6)&(fd.open>0)].sort_values(['date','contract_date']).groupby('date').first(); gn=cmp(ses==0,a,'夜盤')
+miss=sorted(set(dates[dates>='2017-05-16'])-set(gn.index)); print('沒有夜盤資料的交易日',len(miss),miss); print('官方有、我沒有日盤',sorted(set(p.date[p.date>='2011-01-03'])-set(g.index)))
+print('每年分鐘數',pd.Series(dates[day]).str[:4].value_counts().sort_index().to_dict())
+k=pd.Series(day[ses==1]).value_counts(); print('日盤分鐘數不到 250 的日子',{dates[i]:int(k[i]) for i in k.index if k[i]<250})
