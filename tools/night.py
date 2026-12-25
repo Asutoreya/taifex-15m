@@ -361,10 +361,21 @@ def run_morning(data_dir, now=None, dry=False):
 
 
 def probe():
-    """只看行情抓不抓得到（不推播、不存檔、不看規則）：印出最近一段夜盤的日期、合約，和那晚會怎麼判斷。"""
-    m = fetch_night()
+    """只看行情抓不抓得到（不推播、不存檔、不看規則）：印出最近一段夜盤的日期、合約，和那晚會怎麼判斷。休市日網站可能沒有資料，只印警告。"""
+    say = lambda x, k="notice": print(f"::{k} title=夜盤行情::{x}")      # 印成 Actions 的註解，不用登入也看得到
+    try:
+        m = fetch_night()
+    except Exception as e:  # noqa
+        sys.path.insert(0, ROOT)
+        import intraday
+        say(f"抓不到：{type(e).__name__} {str(e)[:150]}", "warning")
+        for mk, nm in (("0", "日盤"), ("1", "夜盤")):
+            try:
+                say(f"{nm}近月代號 {intraday.near_symbol(mk)}", "warning")
+            except Exception as x:  # noqa
+                say(f"{nm}報價表：{type(x).__name__} {str(x)[:150]}", "warning")
+        return
     k = m["ticks"]
-    say = lambda x: print(f"::notice title=夜盤行情::{x}")      # 印成 Actions 的註解，不用登入也看得到
     say(f"{m['cdate']} 合約 {m['contract']} {m['sym']} 共 {len(k)} 分鐘 {plus('15:00', k[0][0])}～{plus('15:00', k[-1][0])}" if k else f"{m['cdate']} 沒有資料")
     if not k:
         return
