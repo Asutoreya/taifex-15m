@@ -11,7 +11,7 @@
 """
 import csv, io, json, os, re, sys, time, zipfile
 from datetime import datetime, timedelta, date
-import urllib.request
+import urllib.error, urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
@@ -29,6 +29,11 @@ def get(url, tries=3):
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=120) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (403, 404):       # 網站擋住或沒有這個檔：重試沒有用
+                break
+            time.sleep(5 * (i + 1))
         except Exception as e:  # noqa
             last = e
             time.sleep(5 * (i + 1))
@@ -43,6 +48,25 @@ def list_files():
     if not out:
         raise RuntimeError("下載頁找不到任何檔案，網頁格式可能改了")
     return sorted(out)
+
+
+def warn(msg):
+    """印在 Actions 頁面上的警告（不用登入也看得到，出事時才找得到原因）。"""
+    print(f"::warning title=期交所資料::{msg}")
+
+
+def guess_files(have, now=None):
+    """下載頁打不開（維護、改版）時：檔名就是交易日，直接猜最近 5 個交易日＋下一個交易日（夜盤算下一個交易日的）。have＝已經有的檔名，用來排出前一個交易日。"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import mktdays
+    d = (now or datetime.utcnow() + timedelta(hours=8)).date()
+    out, x = {mktdays.next_day(d.isoformat())}, d
+    while len(out) < 6:
+        if mktdays.is_open(x.isoformat()):
+            out.add(x.isoformat())
+        x -= timedelta(days=1)
+    out |= {f[6:16].replace("_", "-") for f in have}
+    return [(date.fromisoformat(k), f"Daily_{k.replace('-', '_')}.zip") for k in sorted(out)]
 
 
 def session_of(t):
@@ -174,19 +198,27 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     state_p = os.path.join(DATA, "state.json")
     state = json.load(open(state_p)) if os.path.exists(state_p) else {"done": {}}
-    files = list_files()
+    try:
+        files = list_files()
+    except Exception as e:  # noqa  2026/12/25 休市日早上發生過：下載頁一壞，後面的規則、推播就全部沒跑
+        blocked = getattr(e, "code", 0) == 403
+        warn(f"下載頁讀不到（{type(e).__name__}: {str(e)[:120]}），" + ("這次用備援行情" if blocked else "改成直接猜檔名"))
+        files = [] if blocked else guess_files(state["done"])
     tds = [td for td, _ in files]
     recent = set(tds[-3:])
     changed = 0
     for i, (td, fn) in enumerate(files):
-        if fn in state["done"] and td not in recent:
+        if fn in state["done"] and td not in recent and not state["done"][fn].get("alt"):      # alt＝備援行情存的，要用官方的蓋掉
             continue
         prev_td = tds[i - 1] if i > 0 else td - timedelta(days=3 if td.weekday() == 0 else 1)
         try:
             raw = get(BASE + fn)
         except Exception as e:
             print("下載失敗", fn, e); continue
-        rows = parse_ticks(raw, td, prev_td)
+        try:
+            rows = parse_ticks(raw, td, prev_td)
+        except Exception as e:  # noqa  檔案壞掉（下載到錯誤頁、還在產生中）：跳過這一天，下次再抓
+            warn(f"{fn} 讀不了（{type(e).__name__}: {str(e)[:120]}，{len(raw)} bytes），先跳過"); continue
         bars = ticks_to_15m(rows)
         if not bars:
             print("沒有 TX 成交", fn); continue
@@ -195,13 +227,21 @@ def main():
                              "sessions": sorted({b[7] for b in bars})}
         changed += 1
         print(fn, len(rows), "ticks ->", len(bars), "bars")
+    try:                                    # 期交所的檔案抓不到時，用備援行情補上已經收盤的盤別（tools/txalt.py）
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import txalt
+        alt = txalt.fill(BARS, state["done"])
+        if alt:
+            changed += len(alt); warn("備援行情補上：" + "；".join(alt))
+    except Exception as e:  # noqa
+        warn(f"備援行情也失敗（{type(e).__name__}: {str(e)[:150]}）")
     b15 = add_ma(load_all_15m())
     b60 = add_ma(to_60m(b15))
     write_csv(os.path.join(DATA, "tx_15m.csv"), b15)
     write_csv(os.path.join(DATA, "tx_60m.csv"), b60)
     import analyze
     snap = analyze.snapshot(b15, b60)
-    snap["files"] = [fn for _, fn in files if fn in state["done"]][-5:]
+    snap["files"] = sorted(state["done"])[-5:]
     import foreign
     foreign.attach(snap)
     json.dump(snap, open(os.path.join(DATA, "latest.json"), "w"), ensure_ascii=False, indent=1)
@@ -210,4 +250,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:  # noqa
+        print(f"::error title=fetch.py::{type(e).__name__}: {str(e)[:300]}")
+        raise

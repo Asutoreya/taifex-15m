@@ -25,6 +25,8 @@
    夜盤緊急停損（2026/12/20 起）：停損價＋0.5×ATR（POST_NIGHT_K），夜盤漲到就在夜盤回補（tx_daily 從 tx_15m.csv 夜盤帶 no／nh／nl）；
    2017/5 起回測沒碰到過，只防 V 型反彈的夜晚（research/swing_2026_12/gemini/r2_night_emergency.py）。2018/8～2026/12：45 筆，勝率 73%，每筆平均 +0.98%（1 倍）；
    第 4 天以後效果消失。費半出場後放空沒有效果，不做。
+6. 空手日的早盤跳空單（gap10，2026/12/28 起，tools/gap10.py）：規則沒有台指部位的日子，08:45 開盤和夜盤 05:00 收盤差超過 0.2 ATR、
+   10:00 還在開盤價同一側 → 順著跳空做，停損 0.75 ATR、停利 1.5 ATR、13:44 平倉。盤中由 gap10.yml 判斷並推播；這裡只在收盤後重算成績。
 共通停損：初始 2×ATR20，移動停損 3×ATR20（做多＝最高價−3ATR 只往上；做空＝最低價＋3ATR 只往下），日盤盤中碰到就出（跳空用開盤價）。
 停損只看日盤（2026/12/19 明訂，和回測一致）：夜盤碰到不出場，隔天日盤開盤還過停損就用開盤價出（外資轉空的空單有夜盤緊急停損，例外）。
 實戰燈號（track）：累積回檔超過警戒線或連虧太多只提醒檢查（level "check"，2026/12/19 起不再自動減半；81 組鄰近參數裡自動減半 40/41 組讓總 R 變少），超過暫停線才暫停。
@@ -50,6 +52,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import swing  # noqa: E402  daily_bars / add_atr / send
 import usmkt  # noqa: E402  美股濾網
 import mktdays  # noqa: E402  台股／美股休市日
+import gap10  # noqa: E402  空手日的早盤跳空單
+import night  # noqa: E402  空手晚上的美股開盤順勢單
+import spread  # noqa: E402  帳戶 100 萬以上的分散
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import foreign  # noqa: E402
 import opt_foreign  # noqa: E402
@@ -191,14 +196,41 @@ def release(d):
     return (date.fromisoformat(d) + timedelta(days=3)).isoformat()
 
 
+# 這些週五是美國聯邦假日，CFTC 不出週五那份（每年底和 mktdays.py 一起補）
+CFTC_NO_FRI = {"2026-12-25", "2027-01-01", "2027-06-18", "2027-12-24", "2027-12-31"}
+
+
+def next_retail(net, seen, ZU):
+    """已經公布、規則還沒用到的那份 CFTC（週三公布的週一部位）：先照它算預估的 z 給頁面看，不影響進出場。沒有就 None。
+    final＝這週五不出報告，週六就用這份；不然週六會換成週五那份。act／actTw＝過門檻的話，美股／台指哪天開盤執行。"""
+    d = max(net) if net else None
+    if not d or d < SEMI or (ZU and d <= max(ZU)):
+        return None
+    w = cftc_week(d)
+    fri, sat = (w + timedelta(days=4)).isoformat(), w + timedelta(days=5)
+    Z = retail_z(weekly_cftc(net, seen, datetime(sat.year, sat.month, sat.day, 6, 0, tzinfo=timezone(timedelta(hours=8)))))
+    if d not in Z:                       # 過了週六才公布的不會用到
+        return None
+    return {"report": d, "z": round(Z[d], 2), "useAt": sat.isoformat(), "final": fri in CFTC_NO_FRI,
+            "act": mktdays.next_day(fri, "US"), "actTw": mktdays.next_day(fri)}
+
+
 def update_sox(data_dir, offline, log):
     rows = usmkt.update(data_dir, "^SOX", "sox_1d.csv", offline, log)
     keep = sorted(rows)[-KEEP:]
     return swing.add_atr([{"d": d, "o": rows[d][0], "h": rows[d][1], "l": rows[d][2], "c": rows[d][3]} for d in keep]), rows
 
 
-def update_etf(data_dir, offline, log, sym="0050.TW"):
-    """0050 日K（收盤與還原收盤）：data/etf_0050.csv。季線用還原收盤算，除息不會假跌破。"""
+def drop_closed(rows, days):
+    """拿掉台股休市日的列。Yahoo 在颱風假那天（例：2026/10/23）會給一列和前一天一樣的假收盤，季線會多算一天。days＝台指有交易的日期。"""
+    if not days:
+        return rows
+    lo, hi = min(days), max(days)
+    return {d: v for d, v in rows.items() if d < lo or d > hi or d in days}
+
+
+def update_etf(data_dir, offline, log, sym="0050.TW", days=None):
+    """0050 日K（收盤與還原收盤）：data/etf_0050.csv。季線用還原收盤算，除息不會假跌破。days＝台指有交易的日期（drop_closed）。"""
     p = os.path.join(data_dir, "etf_0050.csv")
     rows = {}
     for src in (os.path.join(data_dir, "research", "0050_1d.csv"), p):
@@ -231,7 +263,7 @@ def update_etf(data_dir, offline, log, sym="0050.TW"):
             log["etf"] = "ok " + (max(fresh) if fresh else "-") + (f"；meta {mkt[1]:%m-%d %H:%M} {mkt[0]}" if mkt else "")
         except Exception as e:  # noqa
             log["etf"] = "ERR " + repr(e)[:150]
-    rows = {d: v for d, v in rows.items() if usmkt.is_closed(d, "TW")}
+    rows = drop_closed({d: v for d, v in rows.items() if usmkt.is_closed(d, "TW")}, days)
     keep = sorted(rows)[-KEEP:]
     with open(p, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f); w.writerow(["date", "close", "adjclose"])
@@ -292,6 +324,12 @@ def busy_open(d, systems):
         if any(t["entryDate"] <= d and (t["exitDate"] > d or (t["exitDate"] == d and "停損" in t.get("why", ""))) for t in trades):
             return True
     return False
+
+
+def night_free(e, d, systems, etf):
+    """e 晚上到 d（下一個交易日）早上規則是不是完全空手：這段夜盤沒抱台指單、d 開盤也沒有台指單、d 不抱 0050（etf＝sleeve_path 的 {日期: 權重}）。"""
+    over = any(t["entryDate"] <= e and t["exitDate"] >= d for _, tr in systems for t in tr) or any(p and p["entryDate"] <= e for p, _ in systems)
+    return not over and not busy_open(d, systems) and not etf.get(d)
 
 
 def sleeve_path(es, systems, tx):
@@ -505,12 +543,14 @@ def put_health(data_dir):
 
 
 # ---------- 規則模擬 ----------
-def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None, topup=False, add=False):
+def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None, topup=False, add=False, small=False, cut=None):
     """events: {bar index: [(kind, why, signalDate)]}，kind=enter/exit，在該根開盤執行。
     side=+1 做多／−1 做空。topup＝半倉單補倉規則（只用在台指做多）：收盤時停損已移到成本以上、
     且收盤賺到 +1R（R＝2×ATR）、明天不出場 → 下一個開盤補到全倉（pos["top"]）。
     add＝補槓桿規則（只用在台指做多）：收盤賺錢、實際槓桿低於目標 9 成、明天不出場 → 下一個開盤補回目標（pos["adds"]，
-    swing.want_add／retarget）。topup 或 add 開著時，部位帶 lev／n／eq／mk（swing.open_lev）。回傳 (pos, trades, pending)。"""
+    swing.want_add／retarget）。topup 或 add 開著時，部位帶 lev／n／eq／mk（swing.open_lev）。
+    small＝小帳戶那一份：swing.SMALL_FROM 以後進場的單用 ×1.5、總槓桿最多 3.75 倍。
+    cut(進場日)＝行情差成不成立（cut_at）：成立就只用 0.8 倍、不加大（pos["cut"]）。回傳 (pos, trades, pending)。"""
     pos, trades = None, []
     s = bisect.bisect_left([b["d"] for b in bars], start or LIVE_START)
     for j in range(max(s, 1), len(bars)):
@@ -525,7 +565,10 @@ def simulate(bars, events, side, k0=2.0, trail=3.0, start=None, sizes=None, topu
                        "why": why, "signalDate": sd, "size": (sizes or {}).get(sd, 1.0),
                        "gapA": round((e - bars[j - 1]["c"]) * side / a, 3)}   # 訊號日收盤 → 進場開盤的跳空（ATR）
                 if topup or add:
-                    swing.open_lev(pos)
+                    k, mx = swing.entry_tier(b["d"], small, cut)
+                    swing.open_lev(pos, swing.LEV * k, swing.RISK * k, mx=None if k == 1 else mx)
+                    if k < 1:
+                        pos["cut"] = True
         if pos and pos.pop("topNext", None):
             pos["top"] = {"date": b["d"], "px": b["o"], "size": round(1.0 - pos["size"], 2)}
             swing.retarget(pos, b["o"], b["d"], "topup")
@@ -566,8 +609,8 @@ def close(pos, d, px, why, side):
     wR = swing.weighted_R(pos, px) if "n" in pos else R * size + addR * (top["size"] if top else 0)
     return {"entryDate": pos["entryDate"], "entry": pos["entry"], "exitDate": d, "exit": round(px, 2), "pts": round(pts, 2),
             "pct": round(pts / pos["entry"] * 100, 2), "R": round(R, 2), "why": why, "entryWhy": pos["why"],
-            "size": size, "top": top, "adds": pos.get("adds", []),
-            "lev": round(swing.size_lev(pos["lev"], size), 2) if "n" in pos else None, "wR": round(wR, 2), "gapA": pos.get("gapA")}
+            "size": size, "top": top, "adds": pos.get("adds", []), **({"cut": True} if pos.get("cut") else {}),
+            "lev": round(swing.size_lev(pos["lev"], size, pos.get("mx")), 2) if "n" in pos else None, "wR": round(wR, 2), "gapA": pos.get("gapA")}
 
 
 def wR_open(pos, price, side):
@@ -620,7 +663,8 @@ def run_rules(tx, sox, ZT, ZO, ZU, filt, D1=None):
                 x = (x[0], x[1], x[2] + note, x[3])
             kept.append(x)
     it = kept + [(d, "exit", ft(z) + " ≤ −1.5", d) for d, z in ZT.items() if z <= -1.5 and live(d)]
-    txL = simulate(tx, map_events(Dtx, it, "after"), +1, sizes=sizes, topup=True, add=True)
+    evL = map_events(Dtx, it, "after")
+    txL = simulate(tx, evL, +1, sizes=sizes, topup=True, add=True)
     runs = post_runs(tx, txL[0], txL[1], D1)
     longs = [(txL[0], txL[1]), (None, [r if r["exitDate"] else {**r, "exitDate": "9999", "why": ""} for r in runs])]
     # 2 費半兩倍做多（外資：下一個美股日；散戶：公布後第一個美股日）
@@ -654,7 +698,7 @@ def run_rules(tx, sox, ZT, ZO, ZU, filt, D1=None):
         evS.setdefault(nxt, []).append(("exit", "台指做多進場", Dtx[-1]))
     txS = simulate(tx, evS, -1)
 
-    return {"txL": txL, "soxL": soxL, "txS": txS, "runs": runs, "longs": longs, "skipped": skipped, "filt": filt}
+    return {"txL": txL, "soxL": soxL, "txS": txS, "runs": runs, "longs": longs, "skipped": skipped, "filt": filt, "evL": evL, "sizes": sizes}
 
 
 def build(data_dir, offline=False):
@@ -673,21 +717,24 @@ def build(data_dir, offline=False):
     ZT = {**foreign.z_all(os.path.join(data_dir, "foreign.csv")), **swing.z_by_date(fj)}
     oj = opt_foreign.load_json(data_dir)
     ZO = {**opt_foreign.z_all(os.path.join(data_dir, "opt_foreign.csv")), **opt_foreign.z_by_date(oj)}
-    frows = foreign.load(os.path.join(data_dir, "foreign.csv"))
+    frows, orows = foreign.load(os.path.join(data_dir, "foreign.csv")), opt_foreign.load(os.path.join(data_dir, "opt_foreign.csv"))
     D1, nsd = foreign.day_changes(frows), foreign.next_sd(frows)
     net, seen = update_cftc(data_dir, offline, log)
     ZU = retail_z(weekly_cftc(net, seen))
+    es = etf_state(update_etf(data_dir, offline, log, days={b["d"] for b in tx}))
     global LIVE_START
     live0, LIVE_START = LIVE_START, RULE_START
     try:
         R_ = run_rules(tx, sox, ZT, ZO, ZU, filt, D1)
+        v8, txL = settle8(tx, R_, es)            # 行情差（0.8 倍）的狀態、照它縮小的多單；進出場和停損都一樣
+        cut = lambda d: cut_at(v8, d)
+        smL = simulate(tx, R_["evL"], +1, sizes=R_["sizes"], topup=True, add=True, small=True, cut=cut)   # 小帳戶那一份：進出場一樣，只有倍數和補口數不同
     finally:
         LIVE_START = live0
-    txL, soxL, txS, longs, skipped = R_["txL"], R_["soxL"], R_["txS"], R_["longs"], R_["skipped"]
+    soxL, txS, longs, skipped = R_["soxL"], R_["txS"], R_["longs"], R_["skipped"]
 
     zd = max(ZT) if ZT else None
     ud = max(ZU) if ZU else None
-    es = etf_state(update_etf(data_dir, offline, log))
     ps = post_short(tx, *txL, D1)
     tw_pend = any(p[0] == "enter" for p in txL[2] if not txL[0]) or any(p[0] == "enter" for p in txS[2] if not txS[0]) \
         or bool(ps and ps["status"] == "pending")
@@ -702,6 +749,7 @@ def build(data_dir, offline=False):
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "liveStart": LIVE_START, "ruleStart": RULE_START, "log": log,
         "tx": {"date": t["d"], "close": t["c"], "atr": round(t["atr"], 1), "ma60": round(t["ma"], 1), "ma200": t.get("ma200") and round(t["ma200"], 1)},
         "postK": POST_K, "postNightK": POST_NIGHT_K, "postDays": POST_DAYS, "postCutK": POST_CUT_K, "maxLev": swing.MAX_LEV,
+        "small": {"cap": swing.SMALL_CAP, "k": swing.SMALL_K, "max": swing.SMALL_MAX, "from": swing.SMALL_FROM},      # 小帳戶加大：頁面用看的人自己的淨值判斷
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
         "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
         # 外資單日變化（放空第 1 天收盤後看）：rows＝[日期, 單日變化, 門檻口數, 有沒有超過]；next＝下一個交易日的門檻口數
@@ -709,7 +757,7 @@ def build(data_dir, offline=False):
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
                        "hist": [[d, round(ZO[d], 2)] for d in sorted(ZO)[-10:]]},
         "retail": {"report": ud, "latest": max(net) if net else None, "release": release(ud) if ud else None, "z": round(ZU[ud], 2) if ud else None,
-                   "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]]},
+                   "hist": [[d, round(ZU[d], 2)] for d in sorted(ZU)[-8:]], "next": next_retail(net, seen, ZU)},
         "systems": {},
         "etf": es and es[-1]["ma"] and {"date": es[-1]["d"], "close": round(es[-1]["c"], 2), "ma60": round(es[-1]["ma"] * es[-1]["c"] / es[-1]["a"], 2),
                                          "gap": round(es[-1]["gap"], 2), "above": es[-1]["above"]},
@@ -723,11 +771,33 @@ def build(data_dir, offline=False):
         "fair": load_fair(data_dir),
         "health": load_health(data_dir),
     }
-    acct = rule_equity(tx, txL, R_["runs"], txS, es)
+    try:                               # 空手日的早盤跳空單：下一個交易日的門檻、最近的單、實戰成績
+        out["gap10"] = gap10.section(data_dir, tx, lambda d: busy_open(d, longs + [(txS[0], txS[1])]), out)
+    except Exception as e:  # noqa
+        out["gap10"] = None
+        log["gap10"] = "ERR " + repr(e)[:150]
+    try:                               # 空手晚上的美股開盤順勢單：今晚做不做、最近的單、實戰成績
+        sysm = longs + [(txS[0], txS[1])]
+        w_ = dict(sleeve_path(es, sysm, tx)) if es else {}
+        out["night"] = night.section(data_dir, tx, lambda e, d: night_free(e, d, sysm, w_), out)
+    except Exception as e:  # noqa
+        out["night"] = None
+        log["night"] = "ERR " + repr(e)[:150]
+    acct = rule_equity(tx, txL, R_["runs"], txS, es, cut=cut)
+    a2 = rule_equity(tx, smL, R_["runs"], txS, es, small=True, cut=cut)      # 帳戶低於 100 萬（1.5 倍）的規則帳戶：檢查線、暫停線看自己這一份
+    acct["small"] = {k: a2[k] for k in ("eq", "peak", "dd", "maxDD")}
     out["ruleAccount"] = acct
+    out["lev8"] = v8
+    try:                               # 帳戶 100 萬以上才用：外資 z 分三份（4、5、6 天）、避險三腳
+        out["spread"] = spread.section(data_dir, sys.modules[__name__], tx, sox, frows, orows, ZU, filt, D1, es, cut, offline, log)
+    except Exception as e:  # noqa
+        out["spread"] = None
+        log["spread"] = "ERR " + repr(e)[:150]
     for key, (pos, trades, pend), bars, side in (("txLong", txL, tx, 1), ("soxLong", soxL, sox, 1), ("txShort", txS, tx, -1)):
         out["systems"][key] = describe(key, pos, trades, pend, bars, side, out, acct if key == "txLong" else None)
     out["systems"]["txLong"]["skipped"] = skipped[-5:]
+    if smL[0] and out["systems"]["txLong"]["lev"]:
+        out["systems"]["txLong"]["lev"]["small"] = {**lev_state(smL[0]), "add": any(p[0] == "add" for p in smL[2])}
     if skipped and skipped[-1]["date"] == t["d"] and out["systems"]["txLong"]["status"] in ("flat", "near"):
         out["systems"]["txLong"]["near"].insert(0, f"{skipped[-1]['why']}，但{skipped[-1]['filter']}")
     return out
@@ -737,11 +807,21 @@ def build(data_dir, offline=False):
 # （2026/12/19 用 run_rules 重跑（含 VIX 加大、季線條件）：research 分支 research/swing_2026_12/live_us.py；R＝全倉停損一次，半倉、VIX 加大、補倉、補槓桿都算進去）
 # 2026/12/20 多單總槓桿上限 3 倍後重算：台指做多 avgR 1.00→0.93；acctDD＝40 萬台灣帳戶回測最大回檔（%）
 # 2026/12/23 延到 12/22 重算（page_texts.py）：台指做多 68 筆 avgR 0.92，其他不變
-HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.92, "perYear": 8.0, "acctDD": -21.2},
+HIST = {"txLong": {"dd": 1.83, "streak": 5, "avgR": 0.92, "perYear": 8.0, "acctDD": -21.2, "acctDDS": -26.0},
         "soxLong": {"dd": 4.35, "streak": 7, "avgR": 0.54, "perYear": 8.4},
         "txShort": {"dd": 2.0, "streak": 2, "avgR": 0.67, "perYear": 0.8}}
 HALF_K, STOP_K, MIN_LINE, FAIL_N = 1.25, 1.6, (3.0, 4.0), 25
 ACCT_CHECK, ACCT_STOP = -0.25, -0.35   # 台指做多：台灣帳戶規則淨值從高點回檔 −25% 提醒、−35% 暫停（2026/12/20 起）
+# 帳戶低於 100 萬（1.5 倍）看自己那一份的規則帳戶（2026/12/25 起；以前看標準倍數，等它 −35% 時 1.5 倍的帳戶已經 −43%）。暫停線一樣 −35%、檢查線改 −30%：
+# 真實訊號 81 組鄰近參數平均 109 年才誤停一次、10 年檢查一次；訊號沒用時 3.2 年就會停、2 年檢查一次（檢查線用 −25% 的話，訊號有用也每 3 年亮一次）。
+# 研究：research/swing_2026_12/flat_night/pause_small.py、pause_small2.py。
+ACCT_CHECK_S = -0.30
+ACCT_REARM = 0.05                      # 推播過以後，要回升到比那條線淺 5 個百分點才算解除（在線附近來回不重複推）
+# 「行情差」（2026/12/24 起提醒、12/25 起是正式規則）：規則帳戶收盤淨值從最高點回檔 ≥15% → 下一筆進場起只用 0.8 倍，小帳戶的 1.5 倍也先關掉；
+# 回到 5% 以內 → 恢復。抱著的單、0050、當沖單和夜盤單不變。
+# 研究：research/swing_2026_12/regime/（看市場的 26 種標準都沒有比「不分時機、少一樣多」好，只有看帳戶回檔有用）、research/swing_2026_12/flat_night/（先關掉加大）。
+CUT_K, CUT_ON, CUT_OFF = swing.CUT_K, -0.15, -0.05
+RETAIL_LEV = (1.25, 0.075)             # 美國散戶放空：做多全倉的一半（槓桿上限, 停損一次最多虧）
 # 開盤跳空（訊號日日盤收盤 → 進場開盤，單位 ATR20，做多＝往上跳為正）：2018/8～2026/12 台指做多 68 筆平均 +0.10、標準差 0.63。
 # 跳空大的單後來不會比較差，所以單筆跳空大不是問題；要看的是「近幾筆平均跳空明顯變大、同時進場後報酬變差」＝訊號被別人先做了。
 GAP_HIST = {"txLong": {"mean": 0.10, "sd": 0.63, "n": 68}}
@@ -750,7 +830,8 @@ GAP_MIN_N, GAP_LAST = 4, 8
 
 def track(key, pos, trades, bar, side, acct=None):
     """實戰追蹤：從 LIVE_START 起照規則的累積 R（含持倉中未實現）、回檔、連虧與燈號。
-    acct（只有台指做多）＝rule_equity 的台灣帳戶規則淨值：回檔線改看帳戶 %（ACCT_CHECK／ACCT_STOP），不看累積 R。"""
+    acct（只有台指做多）＝rule_equity 的台灣帳戶規則淨值：回檔線改看帳戶 %（ACCT_CHECK／ACCT_STOP），不看累積 R。
+    acct["small"]＝帳戶低於 100 萬（1.5 倍）那一份的淨值：檢查線 ACCT_CHECK_S、暫停線一樣，放在 small（頁面照看的人的帳戶選）。"""
     h = HIST[key]
     half = -max(MIN_LINE[0], round(HALF_K * h["dd"], 1))
     stop = -max(MIN_LINE[1], round(STOP_K * h["dd"], 1))
@@ -765,43 +846,46 @@ def track(key, pos, trades, bar, side, acct=None):
     cur = now - max(peak, now)
     n = len(trades)
     avg = cum / n if n else None
-    if n >= FAIL_N and avg is not None and avg <= 0:
-        level, text = "fail", f"{n} 筆平均 {avg:+.2f}R ≤ 0：規則可能已失效，停止並重新檢查"
-    elif acct is not None and acct["dd"] <= ACCT_STOP:
-        level, text = "stop", f"台灣帳戶照規則從高點回檔 {acct['dd'] * 100:.1f}%，超過暫停線 {ACCT_STOP * 100:.0f}%：先暫停，重新檢查"
-    elif acct is not None and acct["dd"] <= ACCT_CHECK:
-        level, text = "check", f"台灣帳戶照規則從高點回檔 {acct['dd'] * 100:.1f}%，超過警戒線 {ACCT_CHECK * 100:.0f}%：照常做，但檢查最近幾筆有沒有照規則"
-    elif acct is not None:
-        level, text = None, None
-    elif cur <= stop:
-        level, text = "stop", f"累積回檔 {cur:+.1f}R，超過暫停線 {stop}R：先暫停，重新檢查"
-    elif cur <= half:
-        level, text = "check", f"累積回檔 {cur:+.1f}R，超過警戒線 {half}R：照常做，但檢查最近幾筆有沒有照規則"
-    else:
-        level, text = None, None
-    if level is None:
+    def judge(ac, check=ACCT_CHECK):
+        if n >= FAIL_N and avg is not None and avg <= 0:
+            return "fail", f"{n} 筆平均 {avg:+.2f}R ≤ 0：規則可能已失效，停止並重新檢查"
+        if ac is not None and ac["dd"] <= ACCT_STOP:
+            return "stop", f"台灣帳戶照規則從高點回檔 {ac['dd'] * 100:.1f}%，超過暫停線 {ACCT_STOP * 100:.0f}%：先暫停，重新檢查"
+        if ac is not None and ac["dd"] <= check:
+            return "check", f"台灣帳戶照規則從高點回檔 {ac['dd'] * 100:.1f}%，超過警戒線 {check * 100:.0f}%：照常做，但檢查最近幾筆有沒有照規則"
+        if ac is None and cur <= stop:
+            return "stop", f"累積回檔 {cur:+.1f}R，超過暫停線 {stop}R：先暫停，重新檢查"
+        if ac is None and cur <= half:
+            return "check", f"累積回檔 {cur:+.1f}R，超過警戒線 {half}R：照常做，但檢查最近幾筆有沒有照規則"
         if streak > max(h["streak"], 4):
-            level, text = "check", f"連虧 {streak} 筆，超過回測最長 {max(h['streak'], 4)} 筆：照常做，但檢查最近幾筆有沒有照規則"
-        else:
-            level, text = "ok", "正常，照規則做"
+            return "check", f"連虧 {streak} 筆，超過回測最長 {max(h['streak'], 4)} 筆：照常做，但檢查最近幾筆有沒有照規則"
+        return "ok", "正常，照規則做"
+
+    level, text = judge(acct)
     out = {"n": n, "wins": sum(1 for t in trades if t["R"] > 0), "cumR": round(cum, 2), "openR": openR, "nowR": round(now, 2),
            "ddR": round(cur, 2), "maxDD": round(min(dd, cur), 2), "streak": streak, "maxStreak": maxst,
            "avgR": round(avg, 2) if avg is not None else None, "halfLine": half, "stopLine": stop, "level": level, "text": text,
            "hist": h}
     if acct is not None:
-        out.update(mode="acct", acct=acct, checkPct=round(ACCT_CHECK * 100), stopPct=round(ACCT_STOP * 100))
+        out.update(mode="acct", acct={k: v for k, v in acct.items() if k != "small"}, checkPct=round(ACCT_CHECK * 100), stopPct=round(ACCT_STOP * 100))
+        if acct.get("small"):
+            lv, tx_ = judge(acct["small"], ACCT_CHECK_S)
+            out["small"] = {"level": lv, "text": tx_, "acct": acct["small"], "checkPct": round(ACCT_CHECK_S * 100), "stopPct": round(ACCT_STOP * 100)}
     return out
 
 
-def rule_equity(tx, txL, runs, txS, es):
+def rule_equity(tx, txL, runs, txS, es, live8=False, small=False, cut=None, path=None):
     """台灣帳戶照規則的淨值（LIVE_START 起＝1，理想部位不取整數、不含成本）：台指做多（目標槓桿、補倉、補口數）、
     外資轉空後放空 1～2 天（全倉目標槓桿 × POST_K）、台指做空（做多的一半）、0050（sleeve_path 的權重）。只算 LIVE_START 以後進場的單。
-    回傳 {start, date, eq, peak, dd, maxDD, days}；dd／maxDD 是從高點的回檔比例（負數）。"""
+    回傳 {start, date, eq, peak, dd, maxDD, days}；dd／maxDD 是從高點的回檔比例（負數）。
+    倍數照每筆進場時的規則（swing.entry_tier）：small＝帳戶低於 100 萬那一份（多單、外資轉空後放空 ×1.5；txL 也要給 small 那一份）；
+    cut(進場日)＝行情差成不成立（×0.8、不加大；0050 不變）。live8＝成不成立用這條淨值自己算（lev8_state 用），另外回傳 on、spans 等。
+    path＝給一個 list 就把每天的 (日期, 淨值) 放進去。"""
     longs = [t for t in txL[1] + ([txL[0]] if txL[0] else []) if t["entryDate"] >= LIVE_START]
     shorts = [dict(r, kind="post") for r in runs if r["entryDate"] >= LIVE_START]
     shorts += [dict(t, kind="retail") for t in txS[1] + ([txS[0]] if txS[0] else []) if t["entryDate"] >= LIVE_START]
-    path = dict(sleeve_path(es, [(txL[0], txL[1]), (None, [r if r["exitDate"] else {**r, "exitDate": "9999", "why": ""} for r in runs]),
-                                 (txS[0], txS[1])], tx)) if es else {}
+    etf = dict(sleeve_path(es, [(txL[0], txL[1]), (None, [r if r["exitDate"] else {**r, "exitDate": "9999", "why": ""} for r in runs]),
+                                (txS[0], txS[1])], tx)) if es else {}
     ea = {b["d"]: b["a"] for b in es or []}
     ed = sorted(ea)
     eq = peak = 1.0
@@ -809,6 +893,10 @@ def rule_equity(tx, txL, runs, txS, es):
     u = v = 0.0          # 多單／空單：每 1 點的損益（以淨值計）
     L = S = None
     n = 0
+    bad, spans, kL = False, [], 1.0      # 行情差：現在成不成立、[成立那天, 恢復那天]；手上多單的倍數
+    is_cut = (lambda d: bad) if live8 else cut
+    top_d = low_d = None
+    low = 0.0
     for i in range(1, len(tx)):
         b, pc = tx[i], tx[i - 1]["c"]
         d = b["d"]
@@ -826,31 +914,83 @@ def rule_equity(tx, txL, runs, txS, es):
             t = next((t for t in longs if t["entryDate"] == d), None)
             if t:
                 L = t
-                u = eq * swing.size_lev(swing.lev_cap(b["o"], tx[i - 1]["atr"]), t.get("size", 1.0)) / b["o"]
+                kL, mx = swing.entry_tier(d, small, is_cut)
+                u = eq * swing.size_lev(swing.lev_cap(b["o"], tx[i - 1]["atr"], swing.LEV * kL, swing.RISK * kL), t.get("size", 1.0), mx) / b["o"]
         if L:
             for a in L.get("adds", []):
-                if a["date"] == d:
-                    u = max(u, eq * a["to"] / a["px"])
+                if a["date"] == d:       # live8 第一輪的 txL 還沒照行情差縮小：先換算（settle8 會重算到一致）
+                    u = max(u, eq * a["to"] * (kL / (swing.CUT_K if L.get("cut") else 1.0) if live8 else 1.0) / a["px"])
         if not S:
             t = next((t for t in shorts if t["entryDate"] == d), None)
             if t and tx[i - 1]["atr"]:
                 S = t
-                k = swing.lev_cap(b["o"], tx[i - 1]["atr"]) * POST_K if t["kind"] == "post" else swing.lev_cap(b["o"], tx[i - 1]["atr"], 1.25, 0.075)
-                v = eq * k / b["o"]
+                k, mx = swing.entry_tier(d, small, is_cut)
+                if t["kind"] == "post":
+                    lv = swing.lev_cap(b["o"], tx[i - 1]["atr"], swing.LEV * k, swing.RISK * k) * POST_K
+                    lv = min(lv, mx) if k > 1 else lv
+                else:
+                    lv = swing.lev_cap(b["o"], tx[i - 1]["atr"], *RETAIL_LEV) * min(k, 1.0)      # 美國散戶放空：不加大，行情差時 ×0.8
+                v = eq * lv / b["o"]
         if L and L.get("exitDate") == d:
             eq += u * (L["exit"] - b["o"]); L, u = None, 0.0
         if S and S.get("exitDate") == d and "停損" in (S.get("why") or ""):
             eq -= v * (S["exit"] - b["o"]); S, v = None, 0.0
         eq += u * (b["c"] - b["o"]) - v * (b["c"] - b["o"])
-        w = path.get(d, 0.0)
+        w = etf.get(d, 0.0)
         if w and d in ea:
             k = bisect.bisect_left(ed, d)
             if k:
                 eq *= 1 + w * (ea[d] / ea[ed[k - 1]] - 1)
+        if path is not None:
+            path.append((d, eq))
+        if eq >= peak:
+            top_d, low, low_d = d, 0.0, None
         peak = max(peak, eq)
-        mdd = min(mdd, eq / peak - 1)
-    return {"start": LIVE_START, "date": tx[-1]["d"], "eq": round(eq, 4), "peak": round(peak, 4), "dd": round(eq / peak - 1, 4),
-            "maxDD": round(mdd, 4), "days": n}
+        dd = eq / peak - 1
+        mdd = min(mdd, dd)
+        if dd < low:
+            low, low_d = dd, d
+        if live8 and not bad and dd <= CUT_ON:
+            bad = True; spans.append([d, None])
+        elif live8 and bad and dd >= CUT_OFF:
+            bad = False; spans[-1][1] = d
+    out = {"start": LIVE_START, "date": tx[-1]["d"], "eq": round(eq, 4), "peak": round(peak, 4), "dd": round(eq / peak - 1, 4),
+           "maxDD": round(mdd, 4), "days": n}
+    if live8:
+        held = bool(etf) and list(etf.values())[-1] > 0
+        out.update(on=bad, spans=spans, peakDate=top_d or LIVE_START, low=round(low, 4), lowDate=low_d, k=CUT_K, onAt=round(CUT_ON * 100), offAt=round(CUT_OFF * 100),
+                   wait=bool(held and not L and not S and es[-1]["d"] < tx[-1]["d"]))      # 抱著 0050、今天的收盤還沒到 → 先不推播
+    return out
+
+
+def lev8_state(tx, txL, runs, txS, es):
+    """「行情差」的狀態：從 RULE_START 起照規則做的帳戶（標準倍數；行情差時進場的也照 0.8 倍算）。signals.json 的 lev8。"""
+    global LIVE_START
+    live0, LIVE_START = LIVE_START, RULE_START
+    try:
+        a = rule_equity(tx, txL, runs, txS, es, live8=True)
+    finally:
+        LIVE_START = live0
+    return {k: a[k] for k in ("on", "k", "dd", "date", "start", "peakDate", "low", "lowDate", "onAt", "offAt", "spans", "wait")}
+
+
+def settle8(tx, R, es):
+    """行情差的狀態＋照它縮小的多單：(lev8, txL)。每筆的倍數只看進場前的收盤，所以從前面一筆一筆重算，幾輪就不再變。R＝run_rules()。"""
+    v, L = None, R["txL"]
+    for _ in range(30):
+        w = lev8_state(tx, L, R["runs"], R["txS"], es)
+        if v and w["spans"] == v["spans"]:
+            return w, L
+        v = w
+        if not v["spans"]:
+            return v, L
+        L = simulate(tx, R["evL"], +1, start=RULE_START, sizes=R["sizes"], topup=True, add=True, cut=lambda d: cut_at(v, d))
+    return v, L
+
+
+def cut_at(lev8, entry_date):
+    """entry_date 開盤進場的單是不是行情差（0.8 倍）＝前一個收盤時標準成不成立。頁面的 cutAt() 同一套。"""
+    return any(a < entry_date and (b is None or entry_date <= b) for a, b in (lev8 or {}).get("spans", []))
 
 
 def gap_watch(key, pos, trades):
@@ -915,14 +1055,19 @@ def describe(key, pos, trades, pend, bars, side, o, acct=None):
     pe = enter or exit_ or top
     lv = None
     if pos and "n" in pos:
-        ap = swing.add_price(pos)
-        lv = {"eff": round(swing.eff_lev(pos), 3), "target": round(swing.target_lev(pos), 3), "full": round(pos["lev"], 3),
-              "addPrice": round(ap) if ap else None, "topPrice": round(pos["entry"] + 2 * pos["atr0"]) if pos["size"] < 1 and "top" not in pos else None,
-              "growth": round(pos["eq"], 4)}
+        lv = lev_state(pos)
     return {"status": status, "pos": pos, "lev": lv, "pending": pe and {"action": pe[0], "why": pe[1], "signalDate": pe[2]},
             "near": near, "trades": trades[-10:],
             "lastClosed": trades[-1] if trades and trades[-1]["exitDate"] == b["d"] else None,
             "track": track(key, *live_part(pos, trades), b, side, acct), "gap": gap_watch(key, *live_part(pos, trades))}
+
+
+def lev_state(pos):
+    """部位現在的槓桿（理想部位）：實際、目標、全倉目標、補口數和補滿的價位。"""
+    ap = swing.add_price(pos)
+    return {"eff": round(swing.eff_lev(pos), 3), "target": round(swing.target_lev(pos), 3), "full": round(pos["lev"], 3),
+            "addPrice": round(ap) if ap else None, "topPrice": round(pos["entry"] + 2 * pos["atr0"]) if pos["size"] < 1 and "top" not in pos else None,
+            "growth": round(pos["eq"], 4)}
 
 
 def live_part(pos, trades):
@@ -934,14 +1079,7 @@ NAMES = {"txLong": "台指做多", "soxLong": "費半兩倍做多", "txShort": "
 WHEN = {"txLong": "明天日盤 08:45 開盤", "soxLong": "下一個美股交易日開盤（台北晚上）", "txShort": "下一個日盤 08:45 開盤"}
 
 
-def us_open_tpe(d):
-    """美股日期 d（YYYY-MM-DD）開盤的台北時間：夏令 21:30、冬令 22:30（3 月第 2 個週日～11 月第 1 個週日是夏令）。"""
-    y, m, dd = map(int, d.split("-"))
-    import datetime as _dt
-    def nth_sun(mo, n):
-        x = _dt.date(y, mo, 1); x += _dt.timedelta(days=(6 - x.weekday()) % 7); return x + _dt.timedelta(weeks=n - 1)
-    day = _dt.date(y, m, dd)
-    return "21:30" if nth_sun(3, 2) <= day < nth_sun(11, 1) else "22:30"
+us_open_tpe = mktdays.us_open_tpe      # 美股開盤的台北時間（21:30／22:30）
 
 
 def us_when(sig):
@@ -967,10 +1105,141 @@ def cover_late(d, now=None):
     return "" if n < f"{x} 08:45" else "now" if n < f"{x} 13:45" else "next"
 
 
+def is_cut(out):
+    """下一筆進場是不是行情差（0.8 倍、不加大）。"""
+    return bool((out.get("lev8") or {}).get("on"))
+
+
+def qty(out, capital, kind="long", cut=None):
+    """下一筆的口數文字：kind＝long（照 usFilter 的倍數）／full（全倉）／post（外資轉空後放空）／retail（美國散戶放空）。
+    cut＝行情差（不給就看現在的狀態）。100 萬以上多單、放空只算看 5 天的那一份（swing.share）。"""
+    tx, cut = out["tx"], is_cut(out) if cut is None else cut
+    c, a = tx["close"], tx["atr"]
+    if kind == "retail":
+        q = retail_lots(capital, c, a, cut)
+        return f"微台 {q} 口" if q else "資金太少，這次不做"
+    part = swing.share(capital)
+    if kind == "post":
+        lv = swing.post_lev(c, a, capital, POST_K, cut)
+        q = swing.split(part, c, lv)["micro"]
+        return f"微台 {q} 口" if q else f"00632R 約 {part * min(lv, 1.0) / 10000:,.1f} 萬元（不夠 1 口微台）"
+    size = ((out.get("usFilter") or {}).get("size") or 1.0) if kind == "long" else 1.0
+    return swing.lots_text(swing.split(part, c, swing.long_lev(c, a, capital, size, cut=cut)))
+
+
+def retail_lots(capital, close, atr, cut=False):
+    """美國散戶放空的口數：做多全倉的一半（RETAIL_LEV），行情差時 ×0.8；不夠 1 口但停損一次不到資金 15% 就做 1 口。頁面的 retailQ() 同一套。"""
+    lv = swing.lev_cap(close, atr, *RETAIL_LEV) * (CUT_K if cut else 1.0)
+    q = int(capital * lv / (close * swing.MULT) + 1e-9)
+    return 1 if not q and swing.INIT_K * atr * swing.MULT <= 0.15 * capital else q
+
+
+def lev8_msg(out, capital):
+    """行情差開始／恢復的推播內容（標題, 內文）。口數已經照新的倍數算好，不用自己再打折。"""
+    v = out["lev8"]
+    m = lambda d: f"{int(d[5:7])}/{int(d[8:10])}"
+    ps, L = out.get("postShort"), out["systems"]["txLong"]
+    nxt = ("long", "做多") if (L.get("pending") or {}).get("action") == "enter" else ("post", "放空") if ps and ps["status"] == "pending" else None
+    sm = swing.is_small(capital)
+    norm = f" {swing.SMALL_K:g} 倍" if sm else "平常的口數"
+    if v["on"]:
+        t = f"台指｜行情差：下一筆進場起只用 {CUT_K:g} 倍"
+        b = [f"規則帳戶（標準倍數）離最高點（{m(v['peakDate'])}）{v['dd'] * 100:.1f}%，超過 {v['onAt']}% 的標準"]
+        if sm:
+            b.append(f"小帳戶的 {swing.SMALL_K:g} 倍也先關掉")
+        b.append(f"明天 08:45 {nxt[1]}那筆：{qty(out, capital, nxt[0], True)}（本來 {qty(out, capital, nxt[0], False)}）" if nxt else
+                 f"照今天收盤，全倉是 {qty(out, capital, 'full', True)}（本來 {qty(out, capital, 'full', False)}）。之後的推播和頁面都已經算好")
+        b.append(f"已經抱著的單和 0050 不用動。回到離最高點 {-v['offAt']}% 以內就恢復，會再通知")
+    else:
+        t = f"台指｜恢復{norm}"
+        b = [f"規則帳戶（標準倍數）離最高點剩 {-v['dd'] * 100:.1f}%，回到 {-v['offAt']}% 以內"]
+        b.append(f"明天 08:45 {nxt[1]}那筆：{qty(out, capital, nxt[0], False)}" if nxt else f"之後進場的單恢復{norm}")
+        b.append(f"{CUT_K:g} 倍時進場、還抱著的單不用動")
+    return t, "\n".join(b + [f"（資金以 {capital / 10000:,.0f} 萬算）"])
+
+
+def acct_of(out, capital):
+    """這個資金要看的規則帳戶：低於 100 萬看 1.5 倍那一份，其他看標準倍數。"""
+    a = out["ruleAccount"]
+    return {**a, **a["small"]} if swing.is_small(capital) and a.get("small") else a
+
+
+def acct_key(capital):
+    """signals_state.json 裡這個資金的級數放在哪（標準倍數和小帳戶兩份都記，看不出真的資金）。"""
+    return "acctS" if swing.is_small(capital) else "acct"
+
+
+def paused(data_dir, capital):
+    """這個資金的規則帳戶是不是暫停中（超過暫停線、還沒解除）：swing.py、gap10.py、night.py 用。"""
+    try:
+        return json.load(open(os.path.join(data_dir, "signals_state.json"), encoding="utf-8")).get(acct_key(capital)) == 2
+    except Exception:  # noqa
+        return False
+
+
+SRF_UNIT = 1000        # 小型 0050 期貨（期交所代號 SRF）一口＝0050 的 1,000 股
+
+
+def srf_lots(capital, w, px):
+    """抱 0050 改用小型 0050 期貨（2026/12/25 起）：口數＝帳戶 × 比例 ÷ 一口契約值，四捨五入。頁面的 srf() 同一套。"""
+    return int(capital * w / (px * SRF_UNIT) + 0.5) if px else 0
+
+
+def srf_text(capital, w, px):
+    q = srf_lots(capital, w, px)
+    return f"小型 0050 期貨 {q} 口" if q else f"0050 零股約 {capital * w / 10000:,.1f} 萬元（不夠 1 口小型 0050 期貨）"
+
+
+def acct_level(dd, was=0, check=ACCT_CHECK):
+    """規則帳戶回檔到第幾級：0 正常、1 檢查（−25%；1.5 倍那一份 −30%）、2 暫停（−35%）。was＝上次的級數，要多回升 ACCT_REARM 才降級。"""
+    lv = lambda x: 2 if dd <= ACCT_STOP + x + 1e-9 else 1 if dd <= check + x + 1e-9 else 0
+    return max(lv(0), min(was, lv(ACCT_REARM)))
+
+
+def acct_msg(out, lv, capital=0):
+    """規則帳戶掉到檢查線／暫停線的推播內容（標題, 內文）。capital 決定看哪一份（acct_of）。"""
+    a, h, sm = acct_of(out, capital), out.get("health") or {}, swing.is_small(capital) and bool(out["ruleAccount"].get("small"))
+    m = lambda d: f"{int(d[5:7])}/{int(d[8:10])}"
+    lamp = {"green": "綠燈", "yellow": "黃燈", "red": "紅燈"}.get(h.get("light"))
+    hp = f"現在 {h['conf']}%，{lamp}（{m(h['date'])}）" if lamp else "看頁面的「規則健康檢查」"
+    top = f"照規則做的帳戶（{m(a['start'])} 起算{f'，用你的 {swing.SMALL_K:g} 倍' if sm else ''}）從最高點掉了 {-a['dd'] * 100:.1f}%，"
+    if lv == 2:
+        ps, L, H = out.get("postShort"), out["systems"]["txLong"], out["systems"]["txShort"]
+        nxt = any((x.get("pending") or {}).get("action") == "enter" for x in (L, H)) or bool(ps and ps["status"] == "pending")
+        return f"台指｜規則帳戶掉 {-ACCT_STOP * 100:.0f}%，先暫停", "\n".join(
+            [top + f"超過 {-ACCT_STOP * 100:.0f}% 的暫停線",
+             "新的進場先不要做" + ("，下一個開盤要進場的那筆也是" if nxt else "") + "。手上還有單的話，停損照掛、該出場就出場",
+             f"先檢查外資訊號還有沒有效：{hp}。檢查完再決定要不要繼續"])
+    return f"台指｜規則帳戶掉 {-(ACCT_CHECK_S if sm else ACCT_CHECK) * 100:.0f}%，要檢查", "\n".join(
+        [top + f"回測最多掉 {-HIST['txLong']['acctDDS' if sm else 'acctDD']:.1f}%",
+         "進出場照常做，但先檢查：最近幾筆有沒有照規則、資料有沒有晚",
+         f"外資訊號還有效的把握：{hp}",
+         f"掉到 {-ACCT_STOP * 100:.0f}% 會再通知，那時就先暫停"])
+
+
+PAUSED = "⚠ 規則帳戶（照你的倍數算）掉超過 35%，現在是暫停：檢查完再決定要不要做這筆"
+
+
 def notify(out, data_dir):
     """費半與做空的進出場推播（台指做多由 swing.py 推）。"""
     sp = os.path.join(data_dir, "signals_state.json")
     st = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
+    capital = swing.capital_now()
+    if out.get("ruleAccount") and not (out.get("lev8") or {}).get("wait"):      # 規則帳戶掉到檢查線、暫停線各推一次（2026/12/24 起）
+        for key, cap, chk in (("acct", swing.SMALL_CAP, ACCT_CHECK), ("acctS", 1, ACCT_CHECK_S)):      # 標準倍數、小帳戶 1.5 倍各記各的（2026/12/25 起），推播只推自己那一份
+            if key == "acctS" and not (swing.is_small(1) and out["ruleAccount"].get("small")):
+                continue
+            was = st.get(key, 0)
+            lv = acct_level(acct_of(out, cap)["dd"], was, chk)
+            if lv > was and key == acct_key(capital):
+                msg = acct_msg(out, lv, capital)
+                ok, r = swing.send(msg[0], msg[1], 5 if lv == 2 else 4)
+                out.setdefault("push", {})["acct"] = r
+                if not ok:
+                    continue
+            if lv or key in st:
+                st[key] = lv
+    pz = st.get(acct_key(capital)) == 2                    # 暫停中：進場的推播多一行提醒（swing.py、gap10.py、night.py 用 paused()）
     for key in ("soxLong", "txShort"):
         s = out["systems"][key]
         msg = None
@@ -978,6 +1247,9 @@ def notify(out, data_dir):
             act = "進場" if s["pending"]["action"] == "enter" else "出場"
             when = us_when(s["pending"]["signalDate"] if "散戶" not in s["pending"]["why"] else release(s["pending"]["signalDate"])) if key == "soxLong" else WHEN[key]
             msg = (f"{NAMES[key]}｜{when}{act}", s["pending"]["why"] + (f"\n停損看費半：成交時指數 − 2×ATR（約 {2 * out['sox']['atr']:,.0f} 點）" if key == "soxLong" and act == "進場" else ""))
+            if key == "txShort" and act == "進場":
+                msg = (msg[0], (PAUSED + "\n" if pz else "") + f"賣：{qty(out, capital, 'retail')}（資金以 {capital / 10000:,.0f} 萬算" + (f"，行情差已用 {CUT_K:g} 倍" if is_cut(out) else "") + "）\n"
+                       + f"停損：成交價 + {round(swing.INIT_K * out['tx']['atr']):,} 點，日盤觸價單\n理由：" + msg[1])
         elif s["lastClosed"]:
             c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
         if msg:
@@ -995,8 +1267,34 @@ def notify(out, data_dir):
             out.setdefault("push", {})["gap"] = r
             if ok:
                 st["gap"] = k
+    gs = ((out.get("gap10") or {}).get("stats") or {})
+    if gs.get("stop") and st.get("gap10") != "stop":        # 空手日跳空單碰到停用線：推一次，之後 gap10.py 不再推進場
+        ok, r = swing.send("台指｜空手日跳空單先停用", f"{gs['n']} 筆累計 {gs['cum']:+.1f} ATR，從高點回落 {-gs['dd']:.1f} ATR，超過停用線 {-gs['line']:.0f} ATR\n之後不再推這種單；其他規則照常", 4)
+        out.setdefault("push", {})["gap10"] = r
+        if ok:
+            st["gap10"] = "stop"
+    elif not gs.get("stop"):
+        st.pop("gap10", None)
+    ns = ((out.get("night") or {}).get("stats") or {})
+    if ns.get("stop") and st.get("night") != "stop":        # 夜盤單碰到停用線：推一次，之後 night.py 不再推進場
+        ok, r = swing.send("台指｜空手時的夜盤單先停用", f"{ns['n']} 筆累計 {ns['cum']:+.1f} ATR，從高點回落 {-ns['dd']:.1f} ATR，超過停用線 {-ns['line']:.0f} ATR\n之後不再推這種單；其他規則照常", 4)
+        out.setdefault("push", {})["night"] = r
+        if ok:
+            st["night"] = "stop"
+    elif not ns.get("stop"):
+        st.pop("night", None)
     ps = out.get("postShort")
-    capital = swing.env_f("SWING_CAPITAL", 400000)
+    v8 = out.get("lev8")
+    if v8 and not v8["wait"]:                       # 行情差：開始、恢復各推一次
+        now8 = "on" if v8["on"] else "off"
+        if st.get("lev8", "off") != now8:
+            msg = lev8_msg(out, capital)
+            ok, r = swing.send(msg[0], msg[1], 4)
+            out.setdefault("push", {})["lev8"] = r
+            if ok:
+                st["lev8"] = now8
+        else:
+            st["lev8"] = now8
     # 第 1 天的外資資料晚到（隔天才有）：規則已經在今天開盤回補，但昨晚沒推過 → 補推一次
     missed = bool(ps and ps["status"] == "done" and ps.get("cut") and ps.get("why") == WHY1 and st.get("post") != f"post|cover|{ps['entryDate']}")
     if ps and (ps["status"] in ("pending", "cover", "stopped") or missed):
@@ -1004,9 +1302,11 @@ def notify(out, data_dir):
         d1 = ps.get("day1")
         cut_s = f"放空第 1 天外資單日回補 {d1['chg']:,} 口，超過門檻 {d1['line']:,} 口（{POST_CUT_K:g} 倍標準差）→ 只放空 1 天" if ps.get("cut") and d1 else ""
         if ps["status"] == "pending":
-            q = swing.split(capital, tx["close"], swing.lev_cap(tx["close"], tx["atr"]) * POST_K)["micro"]
+            note = f"，行情差已用 {CUT_K:g} 倍" if is_cut(out) else f"，低於 {swing.SMALL_CAP / 10000:.0f} 萬已用 {swing.SMALL_K:g} 倍" if swing.is_small(capital) else ""
+            q = qty(out, capital, "post")
             msg = ("台指｜明天 08:45 開盤放空（抱 1～2 天）",
-                   f"賣：{f'微台 {q} 口' if q else f'買 00632R 約 {capital / 10000:,.0f} 萬元（不夠 1 口微台）'}（資金以 {capital / 10000:,.0f} 萬算）\n"
+                   (PAUSED + "\n" if pz else "") +
+                   f"{'賣' if q.startswith('微台') else '買'}：{q}（資金以 {swing.share(capital) / 10000:,.0f} 萬算{note}）\n"
                    f"停損：成交價 + {ps['stopDist']:,} 點，日盤觸價單（隔天開盤還在停損上就開盤回補）\n"
                    f"夜盤另外掛緊急停損：成交價 + {ps['nightDist']:,} 點（停損再多 0.5 ATR），夜盤漲到就回補\n第 1 天收盤後看外資：單日回補超過門檻（現在約 {(out.get('foreignDay') or {}).get('next') or 0:,} 口）就隔天 08:45 回補，沒有就抱滿 2 天；要回補的前一晚會推播\n理由：外資轉空，多單出場的同一個開盤反手")
         elif ps["status"] == "cover":
@@ -1026,17 +1326,34 @@ def notify(out, data_dir):
             out.setdefault("push", {})["post"] = r
             if ok:
                 st["post"] = k
-    for key, (name, when, what) in {"tw": ("台灣帳戶 0050", "明天 09:00 開盤", "0050"), "us": ("美國帳戶 EWT", us_tonight(out["tx"]["date"]), "EWT")}.items():
+    for key in ("tw", "us"):
         sl = (out.get("sleeves") or {}).get(key)
-        if sl and sl["action"] in ("buy", "sell", "adjust"):
-            k = f"etf_{key}|{sl['action']}|{sl['date']}"
-            if st.get("etf_" + key) != k:
-                amt = f"買到帳戶的 {sl['weight'] * 100:.0f}%" + (f"（約 {capital * sl['weight'] / 10000:,.1f} 萬元）" if key == "tw" else "")
-                act = {"buy": "買進", "sell": "賣出", "adjust": "調整"}[sl["action"]]
-                ok, r = swing.send(f"{name}｜{when}{act} {what}", sl["why"] + ("" if sl["action"] == "sell" else "\n" + amt + "；波動越大買越少"), 3)
-                out.setdefault("push", {})["etf_" + key] = r
-                if ok:
-                    st["etf_" + key] = k
+        if not sl or sl["action"] not in ("buy", "sell", "adjust"):
+            continue
+        k = f"etf_{key}|{sl['action']}|{sl['date']}"
+        if st.get("etf_" + key) == k:
+            continue
+        act = {"buy": "買進", "sell": "賣出", "adjust": "調整"}[sl["action"]]
+        if key == "tw":                    # 小型 0050 期貨：08:45 開盤就能換，不用等 0050 的 09:00
+            px, part = (out.get("etf") or {}).get("close"), swing.share(capital)
+            now, to = srf_text(part, sl["held"], px), srf_text(part, sl["weight"], px)
+            if sl["action"] == "adjust" and now == to and srf_lots(part, sl["weight"], px):
+                st["etf_tw"] = k           # 比例變了、口數沒變：不用動，也不吵
+                continue
+            title = f"台灣帳戶 0050｜明天 08:45 開盤{act}小型 0050 期貨"
+            msg = sl["why"] + ("\n手上的小型 0050 期貨（或 0050）全部出場" if sl["action"] == "sell" else
+                               f"\n{'買' if sl['action'] == 'buy' else '調整到'}：{to}，約帳戶的 {sl['weight'] * 100:.0f}%（資金以 {part / 10000:,.0f} 萬算）；波動越大買越少\n量不多，用限價單掛在 0050 現價附近；每月第三個週三結算，要續抱就在那之前換到下個月")
+        else:
+            title = f"美國帳戶 EWT｜{us_tonight(out['tx']['date'])}{act} EWT"
+            msg = sl["why"] + ("" if sl["action"] == "sell" else f"\n買到帳戶的 {sl['weight'] * 100:.0f}%；波動越大買越少")
+        ok, r = swing.send(title, msg, 3)
+        out.setdefault("push", {})["etf_" + key] = r
+        if ok:
+            st["etf_" + key] = k
+    for title, msg, k, v in spread.messages(out, sys.modules[__name__], capital, st):      # 帳戶 100 萬以上：看 4 天、6 天的兩份、避險三腳
+        ok, r = swing.send(title, msg, 4)
+        if ok:
+            st[k] = v
     json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 

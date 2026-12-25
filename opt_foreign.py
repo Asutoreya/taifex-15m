@@ -9,7 +9,7 @@
   2026 年回檔 −32% → −19%（40～120 日線結果相近，60 日線剛好最好）。
 研究（2018/8～2026/12，tools 外的研究腳本）：台指做多加這個進場，多出 36 筆、平均 +0.54R、t≈2.3，前後兩段都正；
   40 萬全放台灣帳戶 約 1,831 萬 → 約 3,600 萬，回檔仍約 −35%。只用選擇權 z 進出場很差；費半帳戶加這個進場大幅變差，不用。
-資料：FinMind TaiwanOptionInstitutionalInvestors（TXO），累積在 data/opt_foreign.csv（由 data/research/opt_inst.csv 起始），
+資料：FinMind TaiwanOptionInstitutionalInvestors（TXO），還沒有的最新一天用期交所開放資料 API（數字一樣），累積在 data/opt_foreign.csv（由 data/research/opt_inst.csv 起始），
 輸出 data/opt_foreign.json。測試：python tests/test_opt_foreign.py
 """
 import csv, json, os, sys, urllib.request
@@ -66,6 +66,22 @@ def fetch_finmind(start):
     if j.get("status") != 200:
         raise RuntimeError(f"FinMind: {j.get('msg')}")
     return from_rows(j.get("data", []))
+
+
+OPENAPI = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfCallsAndPutsBytheDate"
+
+
+def from_openapi_rows(items):
+    """期交所開放資料（只有最新一天）→ 同 from_rows。"""
+    num = lambda x: float(str(x).replace(",", ""))
+    return from_rows([{"institutional_investors": "外資", "date": f"{r['Date'][:4]}-{r['Date'][4:6]}-{r['Date'][6:8]}", "call_put": "買權" if r["CallPut"] == "CALL" else "賣權",
+                       "long_open_interest_balance_amount": num(r["ContractValueofOpenInterest(Long)(Thousands)"]),
+                       "short_open_interest_balance_amount": num(r["ContractValueofOpenInterest(Short)(Thousands)"])}
+                      for r in items if r.get("ContractCode") == "臺指選擇權" and str(r.get("Item", "")).startswith("外資")])
+
+
+def fetch_openapi():
+    return from_openapi_rows(json.loads(urllib.request.urlopen(urllib.request.Request(OPENAPI, headers=UA), timeout=40).read()))
 
 
 def z_hist(rows):
@@ -132,6 +148,13 @@ def main(data_dir=DATA, offline=False):
             print("FinMind 取得", len(new), "天", max(new) if new else "")
         except Exception as e:  # noqa
             errs.append(f"FinMind: {e!r}"[:300])
+        try:
+            import foreign
+            new = foreign.latest_only(rows, fetch_openapi())
+            if new:
+                rows.update(new); print("期交所開放資料 補上", max(new))
+        except Exception as e:  # noqa
+            errs.append(f"期交所開放資料: {e!r}"[:300])
     if not rows:
         print("沒有資料", errs); sys.exit(1)
     save(rows, cp)

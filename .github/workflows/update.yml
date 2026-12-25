@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]   # 研究分支推上來不要跑（會用到正式的推播）
-    paths: ["fetch.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "tools/health.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "tools/txalt.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "tools/health.py", "tools/gap10.py", "tools/night.py", "tools/spread.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -36,24 +36,18 @@ jobs:
         run: python foreign.py || echo "外資資料更新失敗"
       - name: 外資選擇權淨部位 z（台指做多第二進場訊號，失敗不影響K線）
         run: python opt_foreign.py || echo "外資選擇權資料更新失敗"
-      - name: 下載期交所資料並合成K線
-        run: python fetch.py
+      - name: 下載期交所資料並合成K線（失敗就先用舊的K線，後面的規則和推播照跑；資料舊的話頁面和推播自己會講）
+        run: python fetch.py || echo "::warning title=期交所資料::更新失敗，先用舊的K線"
       - name: 美股日K（標普、費半、VIX）給台指做多的濾網，失敗不影響K線
         run: python tools/usmkt.py || echo "美股資料更新失敗"
-      - name: 日線波段（外資期貨方向）推播，失敗不影響K線
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
-          SWING_CAPITAL: ${{ vars.SWING_CAPITAL || '400000' }}
-          NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
-        run: python tools/swing.py || echo "日線波段失敗"
       - name: 台股每日公道價（加權指數、美國 10 年債、EPS 預估），失敗不影響K線
         run: python tools/fair.py || echo "公道價失敗"
-      - name: 日線三套規則狀態（台指多／費半多／台指空）給 artifact 與推播，失敗不影響K線
+      - name: 日線規則狀態（台指多／費半多／台指空／0050／當沖單／夜盤單）給 artifact 與推播，失敗不影響K線
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
-          SWING_CAPITAL: ${{ vars.SWING_CAPITAL || '400000' }}
+          SWING_CAPITAL: ${{ secrets.SWING_CAPITAL || vars.SWING_CAPITAL || '400000' }}   # 放 Secret 才不會印在公開紀錄
+          SWING_SMALL: ${{ vars.SWING_SMALL || '1' }}
           NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
         run: python tools/signals.py || echo "三套規則狀態失敗"
       - name: 規則健康檢查：外資訊號還有沒有效，每天記一筆（只記錄、有狀況才推播，不改規則），失敗不影響K線
@@ -63,6 +57,14 @@ jobs:
           SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
           NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
         run: python tools/health.py || echo "規則健康檢查失敗"
+      - name: 日線波段（外資期貨方向）推播，失敗不影響K線（要在 signals.py 後面跑：口數要用今天收盤的「行情差」狀態）
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
+          SWING_CAPITAL: ${{ secrets.SWING_CAPITAL || vars.SWING_CAPITAL || '400000' }}   # 放 Secret 才不會印在公開紀錄
+          SWING_SMALL: ${{ vars.SWING_SMALL || '1' }}
+          NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
+        run: python tools/swing.py || echo "日線波段失敗"
       - name: 使用者自己的台指部位：每天收盤後推播停損與出場提醒（tools/mypos.py），失敗不影響K線
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

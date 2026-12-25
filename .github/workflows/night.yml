@@ -1,0 +1,59 @@
+name: 空手時的夜盤單（美股開盤順勢）
+
+# tools/night.py：規則完全空手的晚上，美股開盤 30 分鐘後（夏令 22:00、冬令 23:00）判斷台指往哪邊動 → 有訊號才推播；隔天 08:33 提醒 08:45 開盤平倉。
+# 準時靠 clock.yml 觸發（21:57／22:57、22:03／23:03、隔天 08:33、08:38）；下面的 cron 常延遲，只是備援（太晚的話程式自己不推）。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "entry＝美股開盤後判斷、morning＝早上平倉提醒、probe＝只測行情；空白＝看現在時間"
+        default: ""
+      dry:
+        description: "1＝只試跑：不推播、不存檔"
+        default: ""
+  push:                       # 改這支程式就自動測一次行情抓不抓得到（probe：不推播、不存檔）
+    branches: [main]
+    paths: ["tools/night.py", ".github/workflows/night.yml"]
+  schedule:
+    - cron: "57 13 * * 1-4"   # 台北 21:57（夏令）
+    - cron: "57 14 * * 1-4"   # 台北 22:57（冬令）
+    - cron: "33 0 * * 2-5"    # 台北 08:33
+
+permissions:
+  contents: write
+
+concurrency:
+  group: night
+  cancel-in-progress: false
+
+jobs:
+  night:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 判斷並推播
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SWING_LIVE: ${{ vars.NOTIFY_LIVE }}
+          SWING_CAPITAL: ${{ secrets.SWING_CAPITAL || vars.SWING_CAPITAL || '400000' }}   # 放 Secret 才不會印在公開紀錄
+          SWING_SMALL: ${{ vars.SWING_SMALL || '1' }}
+          NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
+          MODE: ${{ github.event_name == 'push' && 'probe' || inputs.mode }}
+          DRY: ${{ inputs.dry }}
+        run: python tools/night.py $MODE ${DRY:+--dry}
+      - name: 有變動就存回 repo
+        if: ${{ inputs.dry == '' }}
+        run: |
+          git config user.name "taifex-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/night.json 2>/dev/null || true
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -qm "night: $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M') 台北"
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push -q && exit 0; sleep $((i*3)); done
+          exit 1

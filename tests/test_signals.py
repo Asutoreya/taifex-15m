@@ -244,6 +244,9 @@ p = (lambda r: r["txL"][0] or r["txL"][1][0])(S.run_rules(tx, tx, {D[110]: 2.0},
 assert p["size"] == 0.5 and "費半弱，口數減半" in (p.get("entryWhy") or p.get("why")), p
 print("test_signals 17 OK")
 
+# 17b 颱風假：Yahoo 給的假收盤要拿掉；台指資料範圍以外的日子不動（0050 比台指早到、或更早的歷史）
+r17 = {"2026-10-21": [1, 1], "2026-10-22": [2, 2], "2026-10-23": [2, 2], "2026-10-27": [3, 3], "2026-10-28": [4, 4]}
+assert sorted(S.drop_closed(r17, {"2026-10-22", "2026-10-27"})) == ["2026-10-21", "2026-10-22", "2026-10-27", "2026-10-28"] and S.drop_closed(r17, set()) == r17
 # 18 0050 合併：Yahoo 少了最新一天也不刪；收盤後用 regularMarketPrice 補當天；新的一年蓋掉舊的、更早的照比例接
 from datetime import datetime as _dt
 old = {"2026-12-15": [85.0, 85.0], "2026-12-16": [86.5, 86.5], "2026-12-17": [89.95, 89.95], "2026-12-18": [90.0, 90.0]}
@@ -431,3 +434,195 @@ assert s_ == {"2026-12-21": "2026-12-24"} and S.load_seen(os.path.join(tmp4, "cf
 S.fetch_cftc_year, S.now_tpe = keep_f, keep_n
 assert S.us_when("2026-12-24").startswith("12/28（一）台北 22:30") and S.us_tonight("2026-12-24").startswith("今晚") and S.us_tonight("2026-07-03").startswith("7/6")
 print("test_signals 24 OK")
+
+import json
+# 25 「行情差」（lev8，2026/12/24 提醒、12/25 起正式規則）：帳戶離高點 15% → 下一筆 0.8 倍；回到 5% 以內 → 恢復；抱著的單不變
+def flat8(cl):
+    return [{"d": f"2026-0{3 + i // 28}-{i % 28 + 1:02d}", "o": cl[i - 1] if i else c, "h": c, "l": c, "c": c, "atr": 1.0} for i, c in enumerate(cl)]
+T = lambda bs, a, b=None, why="外資期貨 z -1.60 ≤ −1.5": {"entryDate": bs[a]["d"], "exitDate": bs[b]["d"] if b else None, "exit": bs[b]["o"] if b else None, "why": why if b else "", "size": 1.0, "adds": []}
+S.LIVE_START, S.RULE_START = "2026-12-10", "2026-03-01"
+# 第 1 筆 2.5 倍：100→94（−15%）；抱著那筆不變，回到 100 出場；第 2 筆在「成立後、恢復前」進場 → 2.0 倍；第 3 筆恢復後 → 2.5 倍
+bs = flat8([100, 100, 94, 95, 95, 97, 100, 100, 110, 110])
+v = S.lev8_state(bs, (T(bs, 1), [], []), [], (None, [], []), [])
+assert S.LIVE_START == "2026-12-10" and v["start"] == "2026-03-01"                       # 全域變數還原
+assert v["spans"] == [[bs[2]["d"], bs[6]["d"]]] and not v["on"] and v["dd"] == 0, v      # 94＝−15% 成立、97＝−7.5% 還沒、100 恢復
+a = S.rule_equity
+S.LIVE_START = "2026-03-01"
+e = a(bs, (T(bs, 1), [], []), [], (None, [], []), [], live8=True)
+assert abs(e["eq"] - (1 + 2.5 * .10)) < 1e-4, e                                          # 抱著的單：成立以後倍數不變
+e = a(bs, (T(bs, 4), [T(bs, 1, 3)], []), [], (None, [], []), [], live8=True)               # 1 筆賠 6 點（−15%）出場，第 2 筆 95 進場打 8 折
+z0, e0 = 1 - 2.5 * .06, e
+assert abs(e["eq"] - z0 * (1 + 2.0 * (110 / 95 - 1))) < 1e-3, e
+p2 = dict(T(bs, 4), adds=[{"date": bs[7]["d"], "px": 100.0, "to": 2.5}])
+e2 = a(bs, (p2, [T(bs, 1, 3)], []), [], (None, [], []), [], live8=True)
+q100 = z0 * (1 + 2.0 * (100 / 95 - 1))
+assert abs(e2["eq"] - (q100 + max(z0 * 2.0 / 95, q100 * 2.0 / 100) * 10)) < 1e-3, e2      # 8 折進場的單補口數也只補到 8 折的目標
+n = a(bs, (T(bs, 4), [T(bs, 1, 3)], []), [], (None, [], []), [])
+assert abs(n["eq"] - z0 * (1 + 2.5 * (110 / 95 - 1))) < 1e-3 and "on" not in n, n          # 不開 live8、沒給 cut：標準倍數
+c8 = lambda d: S.cut_at({"spans": [[bs[2]["d"], None]]}, d)
+n = a(bs, (dict(T(bs, 4), cut=True), [T(bs, 1, 3)], []), [], (None, [], []), [], cut=c8)
+assert abs(n["eq"] - e0["eq"]) < 1e-9 and "on" not in n, (n, e0)                           # 給 lev8 的 spans：和自己算狀態的結果一樣
+# 小帳戶 1.5 倍那一份（SMALL_FROM 以後進場才算）：多單 3.75 倍、放空最多 3.75 倍；行情差時一樣只用 0.8 倍、不加大
+keepf, S.swing.SMALL_FROM = S.swing.SMALL_FROM, "2026-03-01"
+n = a(bs, (T(bs, 4), [], []), [], (None, [], []), [], small=True)
+assert abs(n["eq"] - (1 + 3.75 * (110 / 95 - 1))) < 1e-3, n
+n = a(bs, (T(bs, 4), [], []), [], (None, [], []), [], small=True, cut=c8)
+assert abs(n["eq"] - (1 + 2.0 * (110 / 95 - 1))) < 1e-3, n
+r1 = {"entryDate": bs[4]["d"], "entry": 95.0, "exitDate": bs[6]["d"], "exit": 97.0, "why": "放空 2 天到期"}
+assert abs(a(bs, (None, [], []), [r1], (None, [], []), [], small=True)["eq"] - (1 - 3.75 * 2 / 95)) < 1e-3
+sh = {"entryDate": bs[4]["d"], "entry": 95.0, "exitDate": bs[6]["d"], "exit": 97.0, "why": "台指做多進場", "size": 1.0}
+assert abs(a(bs, (None, [], []), [], (None, [sh], []), [], small=True)["eq"] - (1 - 1.25 * 2 / 95)) < 1e-3          # 美國散戶放空不加大
+assert abs(a(bs, (None, [], []), [], (None, [sh], []), [], small=True, cut=c8)["eq"] - (1 - 1.0 * 2 / 95)) < 1e-3   # 行情差 ×0.8
+S.swing.SMALL_FROM = keepf
+# settle8：狀態和照它縮小的多單互相一致；simulate(cut) 只改倍數，進出場和停損不變
+import random as _r
+_r.seed(3); px, bz = 100.0, []
+for i in range(260):
+    o = px; px = max(20.0, px * (1 + _r.gauss(0, .012) - (.012 if 60 < i < 100 else 0))); bz.append({"d": (__import__("datetime").date(2026, 3, 1) + __import__("datetime").timedelta(days=i)).isoformat(), "o": o, "h": max(o, px) * 1.004, "l": min(o, px) * .996, "c": px})
+S.swing.add_atr(bz)
+ev = {}
+for i in range(25, 255, 17):
+    ev.setdefault(i, []).append(("enter", "z", bz[i - 1]["d"])); ev.setdefault(i + 13, []).append(("exit", "外資期貨 z -1.60 ≤ −1.5", bz[i + 12]["d"]))
+R0 = {"txL": S.simulate(bz, ev, +1, topup=True, add=True), "evL": ev, "sizes": {}, "runs": [], "txS": (None, [], [])}
+v, L8 = S.settle8(bz, R0, [])
+assert v["spans"] and v == S.lev8_state(bz, L8, [], R0["txS"], []), v
+assert [(t["entryDate"], t["exitDate"], t["exit"]) for t in L8[1]] == [(t["entryDate"], t["exitDate"], t["exit"]) for t in R0["txL"][1]]
+for t in L8[1] + ([L8[0]] if L8[0] else []):
+    assert bool(t.get("cut")) == S.cut_at(v, t["entryDate"]), t
+assert any(t.get("cut") for t in L8[1]) and not all(t.get("cut") for t in L8[1])
+s8 = S.simulate(bz, ev, +1, topup=True, add=True, small=True, cut=lambda d: S.cut_at(v, d))
+assert all(bool(t.get("cut")) == S.cut_at(v, t["entryDate"]) for t in s8[1])
+run = {"entryDate": bs[4]["d"], "entry": 95.0, "exitDate": bs[6]["d"], "exit": 97.0, "why": "放空 2 天到期"}
+e = a(bs, (None, [T(bs, 1, 3)], []), [run], (None, [], []), [], live8=True)
+assert abs(e["eq"] - z0 * (1 - 2.5 * 1.25 * .8 * 2 / 95)) < 1e-3 and e["on"], e            # 放空也打折
+S.LIVE_START = "2026-12-10"
+# 進場日 → 要不要打折：成立當天收盤之後的下一個開盤才算，恢復當天開盤還算
+sp = {"spans": [["2026-03-03", "2026-03-07"], ["2026-04-01", None]]}
+assert [S.cut_at(sp, d) for d in ("2026-03-03", "2026-03-04", "2026-03-07", "2026-03-08", "2026-04-01", "2026-04-02")] == [False, True, True, False, False, True]
+assert not S.cut_at(None, "2026-03-04") and not S.cut_at({}, "2026-03-04")
+# 推播：開始、恢復各一次；第一次上線是「正常」不推；0050 收盤還沒到不推；推失敗下次再推
+sent, keep = [], S.swing.send
+okk = [True]
+S.swing.send = lambda t, b, p=3: (sent.append((t, b)) or okk[0], "ok")
+def push8(on, dd, tmp_, wait=False, pend=None, ps=None):
+    sent.clear()
+    S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": None, "lastClosed": None}, "txLong": {"pending": pend}}, "postShort": ps,
+              "tx": {"date": "2026-04-02", "close": 40000.0, "atr": 1200.0}, "sox": {"atr": 1.0}, "foreignDay": {"rows": [], "next": 1617}, "sleeves": {}, "usFilter": {"size": .5}, "etf": {"close": 90.0},
+              "lev8": {"on": on, "dd": dd, "peakDate": "2026-03-01", "onAt": -15, "offAt": -5, "k": .8, "wait": wait, "spans": []}}, tmp_)
+    return list(sent)
+t8 = tempfile.mkdtemp()
+os.environ["SWING_CAPITAL"] = "1000000"
+S.swing.THIRDS = 1                                            # 先測不分三份
+assert push8(False, -.01, t8) == [] and push8(False, -.12, t8) == []
+assert push8(True, -.152, t8, wait=True) == []
+okk[0] = False; assert len(push8(True, -.152, t8)) == 1
+okk[0] = True; m = push8(True, -.152, t8)
+assert len(m) == 1 and "行情差：下一筆進場起只用 0.8 倍" in m[0][0] and "（3/1）-15.2%" in m[0][1] and "全倉是 微台 5 口" in m[0][1] and "本來 微台 6 口" in m[0][1] and "1.5 倍" not in m[0][1], m
+assert push8(True, -.09, t8) == []
+m = push8(False, -.049, t8)
+assert len(m) == 1 and m[0][0] == "台指｜恢復平常的口數" and "剩 4.9%" in m[0][1] and "之後進場的單恢復平常的口數" in m[0][1], m
+assert push8(False, -.02, t8) == []
+m = push8(True, -.16, tempfile.mkdtemp(), pend={"action": "enter", "why": "x", "signalDate": "2026-04-02"})
+assert "明天 08:45 做多那筆：微台 2 口" in m[0][1] and "本來 微台 3 口" in m[0][1], m       # 半倉：2.5×0.5＝1.25 倍 → 3 口；0.8 倍 1.0 倍 → 2 口＋正2
+m = push8(True, -.16, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000})
+assert len(m) == 2 and "放空那筆：微台 6 口（本來 微台 7 口）" in m[0][1] and "賣：微台 6 口（資金以 100 萬算，行情差已用 0.8 倍）" in m[1][1], m
+S.swing.THIRDS = 3
+os.environ["SWING_CAPITAL"] = "450000"                        # 小帳戶：1.5 倍先關掉，也只用 0.8 倍
+m = push8(True, -.16, tempfile.mkdtemp())
+assert "小帳戶的 1.5 倍也先關掉" in m[0][1] and "全倉是 微台 2 口" in m[0][1] and "本來 微台 4 口" in m[0][1], m      # 0.8：2.0 倍＝2.3 口；1.5：3.75 倍＝4.3 口
+m = push8(False, -.04, (lambda d: (json.dump({"lev8": "on"}, open(os.path.join(d, "signals_state.json"), "w")), d)[1])(tempfile.mkdtemp()))
+assert m[0][0] == "台指｜恢復 1.5 倍", m
+os.environ.pop("SWING_CAPITAL"); S.swing.send = keep
+print("test_signals 25 OK")
+
+# 26 規則帳戶掉到 −25%／−35% 的推播（2026/12/24）：各推一次，在線附近來回不重複，回升 5 個百分點才解除
+assert [S.acct_level(d, w) for d, w in ((-.249, 0), (-.25, 0), (-.349, 1), (-.35, 1), (-.36, 0), (-.24, 1), (-.201, 1), (-.199, 1), (-.31, 2), (-.299, 2), (-.1, 2), (0, 0))] == [0, 1, 1, 2, 2, 1, 1, 0, 2, 1, 0, 0]
+sent, keep, okk = [], S.swing.send, [True]
+S.swing.send = lambda t, b, p=3: (sent.append((t, b, p)) or okk[0], "ok")
+def pusha(dd, tmp_, wait=False, pend=None, ps=None, short=None, health=True, small=None):
+    sent.clear()
+    S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": short, "lastClosed": None}, "txLong": {"pending": pend}}, "postShort": ps,
+              "tx": {"date": "2027-04-02", "close": 40000.0, "atr": 1200.0}, "sox": {"atr": 1.0}, "foreignDay": {"rows": [], "next": 1617}, "sleeves": {},
+              "health": {"conf": 52, "light": "yellow", "date": "2027-04-01"} if health else None, "ruleAccount": {"start": "2026-12-10", "dd": dd, **({"small": {"dd": small}} if small is not None else {})}, "lev8": {"on": False, "dd": -.01, "wait": wait}, "etf": {"close": 90.0}}, tmp_)
+    return list(sent)
+ta = tempfile.mkdtemp()
+os.environ["SWING_CAPITAL"] = "1000000"                                                     # 標準倍數
+assert pusha(-.24, ta) == [] and pusha(-.26, ta, wait=True) == []
+okk[0] = False; assert len(pusha(-.26, ta)) == 1
+okk[0] = True; m = pusha(-.26, ta)
+assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 25%，要檢查" and "掉了 26.0%，回測最多掉 21.2%" in m[0][1] and "現在 52%，黃燈（4/1）" in m[0][1] and "照常做" in m[0][1] and m[0][2] == 4, m
+assert pusha(-.24, ta) == [] and pusha(-.255, ta) == []
+m = pusha(-.352, ta)
+assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 35%，先暫停" and "新的進場先不要做。" in m[0][1] and "停損照掛" in m[0][1] and m[0][2] == 5, m
+assert pusha(-.33, ta) == [] and pusha(-.36, ta) == []
+assert pusha(-.19, ta) == [] and len(pusha(-.27, ta)) == 1                                  # 解除後再掉下去會再推
+m = pusha(-.40, tempfile.mkdtemp(), pend={"action": "enter", "why": "x", "signalDate": "2027-04-02"}, health=False)
+assert len(m) == 1 and "那筆也是" in m[0][1] and "規則健康檢查" in m[0][1], m                  # 一次掉過兩條線只推暫停；沒有健康檢查資料也不會出錯
+m = pusha(-.40, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000}, short={"action": "enter", "why": "美國散戶 z", "signalDate": "2027-04-02"})
+assert len(m) == 3 and m[0][0].endswith("先暫停") and all(x[1].startswith(S.PAUSED) for x in m[1:]), m   # 暫停中：進場的推播第一行提醒
+m = pusha(-.1, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000})
+assert len(m) == 1 and S.PAUSED not in m[0][1], m
+# 帳戶低於 100 萬看 1.5 倍那一份、100 萬以上看標準倍數；兩份的級數都記，暫停也各看各的（2026/12/25）
+os.environ["SWING_CAPITAL"] = "450000"
+td_ = tempfile.mkdtemp()
+assert pusha(-.18, td_, small=-.29) == []                    # 1.5 倍那一份的檢查線是 −30%
+m = pusha(-.2, td_, small=-.31)
+assert len(m) == 1 and "掉 30%，要檢查" in m[0][0] and "用你的 1.5 倍" in m[0][1] and "掉了 31.0%" in m[0][1] and f"回測最多掉 {-S.HIST['txLong']['acctDDS']:.1f}%" in m[0][1], m
+m = pusha(-.27, td_, small=-.36)
+assert len(m) == 1 and "先暫停" in m[0][0] and json.load(open(os.path.join(td_, "signals_state.json")))["acctS"] == 2 and json.load(open(os.path.join(td_, "signals_state.json")))["acct"] == 1, m
+assert S.paused(td_, 450000) and not S.paused(td_, 1000000) and not S.paused(tempfile.mkdtemp(), 450000)
+os.environ["SWING_CAPITAL"] = "1200000"
+m = pusha(-.27, tempfile.mkdtemp(), small=-.36)
+assert len(m) == 1 and "要檢查" in m[0][0] and "1.5 倍" not in m[0][1], m
+os.environ.pop("SWING_CAPITAL")
+tk = S.track("txLong", None, [], b0, 1, {"dd": -.26, "small": {"dd": -.36}})
+assert tk["level"] == "check" and tk["small"]["level"] == "stop" and "small" not in tk["acct"] and tk["small"]["checkPct"] == -30 and tk["small"]["stopPct"] == tk["stopPct"] == -35, tk
+assert S.track("txLong", None, [], b0, 1, {"dd": -.24, "small": {"dd": -.29}})["small"]["level"] == "ok"
+# 美國散戶放空：口數寫在推播裡；行情差 ×0.8；不夠 1 口但停損不到 15% 就做 1 口
+assert S.retail_lots(1000000, 40000, 1200) == 3 and S.retail_lots(1000000, 40000, 1200, True) == 2 and S.retail_lots(300000, 40000, 1200) == 1 and S.retail_lots(100000, 40000, 1200) == 0
+# 0050 改用小型 0050 期貨：四捨五入；不夠半口改零股；調整後口數沒變就不推
+assert [S.srf_lots(450000, w, 89.25) for w in (.27, .1, .08, 1.0, 0)] == [1, 1, 0, 5, 0] and "零股約 3.6 萬元" in S.srf_text(450000, .08, 89.25)
+def pushe(sl, tmp_, cap="450000"):
+    sent.clear(); os.environ["SWING_CAPITAL"] = cap
+    S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": None, "lastClosed": None}, "txLong": {"pending": None}}, "postShort": None, "tx": {"date": "2027-04-01", "close": 40000.0, "atr": 1200.0},
+              "sox": {"atr": 1.0}, "sleeves": {"tw": {"date": "2027-04-01", "why": "w", **sl}}, "etf": {"close": 89.25}, "lev8": {"on": False, "dd": 0, "wait": False}}, tmp_)
+    os.environ.pop("SWING_CAPITAL"); return list(sent)
+m = pushe({"action": "buy", "held": 0.0, "weight": .27}, tempfile.mkdtemp())
+assert len(m) == 1 and "08:45" in m[0][0] and "買進小型 0050 期貨" in m[0][0] and "買：小型 0050 期貨 1 口，約帳戶的 27%" in m[0][1], m
+assert pushe({"action": "adjust", "held": .27, "weight": .21}, tempfile.mkdtemp()) == []                     # 都是 1 口：不吵
+m = pushe({"action": "adjust", "held": .27, "weight": .5}, tempfile.mkdtemp())
+assert len(m) == 1 and "調整到：小型 0050 期貨 3 口" in m[0][1], m
+m = pushe({"action": "sell", "held": .27, "weight": 0.0}, tempfile.mkdtemp())
+assert len(m) == 1 and "賣出小型 0050 期貨" in m[0][0] and "全部出場" in m[0][1], m
+# night_free：這段夜盤沒抱單、隔天開盤也沒有、不抱 0050 才算完全空手
+tr = lambda a, b, why="外資": {"entryDate": a, "exitDate": b, "why": why}
+nf = lambda sy, etf=None: S.night_free("2027-04-01", "2027-04-02", sy, etf or {})
+assert nf([(None, [])]) and nf([(None, [tr("2027-03-01", "2027-04-01")])]) and nf([(None, [])], {"2027-04-01": .3})
+assert not nf([(None, [tr("2027-03-01", "2027-04-02")])])                    # 隔天 08:45 才出場：晚上還抱著
+assert not nf([(None, [tr("2027-04-02", "2027-04-09")])]) and not nf([({"entryDate": "2027-04-01"}, [])]) and not nf([(None, [])], {"2027-04-02": .3})
+S.swing.send = keep
+print("test_signals 26 OK")
+
+# 27 美國散戶 z 的預估（retail.next，2026/12/24）：週三公布的先給頁面看，規則照舊週六才用
+from datetime import date as _d, datetime as _dt, timedelta as _td, timezone as _tz
+import random
+random.seed(5)
+base = {(_d(2026, 12, 8) - _td(days=7 * i)).isoformat(): 15000 + random.gauss(0, 3000) for i in range(80)}
+base["2026-12-08"] = 16000
+tp = _tz(_td(hours=8))
+def nr(extra, seen, t):
+    n = {**base, **extra}
+    ZU = S.retail_z(S.weekly_cftc(n, seen, t))
+    return S.next_retail(n, seen, ZU), ZU
+sn = {"2026-12-14": "2026-12-17", "2026-12-16": "2026-12-19", "2026-12-21": "2026-12-24"}
+x, ZU = nr({"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 5000}, sn, _dt(2026, 12, 24, 8, 0, tzinfo=tp))
+assert max(ZU) == "2026-12-16" and x["report"] == "2026-12-21" and x["final"] and (x["useAt"], x["act"], x["actTw"]) == ("2026-12-26", "2026-12-28", "2026-12-28"), x
+x2, ZU2 = nr({"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 5000}, sn, _dt(2026, 12, 26, 6, 0, tzinfo=tp))
+assert x2 is None and round(ZU2["2026-12-21"], 2) == x["z"] < 0, (x2, x)                       # 週六開始算，數字就是之前的預估
+x, ZU = nr({"2026-12-14": 9000}, {"2026-12-14": "2026-12-17"}, _dt(2026, 12, 17, 8, 0, tzinfo=tp))
+assert x["report"] == "2026-12-14" and not x["final"] and x["act"] == "2026-12-21", x          # 平常：週五還會有一份
+assert nr({"2026-12-14": 9000, "2026-12-16": 9100}, {"2026-12-14": "2026-12-17", "2026-12-16": "2026-12-19"}, _dt(2026, 12, 19, 5, 20, tzinfo=tp))[0] is None
+y = {"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 10384, "2026-12-28": 11000, "2026-12-30": 12000}
+assert nr(y, {**sn, "2026-12-28": "2026-12-31", "2026-12-30": "2027-01-05"}, _dt(2027, 1, 5, 8, 0, tzinfo=tp))[0] is None   # 元旦延到週一才公布的那份不會用到
+assert nr({}, {}, None)[0] is None and S.next_retail({}, {}, {}) is None
+print("test_signals 27 OK")

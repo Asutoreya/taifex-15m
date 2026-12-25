@@ -11,7 +11,7 @@ def adj(sym):
         c=float(r['close']); k=float(r['adjclose'])/c if c else 1
         out[r['date']]=(float(r['open'])*k,float(r['adjclose']))
     return out
-T=tx_rows(); END='2026-12-22'
+T=tx_rows(); END='2026-12-24'
 TX=S.add_ma(swing.add_atr([{'d':d,'o':T[d][0],'h':T[d][1],'l':T[d][2],'c':T[d][3]} for d in sorted(T)]))
 SX=swing.add_atr([{'d':d,'o':SOX[d][0],'h':SOX[d][1],'l':SOX[d][2],'c':SOX[d][3]} for d in sorted(SOX)])
 e0=etf_yahoo('0050'); ES=S.etf_state([{'d':d,'c':e0[d][3],'a':e0[d][3]} for d in sorted(e0)])
@@ -23,13 +23,20 @@ def filt(d):
     return _f[d]
 NOF=lambda d:{'skip':False,'half':False,'size':1.,'text':''}
 DAY1=foreign.day_changes(foreign.load(R+'data/foreign.csv'))   # 外資單日變化：放空第 1 天大量回補 → 只放空 1 天（2026/12/23 起；D1=None＝以前一律 2 天）
-def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU,D1=DAY1):
-    S.LIVE_START=start; tx=[b for b in TX if b['d']<=end]; sx=[b for b in SX if b['d']<=end]
-    return S.run_rules(tx,sx,ZT,ZO,ZU,f,D1),tx,sx
+def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU,D1=DAY1,cut8=True,small=False):
+    """cut8＝行情差（規則帳戶離高點 15%）的單只用 0.8 倍（2026/12/25 起是正式規則；False＝以前）；small＝帳戶低於 100 萬那一份（1.5 倍、最多 3.75 倍；當作一開始就有）。"""
+    S.LIVE_START=S.RULE_START=start; tx=[b for b in TX if b['d']<=end]; sx=[b for b in SX if b['d']<=end]
+    Q=S.run_rules(tx,sx,ZT,ZO,ZU,f,D1); es=[e for e in ES if e['d']<=end]; v8,L=S.settle8(tx,Q,es) if cut8 else (None,Q['txL'])
+    if small:
+        keep,swing.SMALL_FROM=swing.SMALL_FROM,'2000-01-01'; L=S.simulate(tx,Q['evL'],+1,start=start,sizes=Q['sizes'],topup=True,add=True,small=True,cut=lambda d:S.cut_at(v8,d)); swing.SMALL_FROM=keep
+    Q.update(txL=L,v8=v8,small=small); return Q,tx,sx
 def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=False,add=True,top=True,start='2018-08-09',cost=2.,min_etf=1e4,swv=None,hard=True,post_k=1.25):
     """台灣帳戶：逐日算帳。回傳 (淨值/本金, 每日持有敘述)。"""
     ix={b['d']:i for i,b in enumerate(tx)}; s=bisect.bisect_left([b['d'] for b in tx],start)
-    L_=R_['txL'][1]+([dict(R_['txL'][0],exitDate=None,exit=None,why='',full=R_['txL'][0]['lev'],lev=swing.size_lev(R_['txL'][0]['lev'],R_['txL'][0]['size']))] if R_['txL'][0] else [])
+    L_=R_['txL'][1]+([dict(R_['txL'][0],exitDate=None,exit=None,why='',full=R_['txL'][0]['lev'],lev=swing.size_lev(R_['txL'][0]['lev'],R_['txL'][0]['size'],R_['txL'][0].get('mx')))] if R_['txL'][0] else [])
+    def tk(d):       # 這天進場的單用幾倍（行情差 0.8、小帳戶 1.5、其他 1）
+        if S.cut_at(R_.get('v8'),d): return swing.CUT_K,99.
+        return (swing.SMALL_K,swing.SMALL_MAX) if R_.get('small') else (1.,99.)
     ent={t['entryDate']:t for t in L_}; shs={r['entryDate']:r for r in R_['runs']} if short else {}
     rs={t['entryDate']:t for t in R_['txS'][1]+([dict(R_['txS'][0],exitDate=None,exit=None,why='')] if R_['txS'][0] else [])} if retail else {}
     sysm=R_['longs']+([(R_['txS'][0],R_['txS'][1])] if retail else [])
@@ -70,9 +77,10 @@ def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=F
         for tab,kind in ((shs,'post'),(rs,'retail')):
             if d in tab and not sh:
                 sh=tab[d]; at=p['atr']
-                if kind=='post': sq=np.floor(eq*swing.lev_cap(o,at)*post_k/(o*mult)+1e-9)
+                k_,mx_=tk(d)
+                if kind=='post': sq=np.floor(eq*min(swing.lev_cap(o,at,swing.LEV*k_,swing.RISK*k_)*post_k,mx_)/(o*mult)+1e-9)
                 else:
-                    sq=np.floor(eq*min(1.25,.075/(2*at/o))/(o*mult)); sq=1. if sq==0 and 2*at*mult<=.15*eq else sq
+                    sq=np.floor(eq*min(1.25,.075/(2*at/o))*min(k_,1.)/(o*mult)); sq=1. if sq==0 and 2*at*mult<=.15*eq else sq
                 if sq==0 and kind=='post': sx_=eq; eq-=eq*.0005
                 elif sq==0: sh=None
                 else: eq-=sq*cost*mult
