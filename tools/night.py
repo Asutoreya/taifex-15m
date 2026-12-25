@@ -5,7 +5,7 @@
 2. 美股開盤（台北夏令 21:30、冬令 22:30）那一分鐘的台指開盤價，和開盤 30 分鐘後的價格差超過 0.15 × ATR20 → 順著那個方向進場。
 3. 停損 0.75 ATR；1 口微台停損一次會賠超過本金 2% 就把停損縮到 0.5 ATR，還是不夠就不做。沒有停利。
 4. 隔天 08:45 開盤平倉，不留到日盤。
-5. 停用線：累計損益從高點回落 5 ATR（STOP_DD）→ 停止推播、重新檢查。
+5. 停用線：累計損益從高點回落 5 ATR（STOP_DD）→ 停止推播、重新檢查。另外和早盤跳空單合計從高點賠掉帳戶 15% → 兩招都停（gap10.both()，2026/12/25 起）。
 
 回測 2017/5～2026/12：101 筆、勝率 60%、平均每筆 +0.14 ATR（已扣成本）、最多連虧 4 筆、最大回落 2.4 ATR；停損 0.5 ATR 版 56%、+0.12。
 
@@ -189,7 +189,7 @@ def section(data_dir, tx, free, out):
     r = lambda k: int(round(k * a))
     return {"start": START, "k": {"move": MOVE_K, "sl": SL_K, "slS": SL_SMALL, "risk": RISK, "mult": swing.MULT, "late": LATE_M},
             "next": {"date": d, "kind": kind, "why": why, "open": o, "at": t, "atr": a, "thr": r(MOVE_K), "sl": r(SL_K), "slS": r(SL_SMALL)},
-            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(x) for x in T[-5:]], "stats": gap10.stats(T, START), "statsS": gap10.stats(T, START, "rS"),
+            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(x) for x in T[-5:]], "stats": gap10.stats(T, START), "statsS": gap10.stats(T, START, "rS"), "live": gap10.live_rows(T, START),
             "push": {k: chk[k] for k in ("date", "status", "why", "at", "dir", "entry", "morning") if k in chk} or None}
 
 
@@ -271,6 +271,8 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
     capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
     if gap10.mine(sig.get("night"), capital, tx.get("atr")).get("stop"):
         return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
+    if gap10.both_off(data_dir, sig, capital):
+        return done("paused", gap10.BOTH_WHY)
     if signals.paused(data_dir, capital):
         return done("paused", "規則帳戶掉超過 35%，現在是暫停")
     while wait and clock() < at(t, 8):

@@ -1306,6 +1306,15 @@ def notify(out, data_dir):
                     if not ok:
                         continue
                 st[k] = "stop"
+    b, bk = gap10.both(out, capital), gap10.both_key()      # 兩招合計從高點賠掉帳戶 15%：推一次，兩招都停（2026/12/25 起）。狀態檔只記「停了」，不寫賠幾 %（會看出資金）
+    if b["stop"] and st.get("flat2") != bk:
+        ok, r = swing.send("台指｜兩招空手單先停用", f"早盤跳空單和夜盤單合計 {b['n']} 筆，從高點最多賠掉帳戶的 {-b['maxDD'] * 100:.1f}%，超過停用線 {gap10.BOTH_LINE * 100:.0f}%\n"
+                           "之後兩種單都不再推，檢查過才會恢復；昨晚的夜盤單如果還在，照原本的停損和 08:45 平倉；其他規則照常", 5)
+        out.setdefault("push", {})["flat2"] = r
+        if ok:
+            st["flat2"] = bk
+    elif st.get("flat2") not in (None, bk):                    # 檢查完改了 START：舊的記號拿掉
+        st.pop("flat2")
     rm = roll_msg(out)                              # 明天結算：手上有期貨就提醒換月（以前沒有提醒，2026/12/25 起）
     if rm and st.get("roll") != rm[0]:
         ok, r = swing.send(rm[1], rm[2], 5)

@@ -137,6 +137,11 @@ check("規則有部位 → 不做", go(sig=S(L={"pos": {"x": 1}}))["status"] == 
 check("停用線到了 → 不推", go(sig={**S(), "gap10": {"stats": {"stop": True}}})["status"] == "paused" and not sent)
 check("停用線看自己的版本：40 萬做 0.5 ATR，只有 0.75 那個停用 → 照推", go(sig={**S(), "gap10": {"stats": {"stop": True}, "statsS": {"stop": False}}})["status"] == "signal" and len(sent) == 1)
 check("一張成交要取消另一張", "一張成交，另一張馬上取消" in sent[0][1])
+bad2 = {**S(), "gap10": {"stats": {}, "live": [[f"2027-01-{i:02d}", 1400.0, -.78, -.53] for i in range(4, 9)]}, "night": {"stats": {}, "live": [[f"2027-01-{i:02d}", 1400.0, -.78, -.53] for i in range(4, 9)]}}
+r = go(sig=bad2)
+check("兩招合計賠超過帳戶 15% → 不推；公開檔只寫停用，不寫賠幾 %", r["status"] == "paused" and "合計" in r["why"] and "15%" in r["why"] and not sent and "18" not in open(os.path.join(tmp, "gap10.json"), encoding="utf-8").read())
+check("以前碰過合計停用線 → 之後漲回來、換資金也不會自己恢復", go(state={"flat2": gap10.both_key()})["status"] == "paused" and not sent)
+check("檢查完改了 START → 舊的記號失效，照常推", go(state={"flat2": "2026-12-01|2026-12-01"})["status"] == "signal" and len(sent) == 1)
 os.environ["SWING_SMALL"] = "0"
 check("規則帳戶 −35% 暫停中 → 不推", go(state={"acct": 2})["status"] == "paused" and not sent)
 os.environ["SWING_SMALL"] = "1"
@@ -213,6 +218,26 @@ sec = {"stats": {"stop": False, "v": 1}, "statsS": {"stop": True, "v": 2}}
 check("看自己在做的版本：40 萬＝0.5 ATR、300 萬＝0.75 ATR；沒有 0.5 的就用 0.75", gap10.mine(sec, 400000, 1443.5)["v"] == 2 and gap10.mine(sec, 3000000, 1443.5)["v"] == 1
       and gap10.mine({"stats": {"v": 1}}, 400000, 1443.5)["v"] == 1 and gap10.mine(None, 400000, None) == {})
 check("0.5 ATR 版本另外算", gap10.stats(back, key="rS")["cum"] == -5 and gap10.stats(back, key="rS")["maxDD"] == -14)
+# 9. 兩招合計停用線（帳戶的 15%）
+F = lambda g=(), n=(), atr=1000.0: {"tx": {"atr": atr}, "gap10": {"live": [list(x) for x in g]}, "night": {"live": [list(x) for x in n]}}
+b = gap10.both(F([("2027-01-04", 1000.0, -.8, -.6)], [("2027-01-04", 1000.0, -.8, -.6)]), 400000)
+check("40 萬、ATR 1000 做 1 口 0.75 ATR：兩筆各賠 0.8 ATR＝帳戶的 4%", b == {"n": 2, "cum": -.04, "dd": -.04, "maxDD": -.04, "stop": False})
+b = gap10.both(F([("2027-01-04", 1416.2, -.8, -.6)], atr=1416.2), 400000)
+check("40 萬、ATR 1416 只能做 0.5 ATR 停損 → 用 rS 那個版本", abs(b["cum"] + .6 * 1416.2 * 10 / 400000) < 1e-4)
+check("60 萬、ATR 1416 做 1 口 0.75 ATR；300 萬做 5 口", abs(gap10.both(F([("2027-01-04", 1416.2, -.8, -.6)]), 600000)["cum"] + .8 * 14162 / 600000) < 1e-4
+      and abs(gap10.both(F([("2027-01-04", 1416.2, -.8, -.6)]), 3000000)["cum"] + .8 * 14162 * 5 / 3000000) < 1e-4)
+check("20 萬連 1 口都做不到 → 不算", gap10.both(F([("2027-01-04", 1416.2, -.8, -.6)]), 200000)["n"] == 0)
+b = gap10.both(F([("2027-01-04", 1000.0, 2.0, 2.0), ("2027-01-05", 1000.0, 1.0, 1.0)], [("2027-01-04", 1000.0, -2.0, -2.0)]), 400000)
+check("同一天先算早盤單、再算夜盤單", b["maxDD"] == -.05 and b["cum"] == .025 and b["dd"] == -.025)
+loss = lambda n, r=-.8, d0=1: [(f"2027-02-{i:02d}", 1000.0, r, r) for i in range(d0, d0 + n)]
+check("剛好 15% 就停、差一點不停", gap10.both(F(loss(3, -1.0), loss(3, -1.0)), 400000)["stop"] and not gap10.both(F(loss(3, -.99), loss(3, -.99)), 400000)["stop"])
+b = gap10.both(F(loss(4, -1.0) + [("2027-02-20", 1000.0, 9.0, 9.0)], loss(3, -1.0)), 400000)
+check("停用以後漲回來還是停用", b["stop"] and b["dd"] == 0)
+b = gap10.both(F(loss(2, .1), loss(12, -.5)), 1000000)
+check("夜盤單自己掉 5 ATR 先停用 → 之後那幾筆沒做，不算進合計", b["n"] == 12 and abs(b["cum"] - (2 * .1 - 10 * .5) * 1000 * 10 * 2 / 1000000) < 1e-9)
+check("沒有資料也不會當掉", gap10.both({}, 400000) == {"n": 0, "cum": 0.0, "dd": 0.0, "maxDD": 0.0, "stop": False} and gap10.both({"tx": {}, "gap10": None, "night": None}, 400000)["n"] == 0)
+check("記號用程式裡的 START，不看 signals.json", gap10.both_key() == "2026-12-28|2026-12-28" and gap10.both_off(tmp, {"gap10": None, "night": None}, 400000) is False)
+check("實戰清單只放 START 以後的單", gap10.live_rows([{"d": "2026-12-20", "atr": 1000.04, "r": 1, "rS": 2}, {"d": "2026-12-28", "atr": 1000.04, "r": -.1, "rS": -.2}]) == [["2026-12-28", 1000.0, -.1, -.2]])
 check("夜盤還沒收完 → 門檻先不算", gap10.day_ref(bars("2026-12-24", base) + bars("2026-12-24", [("23:45", 1, 1, 1, 1)], ses="night"), "2026-12-24") is None)
 check("夜盤收完 → 有 05:00 收盤", gap10.day_ref(bars("2026-12-24", base) + night("2026-12-25", 38162), "2026-12-24") == 38162)
 check("auto：看時間決定模式", gap10.auto(D("2026-12-28T09:57")) == "entry" and gap10.auto(D("2026-12-28T13:37")) == "exit" and gap10.auto(D("2026-12-28T12:00")) == "")
