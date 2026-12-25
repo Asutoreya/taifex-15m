@@ -1220,6 +1220,30 @@ def acct_msg(out, lv, capital=0):
 PAUSED = "⚠ 規則帳戶（照你的倍數算）掉超過 35%，現在是暫停：檢查完再決定要不要做這筆"
 
 
+def roll_msg(out):
+    """下一個交易日是台指結算日，而且規則手上有（或那天要進場）期貨 → (結算日, 標題, 內文)；不用提醒就回傳 None。
+    K 線資料從結算日 08:45 起用下個月的合約、停損價不跟著價差移（回測就是這樣算；停損跟著價差移的結果一樣，都是 108.5%）。"""
+    d = mktdays.next_day(out["tx"]["date"])
+    if not gap10.settle_day(d):
+        return None
+    act = lambda x: (x.get("pending") or {}).get("action")
+    L, H = out["systems"]["txLong"], out["systems"]["txShort"]
+    ps, tw = out.get("postShort") or {}, (out.get("sleeves") or {}).get("tw") or {}
+    have = [n for n, ok in (("台指多單", L.get("pos") and act(L) != "exit"), ("外資轉空後的空單", ps.get("status") == "hold"),
+                            ("台指空單", H.get("pos") and act(H) != "exit"), ("小型 0050 期貨", tw.get("held") and tw.get("want"))) if ok]
+    new = act(L) == "enter" or act(H) == "enter" or ps.get("status") == "pending" or (tw.get("want") and not tw.get("held"))
+    if not have and not new:
+        return None
+    m1, m2 = int(d[5:7]), int(d[5:7]) % 12 + 1
+    lines = []
+    if have:
+        lines += ["規則手上有：" + "、".join(have), f"明天 08:45 開盤把 {m1} 月的平掉、同時做同方向的 {m2} 月，口數一樣；不換的話 13:30 會自動結清，部位就沒了",
+                  f"停損單也重掛在 {m2} 月，價位照推播的數字，不用加減兩個月的價差"]
+    if new:
+        lines.append(f"明天開盤要新進場的單，直接做 {m2} 月")
+    return d, f"台指｜明天結算：08:45 換到 {m2} 月" if have else f"台指｜明天結算：新進場的單做 {m2} 月", "\n".join(lines)
+
+
 def notify(out, data_dir):
     """費半與做空的進出場推播（台指做多由 swing.py 推）。"""
     sp = os.path.join(data_dir, "signals_state.json")
@@ -1267,22 +1291,27 @@ def notify(out, data_dir):
             out.setdefault("push", {})["gap"] = r
             if ok:
                 st["gap"] = k
-    gs = ((out.get("gap10") or {}).get("stats") or {})
-    if gs.get("stop") and st.get("gap10") != "stop":        # 空手日跳空單碰到停用線：推一次，之後 gap10.py 不再推進場
-        ok, r = swing.send("台指｜空手日跳空單先停用", f"{gs['n']} 筆累計 {gs['cum']:+.1f} ATR，從高點回落 {-gs['dd']:.1f} ATR，超過停用線 {-gs['line']:.0f} ATR\n之後不再推這種單；其他規則照常", 4)
-        out.setdefault("push", {})["gap10"] = r
+    # 跳空單、夜盤單碰到停用線：推一次，之後 gap10.py、night.py 不再推進場。0.75 和 0.5 ATR 兩個版本各記各的，只推自己帳戶在做的那個
+    for key, name in (("gap10", "空手日跳空單"), ("night", "空手時的夜盤單")):
+        sec = out.get(key) or {}
+        own = gap10.mine(sec, capital, out["tx"].get("atr"))
+        for sfx in ("", "S"):
+            x, k = sec.get("stats" + sfx) or {}, key + sfx
+            if not x.get("stop"):
+                st.pop(k, None)
+            elif st.get(k) != "stop":
+                if x is own:
+                    ok, r = swing.send(f"台指｜{name}先停用", f"{x['n']} 筆累計 {x['cum']:+.1f} ATR，最多從高點回落 {-x['maxDD']:.1f} ATR，超過停用線 {-x['line']:.0f} ATR\n之後不再推這種單，檢查過才會恢復；其他規則照常", 4)
+                    out.setdefault("push", {})[key] = r
+                    if not ok:
+                        continue
+                st[k] = "stop"
+    rm = roll_msg(out)                              # 明天結算：手上有期貨就提醒換月（以前沒有提醒，2026/12/25 起）
+    if rm and st.get("roll") != rm[0]:
+        ok, r = swing.send(rm[1], rm[2], 5)
+        out.setdefault("push", {})["roll"] = r
         if ok:
-            st["gap10"] = "stop"
-    elif not gs.get("stop"):
-        st.pop("gap10", None)
-    ns = ((out.get("night") or {}).get("stats") or {})
-    if ns.get("stop") and st.get("night") != "stop":        # 夜盤單碰到停用線：推一次，之後 night.py 不再推進場
-        ok, r = swing.send("台指｜空手時的夜盤單先停用", f"{ns['n']} 筆累計 {ns['cum']:+.1f} ATR，從高點回落 {-ns['dd']:.1f} ATR，超過停用線 {-ns['line']:.0f} ATR\n之後不再推這種單；其他規則照常", 4)
-        out.setdefault("push", {})["night"] = r
-        if ok:
-            st["night"] = "stop"
-    elif not ns.get("stop"):
-        st.pop("night", None)
+            st["roll"] = rm[0]
     ps = out.get("postShort")
     v8 = out.get("lev8")
     if v8 and not v8["wait"]:                       # 行情差：開始、恢復各推一次

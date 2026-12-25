@@ -135,6 +135,8 @@ check("休市日不做", go("2026-12-25T10:00:20") is None and not sent)
 check("規則資料不是前一個交易日 → 不推", go(sig={**S(), "tx": {"date": "2026-12-23", "atr": 1443.5}})["status"] == "nodata" and not sent)
 check("規則有部位 → 不做", go(sig=S(L={"pos": {"x": 1}}))["status"] == "busy" and not sent)
 check("停用線到了 → 不推", go(sig={**S(), "gap10": {"stats": {"stop": True}}})["status"] == "paused" and not sent)
+check("停用線看自己的版本：40 萬做 0.5 ATR，只有 0.75 那個停用 → 照推", go(sig={**S(), "gap10": {"stats": {"stop": True}, "statsS": {"stop": False}}})["status"] == "signal" and len(sent) == 1)
+check("一張成交要取消另一張", "一張成交，另一張馬上取消" in sent[0][1])
 os.environ["SWING_SMALL"] = "0"
 check("規則帳戶 −35% 暫停中 → 不推", go(state={"acct": 2})["status"] == "paused" and not sent)
 os.environ["SWING_SMALL"] = "1"
@@ -148,6 +150,20 @@ check("行情日期不對 → nodata", go(q=quote("2026-12-24", {"08:46": 38600,
 def boom(): raise RuntimeError("x")
 check("行情抓不到 → nodata、不當掉", go(q=boom)["status"] == "nodata" and not sent)
 check("第二次還抓不到 → 請使用者自己看，寫出門檻", go("2026-12-28T10:03:20", q=boom)["status"] == "nodata" and len(sent) == 1 and "38,451 以上或 37,873 以下" in sent[0][1])
+m = sent[0][1]
+check("自己看：40 萬寫 0.5 ATR 的停損和口數、13:44 平倉", "微台 1 口。停損 722 點（0.5 ATR）、停利 2,165 點" in m and "13:44 前平倉" in m and "結算" not in m)
+r = gap10.run_entry(tmp, now=Clk("2026-12-28T10:08:20"), fetch=boom, sleep=lambda n: None)
+check("自己看：同一天只推一次", r["warned"] and len(sent) == 1)
+sent.clear(); gap10.run_exit(tmp, now=D("2026-12-28T13:22:30"), fetch=boom); check("自己看的那天：13:22 不是結算日，還不推", not sent)
+gap10.run_exit(tmp, now=D("2026-12-28T13:37:20"), fetch=boom); gap10.run_exit(tmp, now=D("2026-12-28T13:40:20"), fetch=boom)
+check("自己看的那天也提醒平倉，只推一次", len(sent) == 1 and "13:44 前平倉" in sent[0][0] and "沒做就不用管" in sent[0][1])
+SD0 = {**S(), "tx": {"date": "2027-01-19", "atr": 1443.5}}
+go("2027-01-20T10:03:20", q=boom, sig=SD0, night_t="2027-01-20 04:45")
+check("自己看：結算日寫 13:29、看今天到期的那個月", "13:29 前平倉" in sent[0][1] and "今天到期的那個月" in sent[0][1])
+sent.clear(); gap10.run_exit(tmp, now=D("2027-01-20T13:22:30"), fetch=boom); check("自己看：結算日 13:22 就提醒", len(sent) == 1 and "13:29 前平倉" in sent[0][0])
+os.environ["SWING_CAPITAL"] = "200000"; go("2026-12-28T10:03:20", q=boom); check("自己看：資金不夠 1 口就不推", not sent); os.environ.pop("SWING_CAPITAL")
+QL = {**Q, "ticks": [x for x in Q["ticks"] if x[0] >= "09:10"]}
+check("行情從 09:10 才開始 → 不拿它當開盤價", go(q=QL)["why"] == "沒有 08:45 開盤那一分鐘的價格" and not sent)
 old_night = gap10._night
 gap10._night = lambda: None
 check("夜盤收盤沒有 → nodata", go(night_t="2026-12-25 03:45")["status"] == "nodata" and not sent)
@@ -191,6 +207,12 @@ check("做空停利", gap10.replay([("2026-12-28 10:00", 38730, 38740, 36000, 36
 T = [{"d": "2026-12-20", "r": 9}] + [{"d": f"2027-01-{i:02d}", "r": -1.0} for i in range(4, 9)]
 s = gap10.stats(T)
 check("停用線：從高點回落 5 ATR", s["n"] == 5 and s["cum"] == -5 and s["stop"] and not gap10.stats(T[:-1])["stop"])
+back = T + [{"d": "2027-01-11", "r": 3.0, "rS": -9}, {"d": "2027-01-12", "r": 1.5, "rS": 9}]
+check("停用以後漲回來也不會自己恢復", gap10.stats(back)["dd"] == -.5 and gap10.stats(back)["stop"] and gap10.stats(back)["maxDD"] == -5)
+sec = {"stats": {"stop": False, "v": 1}, "statsS": {"stop": True, "v": 2}}
+check("看自己在做的版本：40 萬＝0.5 ATR、300 萬＝0.75 ATR；沒有 0.5 的就用 0.75", gap10.mine(sec, 400000, 1443.5)["v"] == 2 and gap10.mine(sec, 3000000, 1443.5)["v"] == 1
+      and gap10.mine({"stats": {"v": 1}}, 400000, 1443.5)["v"] == 1 and gap10.mine(None, 400000, None) == {})
+check("0.5 ATR 版本另外算", gap10.stats(back, key="rS")["cum"] == -5 and gap10.stats(back, key="rS")["maxDD"] == -14)
 check("夜盤還沒收完 → 門檻先不算", gap10.day_ref(bars("2026-12-24", base) + bars("2026-12-24", [("23:45", 1, 1, 1, 1)], ses="night"), "2026-12-24") is None)
 check("夜盤收完 → 有 05:00 收盤", gap10.day_ref(bars("2026-12-24", base) + night("2026-12-25", 38162), "2026-12-24") == 38162)
 check("auto：看時間決定模式", gap10.auto(D("2026-12-28T09:57")) == "entry" and gap10.auto(D("2026-12-28T13:37")) == "exit" and gap10.auto(D("2026-12-28T12:00")) == "")

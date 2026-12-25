@@ -6,7 +6,7 @@
 3. 10:00 的價格還在開盤價的同一側（往上跳空要高於開盤、往下要低於開盤）→ 順著跳空方向進場。
 4. 停損 0.75 ATR、停利 1.5 ATR，都沒碰到就 13:44 平倉（結算日 13:29），不留倉。
 5. 口數：停損一次最多賠本金 2%（RISK）。1 口都不夠時停損縮到 0.5 ATR 再算；還是不夠就不做。
-6. 停用線：累計損益從高點回落 5 ATR（STOP_DD）→ 停止推播、重新檢查。
+6. 停用線：累計損益從高點回落 5 ATR（STOP_DD）→ 停止推播、重新檢查；之後帳面漲回來也不會自己恢復（要恢復就把 START 改成檢查完那天）。
 
 用法：
   python tools/gap10.py entry [--dry]   09:56 由 clock.yml 觸發；等到 10:00 過幾秒再抓價，有訊號就推播，寫 data/gap10.json
@@ -98,16 +98,24 @@ def size(capital, atr):
     return 0, SL_SMALL
 
 
-def stats(trades, start=START):
-    """實戰成績（ATR 單位，已扣成本）：只算 start 以後的單。"""
+def stats(trades, start=START, key="r"):
+    """實戰成績（ATR 單位，已扣成本）：只算 start 以後的單。key="rS"＝停損 0.5 ATR 那個版本（資金小的帳戶做的）。
+    stop：曾經從高點掉 STOP_DD 就一直是停用（以前只看現在的回檔，漲回來會不聲不響又開始推，2026/12/25 修正）。"""
     cum = peak = dd = mdd = 0.0
     n = w = 0
     for t in trades:
         if t["d"] < start:
             continue
-        n += 1; w += t["r"] > 0
-        cum += t["r"]; peak = max(peak, cum); dd = cum - peak; mdd = min(mdd, dd)
-    return {"n": n, "wins": w, "cum": round(cum, 2), "dd": round(dd, 2), "maxDD": round(mdd, 2), "line": -STOP_DD, "stop": dd <= -STOP_DD}
+        r = t.get(key, t["r"])
+        n += 1; w += r > 0
+        cum += r; peak = max(peak, cum); dd = cum - peak; mdd = min(mdd, dd)
+    return {"n": n, "wins": w, "cum": round(cum, 2), "dd": round(dd, 2), "maxDD": round(mdd, 2), "line": -STOP_DD, "stop": mdd <= -STOP_DD}
+
+
+def mine(sec, capital, atr):
+    """signals.json 的 gap10／night → 這個帳戶真正在做的那個版本（停損 0.75 或 0.5 ATR）的成績。"""
+    sec = sec or {}
+    return (sec.get("statsS") if atr and size(capital, atr)[1] == SL_SMALL else None) or sec.get("stats") or {}
 
 
 # ---------- 用 15 分K 重算每一天（收盤後） ----------
@@ -206,7 +214,7 @@ def section(data_dir, tx, busy, out):
     keep = lambda h: {k: h[k] for k in ("d", "dir", "gap", "thr", "open", "ref", "p10", "entry", "exit", "how", "pts", "r", "exitS", "howS", "ptsS", "rS") if k in h}
     return {"start": START, "k": {"gap": GAP_K, "sl": SL_K, "slS": SL_SMALL, "tp": TP_K, "risk": RISK, "mult": swing.MULT},
             "next": {"date": nxt, "busy": why, "ref": ref, "settle": settle_day(nxt), "atr": a, **levels(ref, a)},
-            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(t) for t in T[-8:]], "stats": stats(T),
+            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(t) for t in T[-8:]], "stats": stats(T), "statsS": stats(T, key="rS"),
             "push": {k: chk[k] for k in ("date", "status", "why", "at", "exitAt") if k in chk} or None}
 
 
@@ -327,7 +335,7 @@ def entry_msg(c, capital):
     return f"台指｜空手日跳空單：現在{act}微台 {q} 口", "\n".join(
         [a1, f"參考價 {f0(e)}；10:20 以後就不要追",
          f"停損 {f0(e - d * sl)}（{k:g} ATR，{f0(sl)} 點，{q} 口約賠 {f0(sl * swing.MULT * q)} 元）",
-         f"停利 {f0(e + d * tp)}（{TP_K:g} ATR，很少碰到）",
+         f"停利 {f0(e + d * tp)}（{TP_K:g} ATR，很少碰到）。停損、停利一張成交，另一張馬上取消",
          f"都沒碰到：{end} 前平倉，不留倉。13:40 左右會再提醒" if not c.get("settle") else f"都沒碰到：{end} 前平倉（今天結算），不留倉。13:25 左右會再提醒",
          f"（資金以 {capital / 10000:,.0f} 萬算，停損一次最多賠 {RISK * 100:.0f}%）"])
 
@@ -340,6 +348,8 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
     p = os.path.join(data_dir, "gap10.json")
     old = read_json(p, {}) or {}
     c = {"date": day, "status": "", "dir": 0, "why": ""}
+    if old.get("date") == day and old.get("warned"):
+        c["warned"] = True                      # 「自己看」已經推過，同一天不再推
 
     def done(status, why="", **k):
         c.update(status=status, why=why, at=clock().strftime("%H:%M"), **k)
@@ -359,10 +369,10 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
     why = busy_today(sig)
     if why:
         return done("busy", why)
-    if ((sig.get("gap10") or {}).get("stats") or {}).get("stop"):
-        return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
     import signals
     capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
+    if mine(sig.get("gap10"), capital, tx.get("atr")).get("stop"):
+        return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
     if signals.paused(data_dir, capital):
         return done("paused", "規則帳戶掉超過 35%，現在是暫停")
     while wait and clock() < t.replace(hour=T_ENTRY[0], minute=T_ENTRY[1], second=8, microsecond=0):
@@ -387,6 +397,8 @@ def run_entry(data_dir, now=None, fetch=fetch_day, wait=True, dry=False, sleep=t
     else:
         late = False
     before = [x for x in m["ticks"] if x[0] <= "10:00"]
+    if not before or before[0][0] > "08:47":
+        return blind(done, clock, c, sig, data_dir, day, "沒有 08:45 開盤那一分鐘的價格", dry)
     after = [x for x in m["ticks"] if x[0] > "10:00"]
     a = float(tx["atr"])
     ref, src = night_ref(data_dir, day, m["contract"])
@@ -429,15 +441,20 @@ def walk(ticks, d, e, sl, tp, end):
 
 
 def blind(done, clock, c, sig, data_dir, day, err, dry):
-    """空手的日子抓不到行情：第二次（10:03 那輪）還是不行就推一則，請使用者自己看。"""
+    """空手的日子抓不到行情：第二次（10:03 那輪）還是不行就推一則，請使用者自己看。一天只推一次；資金不夠 1 口就不推。"""
     t = clock()
-    if (10, 2) <= (t.hour, t.minute) < T_LATE and not dry:
+    if (10, 2) <= (t.hour, t.minute) < T_LATE and not dry and not c.get("warned"):
         a = float(sig["tx"]["atr"])
+        q, k = size(swing.capital_now(), a)
         ref = night_ref(data_dir, day, None, fetch=lambda: None)[0]
-        L = levels(ref, a)
+        L, st = levels(ref, a), settle_day(day)
         how = f"08:45 開盤在 {f0(L['up'])} 以上或 {f0(L['dn'])} 以下" if ref else f"08:45 開盤和夜盤 05:00 收盤差超過 {f0(L['thr'])} 點"
-        ok, r = swing.send("台指｜跳空單今天要自己看", f"行情抓不到，沒辦法自動判斷。{how}，而且 10:00 還在開盤價同一側，才順著跳空方向做；10:20 以後不要追\n停損 {f0(L['sl'])} 點，13:44 前平倉", 4)
-        c["warned"] = ok
+        if q:
+            c["warned"] = swing.send("台指｜跳空單今天要自己看", "\n".join(
+                [f"行情抓不到，沒辦法自動判斷。{how}，而且 10:00 還在開盤價同一側，才順著跳空方向做；10:20 以後不要追"]
+                + (["今天結算：看今天到期的那個月，不要看下個月"] if st else [])
+                + [f"微台 {q} 口。停損 {f0(k * a)} 點（{k:g} ATR）、停利 {f0(L['tp'])} 點，一張成交就取消另一張",
+                   f"{'13:29' if st else '13:44'} 前平倉，不留倉"]), 4)[0]
     return done("nodata", err)
 
 
@@ -449,6 +466,13 @@ def run_exit(data_dir, now=None, fetch=fetch_day, dry=False, sleep=None):
     day = t.strftime("%Y-%m-%d")
     p = os.path.join(data_dir, "gap10.json")
     c = read_json(p, {}) or {}
+    if c.get("date") == day and c.get("status") == "nodata" and c.get("warned"):      # 早上請使用者自己看的那天：也提醒平倉
+        st = settle_day(day)
+        if not dry and not c.get("exitAt") and (13, 20 if st else 30) <= (t.hour, t.minute) and swing.send(
+                f"台指｜跳空單 {'13:29' if st else '13:44'} 前平倉", "今天早上是請你自己看的：有做的話現在就平倉，停損、停利單記得取消。沒做就不用管", 4)[0]:
+            c["exitAt"] = t.strftime("%H:%M")
+            json.dump(c, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        return None
     if c.get("date") != day or c.get("status") != "signal":
         print("今天沒有要平倉的跳空單", c.get("date"), c.get("status")); return None
     if c.get("exitAt"):
@@ -469,7 +493,7 @@ def run_exit(data_dir, now=None, fetch=fetch_day, dry=False, sleep=None):
     if q:
         if hit:
             title = f"台指｜跳空單 {hit[0]} 已碰到{hit[1]}"
-            body = f"{'多' if d > 0 else '空'}單 {f0(e)} 進，{hit[1]} {f0(hit[2])}（{(hit[2] - e) * d:+,.0f} 點）\n照規則已經出場；還沒出的話現在就平倉"
+            body = f"{'多' if d > 0 else '空'}單 {f0(e)} 進，{hit[1]} {f0(hit[2])}（{(hit[2] - e) * d:+,.0f} 點）\n照規則已經出場；還沒出的話現在就平倉。另一張還掛著的單記得取消"
         else:
             title = f"台指｜跳空單 {end} 前平倉"
             body = (f"{'多' if d > 0 else '空'}單 {f0(e)} 進" + (f"，現在 {f0(px)}（{(px - e) * d:+,.0f} 點，{q} 口約 {(px - e) * d * swing.MULT * q:+,.0f} 元）" if px else "")

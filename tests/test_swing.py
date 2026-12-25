@@ -259,4 +259,48 @@ o = go("四十六萬", (day(35), (10750, 10800, 10700, 10760)), 1.8)
 assert "SWING_CAPITAL 看不懂" in sent[0][1] and "看不懂" not in o["message"], sent
 os.environ["SWING_CAPITAL"] = "460,000"; assert SW.capital_now() == 460000 and "460" not in SW.capital_note()
 SW.send = keep; os.environ.pop("SWING_CAPITAL")
+# ---------- 外資資料比 K 線晚到、官方價晚一點才校正（2026/12/25 修正）：最後一根日K每次都重算，結果要和準時到的一樣 ----------
+from datetime import datetime as DT  # noqa: E402
+os.environ["SWING_SMALL"] = "0"
+sent = []; keep = SW.send; SW.send = lambda t, m, p=3: (sent.append(t) or True, "ok")
+def fresh():
+    t = tempfile.mkdtemp(); zz = {b_[0]: 0.1 for b_ in base}; run(t, base, zz, base[-1][0]); sent.clear(); return t, zz
+late_ = lambda st: {k: st.get(k) for k in ("lastBar", "pos", "pending", "trades", "small")}
+state_ = lambda t: json.load(open(os.path.join(t, "swing_state.json")))
+D1, D2 = (day(31), (10310, 10410, 10210, 10315)), (day(32), (10400, 11000, 10380, 10950))
+# 進場：先跑一次（外資還是前一天），外資到了再跑一次
+t1, z1 = fresh(); z1[day(31)] = 1.8; run(t1, base + [D1], z1, day(31))
+t2, z2_ = fresh(); o = run(t2, base + [D1], z2_, base[-1][0]); assert o["stale"] and o["status"] == "flat" and not sent, (o["status"], sent)
+z2_[day(31)] = 1.8; o = run(t2, base + [D1], z2_, day(31))
+assert o["status"] == "enter" and "明天 08:45 開盤做多" in sent[-1] and late_(state_(t2)) == late_(state_(t1)), (o["status"], sent)
+n = len(sent); run(t2, base + [D1], z2_, day(31)); assert len(sent) == n and late_(state_(t2)) == late_(state_(t1))       # 再跑一次不重複推、不重複做
+# 出場：抱著多單，外資轉空的那天資料晚到
+for t, zz in ((t1, z1), (t2, z2_)):
+    zz[day(32)] = 1.0; run(t, base + [D1, D2], zz, day(32))
+D3 = (day(33), (10950, 11050, 10900, 11000)); z1[day(33)] = -1.7; run(t1, base + [D1, D2, D3], z1, day(33))
+o = run(t2, base + [D1, D2, D3], z2_, day(32)); assert o["status"] == "hold" and o["stale"]
+z2_[day(33)] = -1.7; o = run(t2, base + [D1, D2, D3], z2_, day(33))
+assert o["status"] == "exit" and late_(state_(t2)) == late_(state_(t1)) and state_(t1)["pending"]["action"] == "exit", o["status"]
+# 收盤後先用備援的 1 分K（最低價沒碰到停損），官方價到了才發現碰到停損：要改成已出場，而且只記一筆交易
+D4 = lambda lo: (day(33), (10950, 11050, lo, 10960)); t3, z3 = fresh(); z3[day(31)] = 1.8; run(t3, base + [D1], z3, day(31)); z3[day(32)] = 1.0; run(t3, base + [D1, D2], z3, day(32))
+st = state_(t3)["pos"]["stop"]; z3[day(33)] = 0.5; o = run(t3, base + [D1, D2, D4(st + 5)], z3, day(33)); assert o["status"] == "hold"
+o = run(t3, base + [D1, D2, D4(st - 5)], z3, day(33)); q = state_(t3); assert q["pos"] is None and q["small"]["pos"] is None and len(q["trades"]) == 1 and q["trades"][0]["exit"] == st, q["trades"]
+run(t3, base + [D1, D2, D4(st - 5)], z3, day(33)); assert len(state_(t3)["trades"]) == 1
+# 舊版留下來的狀態（沒有 base）：最後一根已經處理過就不重算
+q = state_(t3); q.pop("base"); q["small"].pop("base"); json.dump(q, open(os.path.join(t3, "swing_state.json"), "w")); run(t3, base + [D1, D2, D4(st + 5)], z3, day(33)); assert len(state_(t3)["trades"]) == 1
+# 21:00 還沒到齊：推一次「還沒到齊」；補到了就照常
+o_ = {"date": "2026-12-28", "foreignDate": "2026-12-24"}
+assert SW.no_data(o_, DT(2026, 12, 28, 19, 31)) is None and "外資未平倉" in SW.no_data(o_, DT(2026, 12, 28, 21, 0))[1] and "日K" not in SW.no_data(o_, DT(2026, 12, 28, 21, 0))[1]
+assert SW.no_data({"date": "2026-12-28", "foreignDate": "2026-12-28"}, DT(2026, 12, 28, 21, 0)) is None and SW.no_data(o_, DT(2026, 12, 25, 21, 0)) is None       # 齊了、休市
+assert "日K、外資未平倉" in SW.no_data({"date": "2026-12-24", "foreignDate": "2026-12-24"}, DT(2026, 12, 28, 21, 3))[1]
+t4, z4 = fresh(); sent.clear(); w = base + [("2026-12-28", (10310, 10410, 10210, 10315))]
+write_bars(os.path.join(t4, "tx_15m.csv"), w); S.run(t4, now=DT(2026, 12, 28, 17, 0)); assert not sent
+S.run(t4, now=DT(2026, 12, 28, 21, 0)); S.run(t4, now=DT(2026, 12, 28, 21, 6)); assert sent == ["日線波段｜今天的資料還沒到齊"], sent
+# 和 signals.py 對帳：資料同一天才比；部位或明天的動作不同就提醒
+sg = lambda pos, act, d="2026-12-28": {"tx": {"date": d}, "foreign": {"date": d}, "systems": {"txLong": {"pos": pos, "pending": act and {"action": act}}}}
+mm = lambda st, s_: SW.mismatch(st, s_, "2026-12-28", "2026-12-28")
+assert mm({"pos": None, "pending": None}, sg(None, None)) == "" and mm({"pos": None, "pending": None}, sg(None, "enter", "2026-12-24")) == "" and mm({}, {}) == ""
+assert "推播是「空手、明天沒有動作」，頁面是「空手、明天進場」" in mm({"pos": None, "pending": None}, sg(None, "enter"))
+assert "頁面是「空手" in mm({"pos": {"entryDate": "2026-12-20"}, "pending": None}, sg(None, None)) and mm({"pos": {"entryDate": "2026-12-20"}, "pending": {"action": "exit"}}, sg({"entryDate": "2026-12-20"}, "exit")) == ""
+SW.send = keep
 print("test_swing OK")

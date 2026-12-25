@@ -189,7 +189,7 @@ def section(data_dir, tx, free, out):
     r = lambda k: int(round(k * a))
     return {"start": START, "k": {"move": MOVE_K, "sl": SL_K, "slS": SL_SMALL, "risk": RISK, "mult": swing.MULT, "late": LATE_M},
             "next": {"date": d, "kind": kind, "why": why, "open": o, "at": t, "atr": a, "thr": r(MOVE_K), "sl": r(SL_K), "slS": r(SL_SMALL)},
-            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(x) for x in T[-5:]], "stats": gap10.stats(T, START),
+            "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(x) for x in T[-5:]], "stats": gap10.stats(T, START), "statsS": gap10.stats(T, START, "rS"),
             "push": {k: chk[k] for k in ("date", "status", "why", "at", "dir", "entry", "morning") if k in chk} or None}
 
 
@@ -230,6 +230,7 @@ def entry_msg(c, capital):
         [a1, f"參考價 {f0(e)}；{plus(c['t'], LATE_M)} 以後就不要追",
          f"停損 {f0(e - d * sl)}（{k:g} ATR，{f0(sl)} 點，{q} 口約賠 {f0(sl * swing.MULT * q)} 元），現在就掛，有效到明早 05:00",
          "明天 08:45 開盤平倉，不留到日盤：睡前先掛好預約單，08:35 左右會再提醒",
+         "夜裡停損先成交的話，08:45 那張預約單一定要取消，不然開盤會變成反方向的新部位",
          f"（資金以 {capital / 10000:,.0f} 萬算，停損一次最多賠 {RISK * 100:.0f}%）"])
 
 
@@ -243,6 +244,8 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
     p = os.path.join(data_dir, "night.json")
     old = gap10.read_json(p, {}) or {}
     c = {"date": day, "status": "", "dir": 0, "why": "", "open": o, "t": t}
+    if old.get("date") == day and old.get("warned"):
+        c["warned"] = True                      # 「自己看」已經推過，同一晚不再推
 
     def done(status, why="", **k):
         c.update(status=status, why=why, at=clock().strftime("%H:%M"), **k)
@@ -264,10 +267,10 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
     kind, why = blocked(sig)
     if kind:
         return done(kind, why)
-    if ((sig.get("night") or {}).get("stats") or {}).get("stop"):
-        return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
     import signals
     capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
+    if gap10.mine(sig.get("night"), capital, tx.get("atr")).get("stop"):
+        return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
     if signals.paused(data_dir, capital):
         return done("paused", "規則帳戶掉超過 35%，現在是暫停")
     while wait and clock() < at(t, 8):
@@ -311,11 +314,13 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
 
 
 def blind(done, clock, c, a, t, err, dry):
-    """空手的晚上抓不到行情：第二次（33 分那輪）還是不行就推一則，請使用者自己看。"""
-    if t + timedelta(minutes=2) <= clock() < t + timedelta(minutes=LATE_M) and not dry:
-        ok, _ = swing.send("台指｜今晚的夜盤單要自己看", f"行情抓不到，沒辦法自動判斷。{c['t']} 的台指離 {c['open']} 那一刻超過 {f0(MOVE_K * a)} 點，才順著那個方向做；{plus(c['t'], LATE_M)} 以後不要追\n"
-                           f"停損 {f0(SL_K * a)} 點（1 口會賠超過本金 {RISK * 100:.0f}% 就用 {f0(SL_SMALL * a)} 點），明天 08:45 開盤平倉", 4)
-        c["warned"] = ok
+    """空手的晚上抓不到行情：第二次（33 分那輪）還是不行就推一則，請使用者自己看。一晚只推一次；資金不夠 1 口就不推。"""
+    if t + timedelta(minutes=2) <= clock() < t + timedelta(minutes=LATE_M) and not dry and not c.get("warned"):
+        q, k = gap10.size(swing.capital_now(), a)
+        if q:
+            c["warned"] = swing.send("台指｜今晚的夜盤單要自己看", "\n".join(
+                [f"行情抓不到，沒辦法自動判斷。{c['t']} 的台指離 {c['open']} 那一刻超過 {f0(MOVE_K * a)} 點，才順著那個方向做；{plus(c['t'], LATE_M)} 以後不要追",
+                 f"微台 {q} 口，停損 {f0(k * a)} 點（{k:g} ATR）；明天 08:45 開盤平倉。停損先成交的話，08:45 的預約單要取消"]), 4)[0]
     return done("nodata", err)
 
 
@@ -347,7 +352,7 @@ def run_morning(data_dir, now=None, dry=False):
         if px:
             hm = plus("15:00", at)
             title = "台指｜昨晚的夜盤單已碰到停損"
-            body = f"{side}，{hm}～{plus(hm, 15)} 碰到停損 {f0(px)}（{(px - e) * d:+,.0f} 點）\n照規則已經出場；還沒出的話 08:45 一開盤就平倉"
+            body = f"{side}，{hm}～{plus(hm, 15)} 碰到停損 {f0(px)}（{(px - e) * d:+,.0f} 點）\n照規則已經出場：08:45 的平倉預約單現在就取消，不然會變成反方向的新部位\n停損沒成交、部位還在的話，08:45 一開盤就平倉"
         else:
             title = "台指｜昨晚的夜盤單現在平倉" if late else "台指｜昨晚的夜盤單 08:45 開盤平倉"
             z = K[-1][4] if K else None
