@@ -346,6 +346,39 @@ def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None, 
     return ev
 
 
+BASE_KEYS = ("lastBar", "pos", "pending", "trades")
+
+
+def step_last(state, bars, *a, **k):
+    """每天呼叫的入口：最後一根日K每次都從「處理它之前的狀態」（state["base"]）重算一次。
+    外資資料常比 K 線晚到、官方開高低收晚一點才校正；只算一次的話，晚到的那天會永遠漏掉進出場（2026/12/25 修正）。
+    前面的日K照舊只處理一次。回傳最後一根（和它前面還沒處理的）發生的事件。"""
+    last, base = bars[-1]["d"], state.get("base") or {}
+    if state.get("lastBar") == last:
+        if base.get("for") != last:
+            return []                         # 剛換成這個版本：處理前的狀態沒存，這一根不重算
+        for x in BASE_KEYS:
+            state[x] = copy.deepcopy(base.get(x))
+        if state["trades"] is None:
+            state.pop("trades")               # 小帳戶那一份不記交易
+    ev = step(state, bars[:-1], *a, **k)
+    state["base"] = {"for": last, **{x: copy.deepcopy(state.get(x)) for x in BASE_KEYS}}
+    return ev + step(state, bars, *a, **k)
+
+
+def mismatch(state, sig, date, fdate):
+    """swing.py（一天一天往前走）和 signals.py（每次從頭重算）的台指多單要一樣。資料同一天才比；不同就回傳一句話給推播。"""
+    L = (sig.get("systems") or {}).get("txLong") or {}
+    if (sig.get("tx") or {}).get("date") != date or (sig.get("foreign") or {}).get("date") != fdate or "pos" not in L:
+        return ""
+    act = lambda x: (x or {}).get("action") or "沒有動作"
+    a, b = state.get("pos"), L["pos"]
+    if bool(a) != bool(b) or (a and b and a["entryDate"] != b["entryDate"]) or act(state.get("pending")) != act(L.get("pending")):
+        s = lambda p, q: (f"{p['entryDate']} 進場的多單" if p else "空手") + "、明天" + {"enter": "進場", "exit": "出場", "topup": "補倉", "add": "補口數"}.get(act(q), "沒有動作")
+        return f"⚠ 兩支程式算的不一樣：推播是「{s(a, state.get('pending'))}」，頁面是「{s(b, L.get('pending'))}」。先看頁面，並回報這則訊息"
+    return ""
+
+
 def add_ma60(bars, data_dir):
     """tx_15m.csv 只有約 1～2 個月：用 data/tx_1d.csv（signals.py 滾動保存）補長，算每根的 60 日、200 日均線（b["ma60"]、b["ma200"]）。"""
     closes = {}
@@ -486,6 +519,8 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None, cut=False, 
             lines.append("美股濾網：" + fnow["text"].replace("美股濾網：", ""))
     if stale:
         lines.append(f"⚠ 外資資料日期 {fdate} 和今天日K {b['d']} 不同，訊號可能還沒更新")
+    elif oj and oj.get("date") != fdate and not (pend and pend["action"] in ("enter", "exit")):
+        lines.append("外資選擇權今天的資料還沒到：到了會再算一次，結果不同會再推")
     closed = [e for e in state.get("_events", []) if e["type"] == "closed"]
     for c in closed:
         lines.insert(0, f"已出場 {c['exitDate'][5:]} @ {c['exit']:,.0f}（{c['why']}）：{c['pts']:+,} 點，{c['R']:+.2f}R")
@@ -529,18 +564,29 @@ def pause_line(data_dir, out, capital=PUB_CAP):
     return signals.PAUSED if out["status"] == "enter" and signals.paused(data_dir, capital) else None
 
 
-def flat_line(sig):
+def no_data(out, now):
+    """晚上 21:00 那次更新，今天的日K或外資資料還沒到 → (標題, 內文)，不然使用者會以為是「今天沒訊號」。資料齊了、還沒到晚上、休市就回傳 None。"""
+    day = now.strftime("%Y-%m-%d")
+    miss = [n for n, d in (("日K", out["date"]), ("外資未平倉", out["foreignDate"])) if d != day]
+    if not miss or not mktdays.is_open(day) or now.hour * 60 + now.minute < 20 * 60 + 50:
+        return None
+    return ("日線波段｜今天的資料還沒到齊", f"到 {now:%H:%M} 還沒有今天的{'、'.join(miss)}，明天要不要進出場還不知道\n"
+            "清晨 05:20～06:00 會再抓，有訊號會補推；手上有單的話停損照掛（今天是颱風假就不用管）")
+
+
+def flat_line(sig, capital=PUB_CAP):
     """空手那天的推播多一行：今晚、明天有沒有當沖單和夜盤單要看（gap10.py、night.py）。沒有資料就不寫。"""
-    n, g = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}
+    import gap10
+    n, g, atr = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}, (sig.get("tx") or {}).get("atr")
     a = []
-    if n and not n.get("kind") and not ((sig["night"].get("stats") or {}).get("stop")):
+    if n and not n.get("kind") and not gap10.mine(sig["night"], capital, atr).get("stop"):
         a.append(f"今晚 {n['at']} 看夜盤單")
-    if g and not g.get("busy") and not ((sig["gap10"].get("stats") or {}).get("stop")):
+    if g and not g.get("busy") and not gap10.mine(sig["gap10"], capital, atr).get("stop"):
         a.append("明天 10:00 看跳空單")
     return "空手時還有：" + "、".join(a) + "。有訊號才推播" if a else None
 
 
-def run(data_dir):
+def run(data_dir, now=None):
     bars = add_atr(daily_bars(os.path.join(data_dir, "tx_15m.csv")))
     add_ma60(bars, data_dir)
     fj = json.load(open(os.path.join(data_dir, "foreign.json"), encoding="utf-8"))
@@ -566,8 +612,8 @@ def run(data_dir):
     sig = read_signals(data_dir)
     v8 = sig.get("lev8") or {}
     cut = lambda d: signals.cut_at(v8, d)
-    ev = step(state, bars, zm, ozmap, filt, lev, risk, tier_of=lambda d: entry_tier(d, False, cut))
-    step(sm, bars, zm, ozmap, filt, lev, risk, tier_of=lambda d: entry_tier(d, True, cut))
+    ev = step_last(state, bars, zm, ozmap, filt, lev, risk, tier_of=lambda d: entry_tier(d, False, cut))
+    step_last(sm, bars, zm, ozmap, filt, lev, risk, tier_of=lambda d: entry_tier(d, True, cut))
     sm.pop("trades", None)
     state["small"] = sm
 
@@ -576,8 +622,8 @@ def run(data_dir):
         o = summary({**state, "pos": use["pos"], "pending": use["pending"], "_events": ev}, bars, fj, part, lev, risk, oj, filt, bool(v8.get("on")), cap)
         if part != cap and o["status"] != "flat":
             o["message"] += f"\n（帳戶 100 萬以上分三份，這是看 5 天的那一份，用 {part / 10000:,.0f} 萬算；看 4 天、6 天的另外推播）"
-        if o["status"] == "flat" and (sig.get("tx") or {}).get("date") == o["date"] and flat_line(sig):
-            o["message"] += "\n" + flat_line(sig)
+        if o["status"] == "flat" and (sig.get("tx") or {}).get("date") == o["date"] and flat_line(sig, cap):
+            o["message"] += "\n" + flat_line(sig, cap)
         pz = pause_line(data_dir, o, cap)
         if pz:
             o["message"] = pz + "\n" + o["message"]
@@ -594,6 +640,12 @@ def run(data_dir):
         pub["push"] = msg
         if ok:
             state["sentKey"] = key
+    now = now or datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
+    for k, msg in (("lateKey", no_data(out, now)), ("diffKey", mismatch(state, sig, out["date"], out["foreignDate"]))):
+        if msg and state.get(k) != out["date"]:
+            t, m = msg if isinstance(msg, tuple) else ("日線波段｜程式對不起來，請看一下", msg)
+            if send(t, m, 5 if k == "diffKey" else 4)[0]:
+                state[k] = out["date"]
     json.dump(pub, open(os.path.join(data_dir, "swing.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(state, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return pub

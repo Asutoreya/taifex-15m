@@ -626,3 +626,30 @@ y = {"2026-12-14": 15329, "2026-12-16": 16510, "2026-12-21": 10384, "2026-12-28"
 assert nr(y, {**sn, "2026-12-28": "2026-12-31", "2026-12-30": "2027-01-05"}, _dt(2027, 1, 5, 8, 0, tzinfo=tp))[0] is None   # 元旦延到週一才公布的那份不會用到
 assert nr({}, {}, None)[0] is None and S.next_retail({}, {}, {}) is None
 print("test_signals 27 OK")
+
+# 28 結算日前一天提醒換月；跳空單、夜盤單的停用線（兩個版本各記各的，只推自己在做的）（2026/12/25）
+def pushr(tmp_, d="2027-01-19", L=None, H=None, ps=None, tw=None, cap="450000", **k):
+    sent.clear(); os.environ["SWING_CAPITAL"] = cap
+    S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": None, "lastClosed": None, **(H or {})}, "txLong": {"pending": None, **(L or {})}}, "postShort": ps, "tx": {"date": d, "close": 40000.0, "atr": 1200.0},
+              "sox": {"atr": 1.0}, "sleeves": {"tw": {"date": d, "why": "w", "action": "hold", **tw}} if tw else {}, "etf": {"close": 89.25}, "lev8": {"on": False, "dd": 0, "wait": False}, **k}, tmp_)
+    os.environ.pop("SWING_CAPITAL"); return list(sent)
+okk[0] = True; keep, S.swing.send = S.swing.send, (lambda t, b, p=3: (sent.append((t, b, p)) or okk[0], "ok"))
+pos_ = {"pos": {"entryDate": "2027-01-11"}}
+tr_ = tempfile.mkdtemp(); m = pushr(tr_, L=pos_)
+assert len(m) == 1 and m[0][0] == "台指｜明天結算：08:45 換到 2 月" and "規則手上有：台指多單" in m[0][1] and "把 1 月的平掉" in m[0][1] and "不用加減兩個月的價差" in m[0][1] and m[0][2] == 5, m
+assert pushr(tr_, L=pos_) == [] and pushr(tempfile.mkdtemp(), d="2027-01-18", L=pos_) == [] and pushr(tempfile.mkdtemp()) == []          # 只推一次；不是前一天、完全空手都不推
+assert pushr(tempfile.mkdtemp(), L={**pos_, "pending": {"action": "exit", "why": "x", "signalDate": "2027-01-19"}}) == []                                   # 明天開盤就出場，不用換
+m = pushr(tempfile.mkdtemp(), tw={"held": .5, "want": True, "weight": .5}, ps={"status": "hold", "entryDate": "2027-01-19"})
+assert "外資轉空後的空單、小型 0050 期貨" in m[0][1], m
+m = pushr(tempfile.mkdtemp(), L={"pending": {"action": "enter", "why": "x", "signalDate": "2027-01-19"}})
+assert m[0][0] == "台指｜明天結算：新進場的單做 2 月" and m[0][1] == "明天開盤要新進場的單，直接做 2 月", m
+assert S.roll_msg({"tx": {"date": "2026-12-15"}, "systems": {"txLong": pos_, "txShort": {}}})[1] == "台指｜明天結算：08:45 換到 1 月"                                     # 12 月 → 1 月
+bad_, ok_ = {"stop": True, "n": 9, "cum": -5.2, "dd": -1.0, "maxDD": -5.2, "line": -5.0}, {"stop": False}
+ts_ = tempfile.mkdtemp(); stf = lambda: json.load(open(os.path.join(ts_, "signals_state.json")))
+m = pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": ok_}); assert m == [] and stf()["gap10"] == "stop" and "gap10S" not in stf(), m       # 40 萬、ATR 1200 做 0.5 ATR 那個：0.75 的停了不吵
+m = pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": dict(bad_)}); assert len(m) == 1 and "空手日跳空單先停用" in m[0][0] and "最多從高點回落 5.2 ATR" in m[0][1] and "檢查過才會恢復" in m[0][1] and stf()["gap10S"] == "stop", m
+assert pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": dict(bad_)}) == []
+okk[0] = False; m = pushr(ts_, d="2027-01-05", cap="3000000", night={"stats": dict(bad_), "statsS": ok_}); assert len(m) == 1 and "夜盤單先停用" in m[0][0] and "night" not in stf()       # 推失敗：下次再推
+okk[0] = True; assert len(pushr(ts_, d="2027-01-05", cap="3000000", night={"stats": dict(bad_), "statsS": ok_})) == 1 and stf()["night"] == "stop"
+S.swing.send = keep
+print("test_signals 28 OK")
