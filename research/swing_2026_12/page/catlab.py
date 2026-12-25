@@ -9,7 +9,7 @@
 """
 import sys,asyncio,json,random,base64,os
 from playwright.async_api import async_playwright
-H=os.path.dirname(os.path.abspath(__file__)); rd=lambda f:open(os.path.join(H,f),encoding='utf-8').read(); LAB='/tmp/catlab.html'
+H=os.path.dirname(os.path.abspath(__file__)); rd=lambda f:open(os.path.join(H,f),encoding='utf-8').read(); LAB=f'/tmp/catlab_{os.getpid()}.html'
 def lab():
     js=rd('cat_rig.js')+'\nconst {CLO,WEAR,MOODS,ACT,PROPS,catMake}=(()=>{\n'+rd('cat_art.js')+rd('cat_cloth.js')+rd('cat_move.js')+'return{CLO,WEAR,MOODS,ACT,PROPS,catMake}})();\nwindow.X={KR,catMake,CLO,WEAR,MOODS,ACT,PROPS};'
     open(LAB,'w',encoding='utf-8').write('<!DOCTYPE html><meta charset="utf-8"><canvas id="c"></canvas><script>\n'+js+'</script>')
