@@ -1,0 +1,297 @@
+{
+ "date": "2026-12-27",
+ "px": "2026-12-24",
+ "sum": [
+  "還在升息：美、日、歐、韓、印、台第四季都升了，八國裡只有中國確定沒動。",
+  "美國更嚴的晶片出口管制 12/21 過了國會，等總統簽。台股接著兩天跌 5.7%，主要市場裡跌最多。路透報導，簽了的話中國考慮擴大稀土管制。",
+  "美中貿易休兵延長 6 個月，到 2027/7/10。"
+ ],
+ "c": {
+  "US": {
+   "s": 0,
+   "v": "成長上修，但還在升息，2027 年可能再升兩次。國會換民主黨掌握，政策變數變多。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "聯準會 12/9 升到 4.00～4.25%，一致通過",
+     "d": "2026-12-09",
+     "q": "官方",
+     "u": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+    },
+    {
+     "k": "利率",
+     "t": "官員預測中位數：2027 年底 4.6%，約再升兩次",
+     "d": "2026-12-09",
+     "q": "多家",
+     "u": "https://investinglive.com/central-banks/fomc-dot-plot-and-economic-projections-for-december-2026/"
+    },
+    {
+     "k": "政治",
+     "t": "期中選舉民主黨拿下參眾兩院",
+     "d": "2026-11-03",
+     "q": "多家",
+     "u": "https://www.opb.org/article/2026/11/04/2026-midterms-democrats-win-the-senate/"
+    },
+    {
+     "k": "政策",
+     "t": "國會通過更嚴的 AI 晶片出口管制，送總統簽署",
+     "d": "2026-12-21",
+     "q": "多家",
+     "u": "https://www.aljazeera.com/news/2026/12/21/us-house-votes-to-tighten-ai-chip-exports-to-china-amid-nvidia-scandal"
+    }
+   ]
+  },
+  "JP": {
+   "s": 1,
+   "v": "政府花錢、減稅一起來，利率慢慢升，日圓弱對出口股有利。風險是國債利息越來越重。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "日銀 12/18 升到 1.5%，9 月才升到 1.25%",
+     "d": "2026-12-18",
+     "q": "多家",
+     "u": "https://stockanalysis.com/news/boj-raises-rates-december-2026/"
+    },
+    {
+     "k": "財政",
+     "t": "內閣通過 2027 年度預算 151.7 兆日圓，創新高",
+     "d": "2026-12-25",
+     "q": "多家",
+     "u": "https://www.businesstoday.com.my/2026/12/25/japan-approves-record-us937-billion-budget-amid-debt-concerns/"
+    },
+    {
+     "k": "政策",
+     "t": "2027 年 4 月起食品消費稅由 8% 降到 1%，為期兩年",
+     "d": "2026-12-14",
+     "q": "多家",
+     "u": "https://www.nationthailand.com/news/world/40074762"
+    },
+    {
+     "k": "風險",
+     "t": "預算用的長期利率假設從 3.0% 調高到 3.9%",
+     "d": "2026-12-25",
+     "q": "單一",
+     "u": "https://mb.com.ph/article/10949832/world/japan-adopts-record-151-t-draft-budget-for-fy-2027"
+    }
+   ]
+  },
+  "KR": {
+   "s": 0,
+   "v": "券商目標價高、股價便宜，但外資還在賣，央行也在升息。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "韓國央行 11/26 升到 3.25%，7 月以來第三次",
+     "d": "2026-11-26",
+     "q": "官方",
+     "u": "https://data.bis.org/topics/CBPOL"
+    },
+    {
+     "k": "估值",
+     "t": "預估股價淨值比 0.96 倍，跌破 1 倍",
+     "d": "2026-12-21",
+     "q": "單一",
+     "u": "https://www.koreatimes.co.kr/economy/others/20261221/santa-rally-hopes-grow-as-korean-stocks-trade-at-cheaper-valuations"
+    },
+    {
+     "k": "資金",
+     "t": "12/24 外資賣超約 3,900 億韓元，機構買超，KOSPI 收 5,246",
+     "d": "2026-12-24",
+     "q": "多家",
+     "u": "https://www.ajunews.com/view/20261224155058565"
+    },
+    {
+     "k": "券商",
+     "t": "花旗、小摩、大摩的 2027 年 KOSPI 目標在 7,000～7,500",
+     "d": "",
+     "q": "多家",
+     "u": "https://investinglive.com/stock-market-update/3-banks-one-range-citi-joins-jpmorgan-morgan-stanley-with-a-2027-kospi-target-of-7-500/"
+    }
+   ]
+  },
+  "CN": {
+   "s": 1,
+   "v": "八國裡最願意放鬆：財政更積極、利率不升，美中又延長休兵。但景氣數據還弱，變數是美國晶片管制和稀土報復。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "政策利率 3.0%，一年沒動",
+     "d": "2026-12-19",
+     "q": "官方",
+     "u": "https://data.bis.org/topics/CBPOL"
+    },
+    {
+     "k": "財政",
+     "t": "中央經濟工作會議：2027 年財政「更加積極有效」",
+     "d": "2026-12-10",
+     "q": "多家",
+     "u": "https://finance.ifeng.com/c/8ykbJaXX7dN"
+    },
+    {
+     "k": "貿易",
+     "t": "美中休兵延長 6 個月，到 2027/7/10",
+     "d": "2026-12-23",
+     "q": "多家",
+     "u": "https://www.itv.com/news/2026-12-23/us-and-china-agree-to-extend-their-trade-truce-for-6-months"
+    },
+    {
+     "k": "風險",
+     "t": "美國晶片管制如果簽署，北京考慮擴大稀土出口管制",
+     "d": "2026-12-24",
+     "q": "單一",
+     "u": "https://www.dawn.com/news/2053447/us-china-agree-to-extend-trade-truce-for-six-months-despite-chip-tensions"
+    }
+   ]
+  },
+  "IN": {
+   "s": -1,
+   "v": "通膨擴散，央行一次升兩碼；油價高、盧比弱。成長仍然快。股價卻是八國裡最強的，和新聞相反。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "印度央行 12/4 一次升兩碼到 6%，10 月才升到 5.5%",
+     "d": "2026-12-04",
+     "q": "官方",
+     "u": "https://rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=64220"
+    },
+    {
+     "k": "景氣",
+     "t": "本年度成長預測由 7.2% 上修到 7.5%",
+     "d": "2026-12-04",
+     "q": "多家",
+     "u": "https://www.moneylife.in/article/rbi-raises-repo-rate-by-50bps-to-6-percentage-retains-calibrated-tightening-stance/82355.html"
+    },
+    {
+     "k": "市場",
+     "t": "12/24 Nifty 收 25,280，本月跌 3.3%，報導歸因油價和聯準會",
+     "d": "2026-12-24",
+     "q": "單一",
+     "u": "https://hdfcsky.com/news/market-close-report-today-december-24-2026-nifty-sensex-plunge-as-oil-fed-scare-stocks"
+    }
+   ]
+  },
+  "VN": {
+   "s": -1,
+   "v": "政府要衝成長，但存款利率一路升、外資一直賣。升級新興市場的利多已經過了。",
+   "f": [
+    {
+     "k": "政策",
+     "t": "2027 年成長目標至少 10%；IMF 只看 7.5%",
+     "d": "",
+     "q": "多家",
+     "u": "https://theinvestor.vn/vietnam-government-targets-gdp-growth-of-at-least-10-in-2027-d20249.html"
+    },
+    {
+     "k": "利率",
+     "t": "平均存款利率從 2025/10 連升 11 個月到 2026/9",
+     "d": "",
+     "q": "單一",
+     "u": "https://24hmoney.vn/news/ap-luc-lai-suat-thanh-khoan-ngan-hang-va-su-dich-chuyen-dong-tien-tren-thi-truong-chung-khoan-c1a2873897.html"
+    },
+    {
+     "k": "資金",
+     "t": "12/14～18 外資賣超 1.48 兆越南盾，VN 指數收 1,643",
+     "d": "2026-12-18",
+     "q": "多家",
+     "u": "https://doanhnhan.baophapluat.vn/vn-index-giam-1-01-trong-tuan-khoi-ngoai-ban-rong-1-476-ty-dong.html"
+    },
+    {
+     "k": "市場",
+     "t": "VN 指數今年跌將近 12%",
+     "d": "",
+     "q": "單一",
+     "u": "https://vietnamnet.vn/chung-khoan-mat-hon-34-diem-nghich-ly-dong-tien-truoc-them-nam-2027-2588272.html"
+    }
+   ]
+  },
+  "EU": {
+   "s": -1,
+   "v": "能源漲價讓通膨回升，成長低還得升息；2027 年 4 月法國總統大選又是變數。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "歐洲央行 12/17 升到 2.75%，今年第三次",
+     "d": "2026-12-17",
+     "q": "官方",
+     "u": "https://www.banque-france.fr/en/press-release/monetary-policy-statement-13"
+    },
+    {
+     "k": "通膨",
+     "t": "2027 年通膨預測由 2.5% 上修到 3.1%",
+     "d": "2026-12-17",
+     "q": "單一",
+     "u": "https://stockanalysis.com/news/ecb-raises-rates-december-2026/"
+    },
+    {
+     "k": "政治",
+     "t": "法國總統大選 2027/4/18、5/2，極右派民調領先",
+     "d": "",
+     "q": "多家",
+     "u": "https://politpro.eu/en/france/election/president/2027"
+    },
+    {
+     "k": "券商",
+     "t": "花旗看 STOXX 600 到 2027 年底約再漲 11%",
+     "d": "",
+     "q": "單一",
+     "u": "https://live.euronext.com/en/financial-news/citigroup-sees-further-gains-european-equities-despite-uncertain-outlook"
+    }
+   ]
+  },
+  "TW": {
+   "s": 0,
+   "v": "成長很強，但漲多之後遇到美國晶片管制，賣壓還沒確定結束。",
+   "f": [
+    {
+     "k": "利率",
+     "t": "央行 12/17 升半碼到 2.125%",
+     "d": "2026-12-17",
+     "q": "官方",
+     "u": "https://www.cbc.gov.tw/tw/cp-302-197347-b0c83-1.html"
+    },
+    {
+     "k": "景氣",
+     "t": "央行預測 2027 年成長 7.08%、通膨 2.02%",
+     "d": "2026-12-17",
+     "q": "多家",
+     "u": "https://www.cbc.gov.tw/tw/cp-302-197347-b0c83-1.html"
+    },
+    {
+     "k": "市場",
+     "t": "加權 12/22～23 跌 5.7%，12/24 反彈 2.1%，外資連兩天買超",
+     "d": "2026-12-24",
+     "q": "多家",
+     "u": "https://www.cna.com.tw/news/afe/202612240300.aspx"
+    },
+    {
+     "k": "政治",
+     "t": "11/28 地方選舉，民進黨縣市長由 5 席增到 10 席",
+     "d": "2026-11-28",
+     "q": "多家",
+     "u": "https://news.pts.org.tw/article/837805"
+    }
+   ]
+  }
+ },
+ "hist": [
+  {
+   "at": "2026-12-27",
+   "d": "2026-12-24",
+   "s": {
+    "US": 0,
+    "JP": 1,
+    "KR": 0,
+    "CN": 1,
+    "IN": -1,
+    "VN": -1,
+    "EU": -1,
+    "TW": 0
+   },
+   "mom": [
+    "IN",
+    "US",
+    "CN"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台股轉弱備案</title>
+<meta name="claude:search" content="台指日線波段規則不行的時候換過去的方案。看現在要不要換、要換的話買哪幾國的 ETF 和各買多少錢、31 國股市強弱排名、8 個市場的利率景氣政策新聞，以及新聞判斷的成績。藍色頁首、折線圖和長條圖。也可以叫台股弱勢備援、各國股市強弱、國家輪動。">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1118);--ink:light-dark(#171a26,#f2f3f9);--mute:light-dark(#5a6074,#a7acc0);--line:light-dark(#dde1ec,#2c2f3b);--zone:light-dark(#f2f4fa,#1a1d28);
+--hero:light-dark(#1f49d6,#17327f);--co:light-dark(#2457f5,#9ab2ff);--tw:light-dark(#2f62ff,#5f86ff);--sel:light-dark(#e0701a,#dc7630);--pb:light-dark(#00a487,#0aa68a);--oth:light-dark(#c3c8d6,#474c5d);
+--gold:light-dark(#f2a600,#d28e05);--bill:light-dark(#d3d8e5,#4a4f61);--red:light-dark(#c8281c,#ff8b7b);--grn:light-dark(#0b7d43,#5edb9a);--amb:light-dark(#8a5000,#ffc35a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,52px) max(5vw,16px)}
+.in{max-width:1160px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1;font-weight:900;margin:0}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.25;font-weight:900;margin:0 0 6px}
+h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 10px;max-width:44em}
+.mute{color:var(--mute);font-size:14px}
+a{color:var(--co)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.hero{background:var(--hero);color:#fff}.hero.on{background:light-dark(#b3261e,#7c1d17)}
+.hero .in{display:grid;gap:28px;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:end}
+.hero .say{font-size:clamp(20px,2.6vw,27px);font-weight:700;line-height:1.35;margin:14px 0 8px}
+.hero a{color:#fff}.hero .mute{color:#dbe3ff}.hero.on .mute{color:#ffe1dd}
+.meter{margin:0 0 20px}.meter:last-child{margin:0}
+.meter b{font-size:30px;font-weight:900;line-height:1.1}
+.meter .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.track{position:relative;height:12px;border-radius:6px;background:#ffffff40;margin:26px 0 4px}
+.track i{position:absolute;inset:0 auto 0 0;background:#fff;border-radius:6px}
+.track s{position:absolute;top:-5px;bottom:-5px;width:3px;background:#ffd166;border-radius:2px;margin-left:-1px}
+.track em{position:absolute;bottom:18px;font-style:normal;font-size:13px;white-space:nowrap;transform:translateX(-50%);color:#ffe6a8}
+.cap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.cap input{width:110px;height:44px;border:1.5px solid var(--mute);border-radius:10px;background:var(--bg);padding:0 12px;font-size:18px;font-weight:700;text-align:right}
+.seg{display:flex;gap:2px;height:32px;margin:14px 0 6px}
+.seg span{border-radius:4px;color:#fff;background:var(--tw);font-size:14px;font-weight:700;line-height:32px;padding-left:8px;white-space:nowrap;overflow:hidden}
+.seg .gold{background:var(--gold);color:#171a26}.seg .bill{background:var(--bill);color:var(--ink)}
+.buy{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;border-top:1px solid var(--line);padding:11px 0;gap:4px 14px;align-items:baseline}
+.buy b{font-size:18px}.buy .amt{text-align:right;font-weight:700;font-size:18px;white-space:nowrap}.buy .amt small{font-weight:400;font-size:14px;color:var(--mute);margin-right:8px}
+.two{display:grid;gap:32px;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:start}
+.alt{background:var(--zone)}
+.pick{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+.pick button{height:44px;padding:0 16px;border:1.5px solid var(--line);background:var(--bg);border-radius:22px;cursor:pointer}
+.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+svg{display:block;width:100%;height:320px;touch-action:pan-y}
+svg text{font-size:13px;fill:var(--mute)}svg .nm{fill:var(--ink);font-weight:700;font-size:14px}
+.box{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.5;box-shadow:0 6px 20px #0003;min-width:150px;top:8px}
+.tip div{display:flex;gap:8px;align-items:center}.tip b{margin-left:auto;padding-left:14px}
+.key{flex:none;width:16px;height:3px;border-radius:2px;background:var(--oth)}
+.rank button{display:grid;grid-template-columns:18px 1em minmax(0,1fr) auto;gap:10px;width:100%;min-height:44px;align-items:center;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:7px 8px;cursor:pointer}
+.rank button:hover,.rank button[aria-pressed=true]{background:var(--zone)}
+.alt .rank button:hover,.alt .rank button[aria-pressed=true]{background:var(--bg)}
+.rank b{font-size:17px}.rank small{color:var(--mute);font-size:13px;margin-left:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--mute);font-weight:500;text-align:right;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+tr.me td{font-weight:700}
+details{border-top:1px solid var(--line)}details:last-of-type{border-bottom:1px solid var(--line)}
+summary{display:grid;grid-template-columns:minmax(0,5.2em) 92px minmax(0,1fr) 20px;gap:12px;align-items:center;padding:14px 0;cursor:pointer;list-style:none;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary b{font-size:18px}summary::after{content:"＋";color:var(--mute);text-align:right}details[open] summary::after{content:"－"}
+.pill{display:inline-block;border-radius:14px;padding:2px 11px;font-size:14px;font-weight:700;border:1.5px solid currentColor;justify-self:start}
+.up{color:var(--grn)}.dn{color:var(--red)}.fl{color:var(--mute)}
+.facts{padding:0 0 16px;display:grid;gap:9px}
+.facts div{display:grid;grid-template-columns:3em minmax(0,1fr);gap:4px 12px}
+.facts span:first-child{color:var(--mute)}
+.facts small{color:var(--mute);font-size:13px;margin-left:8px;white-space:nowrap}
+.bars{display:grid;gap:14px;margin-top:12px}
+.bars>div{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.bar{position:relative;height:15px;margin:2px 0}
+.bar i{position:absolute;top:1px;bottom:1px;border-radius:0 4px 4px 0;background:var(--tw)}.bar i.neg{border-radius:4px 0 0 4px}
+.bar i.b{background:var(--pb)}
+.bar span{position:absolute;top:-4px;font-size:13px;line-height:23px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#e3 .bar{height:17px}.bar::before{content:"";position:absolute;top:-3px;bottom:-3px;left:var(--z);width:1px;background:var(--mute)}
+.leg{display:flex;gap:18px;font-size:14px;margin:8px 0}.leg span{display:flex;align-items:center;gap:7px}.leg i{width:14px;height:10px;border-radius:2px;background:var(--tw)}.leg i.b{background:var(--pb)}
+.ev{display:grid;gap:36px 48px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ol,ul{padding-left:1.3em;margin:8px 0;max-width:44em}li{margin:7px 0}
+.big{font-size:clamp(34px,5vw,50px);font-weight:900;line-height:1.05}
+.nums{display:flex;flex-wrap:wrap;gap:14px 40px;margin:14px 0 4px}.nums small{display:block;font-size:14px;color:var(--mute);line-height:1.5}
+@media(max-width:820px){.hero .in,.two,.ev{grid-template-columns:minmax(0,1fr)}.hero .in{align-items:start}}
+@media(max-width:600px){table{font-size:14px}.scroll .name{position:sticky;left:0;background:var(--bg)}summary{grid-template-columns:minmax(0,4.6em) 1fr 20px}summary .v{grid-column:1/-1;grid-row:2;margin-top:-4px}summary::after{grid-column:3;grid-row:1}
+.buy{grid-template-columns:minmax(0,1fr) auto}.buy span:nth-child(2){grid-column:1/-1;grid-row:2;margin-top:-4px}svg{height:280px}.bars>div{grid-template-columns:minmax(0,7.6em) minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<header class="band hero" id="hero"><div class="in">
+ <div>
+  <h1>台股轉弱備案</h1>
+  <p class="say" id="say">讀資料中…</p>
+  <p class="mute" id="back"></p>
+  <p class="mute" id="asof"></p>
+ </div>
+ <div>
+  <div class="meter"><div class="row"><span>外資訊號還有效的把握</span><b id="cv">－</b></div><div class="track"><i id="ci" style="width:0"></i><s style="left:40%"></s><em style="left:40%">低於 40% 就換</em></div></div>
+  <div class="meter"><div class="row"><span>照規則做的帳戶，離最高點</span><b id="dv">－</b></div><div class="track"><i id="di" style="width:0"></i><s id="ds" style="left:60%"></s><em id="dt" style="left:60%"></em></div></div>
+ </div>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+ <h2 id="bh">現在要換的話，買這些</h2>
+ <p id="bn" class="mute"></p>
+ <div class="cap"><label for="cap">帳戶淨值</label><input id="cap" inputmode="decimal" value="40" autocomplete="off"><span>萬元</span><span class="mute" id="capn">只存在這台裝置</span></div>
+ <div class="seg" id="seg" role="img" aria-label="比例"></div>
+ <div id="buy"></div>
+ <p class="mute" id="nxt" style="margin-top:14px"></p>
+</div></section>
+
+<section class="band alt"><div class="in">
+ <h2 id="sh">8 個買得到的市場，誰強誰弱</h2>
+ <p class="mute">名次看 3、6、12 個月漲幅合起來。圖都換成美元、含息，起點＝0%；藍色是台灣，點名字換橘色那條。</p>
+ <div class="pick" id="rng" role="group" aria-label="看多久"></div>
+ <div class="two">
+  <div class="box"><svg id="ln" tabindex="0" role="img" aria-label="8 個市場的漲跌折線圖"></svg><div class="tip" id="tip" hidden></div></div>
+  <div class="rank" id="rank"></div>
+ </div>
+</div></section>
+
+<section class="band"><div class="in">
+ <h2 id="wh">31 國強弱排名</h2>
+ <ul id="top"></ul>
+ <div class="scroll"><table id="tb"><thead><tr><th class="name">國家</th><th>合計</th><th>漲勢</th><th>3 個月前</th><th>利率</th><th>景氣</th><th>近 3 月</th><th>近半年</th><th>近 1 年</th><th>離 200 日線</th></tr></thead><tbody></tbody></table></div>
+ <p style="margin-top:12px"><button id="more" style="height:44px;padding:0 18px;border:1.5px solid var(--line);border-radius:22px;background:var(--bg);cursor:pointer">看全部 31 國</button></p>
+ <p class="mute">前 5 欄是名次，1 最好。漲勢＝3、6、12 個月報酬；利率＝有沒有在降息、實質利率、長短利差；景氣＝企業信心、消費者信心、領先指標。合計是三項平均，沒資料或資料太舊（－）的算中間。備案買什麼只看漲勢，原因在下面。</p>
+</div></section>
+
+<section class="band alt"><div class="in">
+ <h2>各國利率、政策和新聞</h2>
+ <ul id="sum"></ul>
+ <p class="mute" id="nd"></p>
+ <div id="ctry"></div>
+ <p class="mute" style="margin-top:12px">「看好」是只看新聞，猜之後 1～3 個月會比 8 國平均強。官方＝央行或統計機構的數字；多家＝兩個以上來源；單一＝只找到一個來源，先當參考。</p>
+</div></section>
+
+<section class="band"><div class="in">
+ <h2>新聞判斷準不準</h2>
+ <p id="scn"></p>
+ <div class="scroll"><table id="sc"><thead><tr><th class="name">判斷日</th><th>看好</th><th>看淡</th><th>漲勢前 3</th><th>看好−平均</th><th>看淡−平均</th><th>漲勢前 3−平均</th></tr></thead><tbody></tbody></table></div>
+ <p class="mute" style="margin-top:12px">算判斷後 4 週的報酬，減掉 8 國平均。新聞只記成績，不影響備案買什麼。</p>
+</div></section>
+
+<section class="band alt"><div class="in">
+ <h2>為什麼這樣定</h2>
+ <div class="nums"><div><span class="big">8.9%</span><small>備案每年報酬<br>2001/7～2026/12，台幣，扣成本</small></div><div><span class="big">−18%</span><small>備案最多掉過這麼多<br>台股一直抱：每年也是 8.9%，最多掉 62%</small></div></div>
+ <p class="mute">比規則好的時候少賺很多，所以平常不用。以後大概也會比回測少，模擬時只算一年 6%。<span id="live"></span></p>
+ <div class="ev" style="margin-top:26px">
+  <div><h3>訊號沒用、市場又緩跌：硬撐和換過去差多少</h3><p class="mute">把同一套規則配上沒用的訊號，放到真的發生過的緩跌期。每年報酬中位數。</p><div class="leg"><span><i></i>硬撐</span><span><i class="b"></i>換成備案</span></div><div class="bars" id="e1"></div></div>
+  <div><h3>台股九次大跌，備案跌多少</h3><p class="mute">台股用美國掛牌的台灣 ETF 換成台幣算。</p><div class="leg"><span><i></i>台股</span><span><i class="b"></i>備案</span></div><div class="bars" id="e2"></div></div>
+  <div><h3>用這些挑國家，每年比平均多賺多少</h3><p class="mute">43 國，1998～2026，每個月挑最好的三分之一。只有景氣和五項合計不像運氣，而且景氣用的是事後修正過的數字，實際會再差一點。</p><div class="bars" id="e3"></div></div>
+  <div><h3>所以這樣定</h3><ul>
+   <li><b>只看漲勢挑 3 國：</b>在買得到的 8 國裡，再加利率、景氣去挑，每年 8.0%，沒有比只看漲勢的 8.5% 好。</li>
+   <li><b>重點不是猜對國家：</b>隨便挑 3 國每年也有 7.7%。賺的主要是分散，和跌破 200 日線就離開。</li>
+   <li><b>不提早買「開始好轉」的弱國：</b>之後 3 個月反而落後，換算一年約 2.8%。等它漲進前 3、站上 200 日線才買。</li>
+   <li><b>不等台股也跌破 200 日線才換：</b>緩跌時的反彈會一直把人換回去，結果和硬撐差不多。</li>
+   <li><b>代價：</b>規則還有效時也可能誤換。模擬裡，這樣大約少賺一到兩成。</li>
+  </ul></div>
+ </div>
+</div></section>
+
+<section class="band"><div class="in two">
+ <div>
+  <h2>要換的時候怎麼做</h2>
+  <ol>
+   <li>隔天 08:45，規則的台指單、小型 0050 期貨全部平倉。新單、當沖單、夜盤單都不做。</li>
+   <li>09:00 開盤後，照上面的金額買 ETF。黃金用黃金存摺，或在券商買台銀金 AU9901。</li>
+   <li>ETF 是買進後第 2 個交易日早上扣款，期貨戶的錢當天就申請出金。</li>
+   <li>每個月最後一個美股交易日收盤後看一次名單，隔天才調整。差不到 10 個百分點的不用動。</li>
+   <li>換回來要兩個都成立：把握回到 60% 以上，帳戶離最高點 <span id="bk">20%</span> 以內。備案全部賣掉，之後的新訊號照規則做。</li>
+  </ol>
+ </div>
+ <div>
+  <h2>買的時候注意</h2>
+  <ul>
+   <li>日本的 00645 只跟日股，幾乎不受日圓漲跌影響。</li>
+   <li>黃金不要用 00635U：它抱期貨，2017 年以來每年比黃金少賺約 6%。</li>
+   <li>歐洲的 00709 一天成交約 100 萬，要用限價單。</li>
+   <li>韓國的 009829 今年 8 月才上市，還沒經過大跌。</li>
+  </ul>
+ </div>
+</div></section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const P8=['US','JP','KR','CN','IN','VN','EU','TW'],NM={US:'美國',JP:'日本',KR:'韓國',CN:'中國',IN:'印度',VN:'越南',EU:'歐元區',TW:'台灣',GOLD:'黃金',BILL:'美元短債'};
+const pc=(x,d=0)=>(x>0.0499/10**d?'+':x<-0.0499/10**d?'−':'')+Math.abs(x).toFixed(d)+'%',md=d=>+d.slice(5,7)+'/'+ +d.slice(8,10),names=a=>a.map(k=>NM[k]||k).join('、');
+const RULE='https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq';
+const S={cap:40,rng:26,sel:null,all:false,W:null,N:null,tip:null};
+try{const c=parseFloat(localStorage.getItem('wb_cap'));if(c>0)S.cap=c}catch(e){}
+
+const order=w=>Object.keys(w).sort((a,b)=>(a==='BILL')-(b==='BILL')||(a==='GOLD')-(b==='GOLD')||w[b]-w[a]);
+const wtxt=w=>order(w).map(k=>NM[k]+' '+Math.round(w[k]*100)+'%').join('、');
+
+function top(){const W=S.W,k=S.cap>=100?'std':'small',t=W.trig[k],r=W.rule,L=r.line[k],dd=r.dd[k];
+ $('hero').classList.toggle('on',!!t.on);
+ $('say').textContent=t.on?'換成備案（'+md(t.since)+' 起）：'+t.why:'現在不用換，照日線波段規則做';
+ const lk=E('a','','日線波段規則');lk.href=RULE;lk.target='_blank';lk.rel='noopener';
+ $('back').replaceChildren(...(t.on?['把握回到 '+r.back+'% 以上，而且帳戶離最高點 '+-(L+r.gap)+'% 以內，才換回',lk,'。']:[lk,'不行的時候才換。兩條裡碰到一條就換。']));
+ const old=(Date.now()-Date.parse(W.date+'T21:00:00Z'))/864e5>5;
+ $('asof').textContent='行情到 '+md(W.date)+' 美股收盤，把握和帳戶到 '+(r.date?md(r.date):'－')+'。'+(old?'已經超過 5 天沒更新。':'');
+ $('cv').textContent=r.conf==null?'－':r.conf+'%';$('ci').style.width=(r.conf||0)+'%';
+ $('dv').textContent=dd==null?'－':dd>-0.05?'0%':'−'+Math.abs(dd).toFixed(1)+'%';$('di').style.width=Math.min(100,Math.abs(dd||0)*2)+'%';
+ $('ds').style.left=$('dt').style.left=-L*2+'%';$('dt').textContent='掉到 −'+-L+'% 就換';$('bk').textContent=-(L+r.gap)+'%'}
+
+function buy(){const W=S.W,P=W.plan,w=P.w,on=W.trig[S.cap>=100?'std':'small'].on;
+ $('bh').textContent=on?'現在抱這些':'現在要換的話，買這些';
+ const off=[...new Set(['US',...P.picks])].filter(k=>!w[k]);if(!w.GOLD)off.push('GOLD');
+ $('bn').textContent='美國 40%、黃金 20% 固定，另外 40% 平分給 '+md(P.date)+' 選到的 3 國：'+names(P.picks)+'。'+(off.length?names(off)+'跌破 200 日線，那幾份先放美元短債。':'');
+ const g=$('seg');g.replaceChildren();const b=$('buy');b.replaceChildren();
+ for(const k of order(w)){const s=E('span',k==='GOLD'?'gold':k==='BILL'?'bill':'',NM[k]+' '+Math.round(w[k]*100)+'%');s.style.flex=w[k]+' 1 0';g.append(s);
+  const r=E('div','buy'),a=E('span','amt'),x=S.cap*w[k];r.append(E('b','',NM[k]),E('span','',(W.tool||{})[k]||''));a.append(E('small','',Math.round(w[k]*100)+'%'),document.createTextNode('約 '+(x>=100?Math.round(x):x.toFixed(1))+' 萬'));r.append(a);b.append(r)}
+ for(const s of g.children)if(s.scrollWidth>s.clientWidth)s.textContent='';
+ g.setAttribute('aria-label','比例：'+wtxt(w));
+ const n=P.now.w,same=wtxt(n)===wtxt(w);$('nxt').textContent='下次看 '+md(P.next)+' 美股收盤。'+(P.date===W.date?'':'照 '+md(W.date)+' 收盤算，'+(same?'名單不變。':'會變成'+wtxt(n)+'。'));
+ $('capn').textContent=S.cap>=100?'只存在這台裝置':'低於 100 萬，換的標準是掉 30%。只存在這台裝置'}
+
+const span=()=>{const d=S.W.week.d,n=Math.min(S.rng,d.length-1);return [d.length-1-n,d.length-1]};
+const ser=k=>{const [a,b]=span(),p=S.W.week.p[k];return p.slice(a,b+1).map(v=>v&&p[a]?(v/p[a]-1)*100:null)};
+function rank(){const by=Object.fromEntries(S.W.rows.map(r=>[r.k,r])),R=[...P8].sort((a,b)=>(by[a].r8||9)-(by[b].r8||9)).map(k=>[k,ser(k).at(-1)]),box=$('rank');box.replaceChildren();
+ for(const [k,v] of R){const b=E('button'),q=E('i','key'),n=E('span');q.style.background=k==='TW'?'var(--tw)':k===S.sel?'var(--sel)':'';n.append(E('b','',NM[k]),E('small','',(by[k].ma>=0?'200 日線上':'200 日線下')));b.append(q,E('span','fl',by[k].r8||'－'),n,E('b','',pc(v,1)));b.setAttribute('aria-pressed',k===S.sel);b.onclick=()=>{if(k!=='TW'){S.sel=k;rank();draw()}};box.append(b)}
+ const s=P8.map(k=>by[k]).filter(r=>r.r8).sort((a,b)=>a.r8-b.r8),i=s.findIndex(r=>r.k==='TW');
+ $('sh').textContent='8 個買得到的市場：'+s[0].n+'最強，台灣第 '+(i+1)}
+
+const NSV='http://www.w3.org/2000/svg',V=(t,a,x)=>{const e=document.createElementNS(NSV,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;return e};
+let G=null;
+function draw(){if(!S.W)return;const s=$('ln'),w=s.clientWidth,h=s.clientHeight,l=46,r=58,t=14,b=26,[a0,a1]=span(),d=S.W.week.d.slice(a0,a1+1),D=Object.fromEntries(P8.map(k=>[k,ser(k)]));if(!w)return;
+ const all=Object.values(D).flat().filter(v=>v!=null);let lo=Math.min(...all,0),hi=Math.max(...all,0);const raw=(hi-lo)/4,m=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(x=>x*m).find(x=>x>=raw);lo=Math.floor(lo/st)*st;hi=Math.ceil(hi/st)*st;
+ const X=i=>l+(w-l-r)*i/(d.length-1),Y=v=>t+(h-t-b)*(hi-v)/(hi-lo);s.replaceChildren();s.setAttribute('viewBox',`0 0 ${w} ${h}`);
+ for(let v=lo;v<=hi+1e-9;v+=st){s.append(V('line',{x1:l,x2:w-r,y1:Y(v),y2:Y(v),stroke:Math.abs(v)<1e-9?'var(--mute)':'var(--line)','stroke-width':1}),V('text',{x:l-7,y:Y(v)+4,'text-anchor':'end'},pc(v)))}
+ const nt=w<520?3:5;for(let j=0;j<nt;j++){const i=Math.round((d.length-1)*j/(nt-1));s.append(V('text',{x:X(i),y:h-6,'text-anchor':j===0?'start':j===nt-1?'end':'middle'},S.rng>60?d[i].slice(0,4)+'/'+ +d[i].slice(5,7):md(d[i])))}
+ const path=k=>D[k].map((v,i)=>v==null?'':(i&&D[k][i-1]!=null?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+ const o=P8.filter(k=>k!=='TW'&&k!==S.sel),hot=[S.sel,'TW'];
+ for(const k of o)s.append(V('path',{d:path(k),fill:'none',stroke:'var(--oth)','stroke-width':1.5,'stroke-linejoin':'round'}));
+ const ends=[];for(const k of hot){const c=k==='TW'?'var(--tw)':'var(--sel)',v=D[k].at(-1);s.append(V('path',{d:path(k),fill:'none',stroke:c,'stroke-width':2.5,'stroke-linejoin':'round','stroke-linecap':'round'}),V('circle',{cx:X(d.length-1),cy:Y(v),r:4.5,fill:c,stroke:'var(--zone)','stroke-width':2}));ends.push([k,Y(v)])}
+ ends.sort((p,q)=>p[1]-q[1]);if(ends[1][1]-ends[0][1]<17){const m2=(ends[0][1]+ends[1][1])/2;ends[0][1]=m2-8.5;ends[1][1]=m2+8.5}
+ for(const [k,y] of ends)s.append(V('text',{x:w-r+10,y:y+5,class:'nm'},NM[k]));
+ const cur=V('line',{y1:t,y2:h-b,stroke:'var(--mute)','stroke-width':1,visibility:'hidden'});s.append(cur);G={X,d,D,w,l,r,cur};
+ s.setAttribute('aria-label','近 '+d.length+' 週漲跌：'+P8.map(k=>NM[k]+pc(D[k].at(-1),1)).join('、'))}
+function tip(i){const T=$('tip');if(i==null||!G){T.hidden=true;if(G)G.cur.setAttribute('visibility','hidden');S.tip=null;return}
+ i=Math.max(0,Math.min(G.d.length-1,i));S.tip=i;const x=G.X(i);G.cur.setAttribute('x1',x);G.cur.setAttribute('x2',x);G.cur.setAttribute('visibility','visible');T.replaceChildren(E('span','mute',G.d[i].replaceAll('-','/')));
+ for(const [k,v] of P8.map(k=>[k,G.D[k][i]]).sort((a,b)=>b[1]-a[1])){const r=E('div'),q=E('i','key');q.style.background=k==='TW'?'var(--tw)':k===S.sel?'var(--sel)':'';r.append(q,E('span','',NM[k]),E('b','',v==null?'－':pc(v,1)));T.append(r)}
+ T.hidden=false;const tw=T.offsetWidth;T.style.left=(x+14+tw>G.w?Math.max(0,x-14-tw):x+14)+'px'}
+{const s=$('ln');const at=e=>{const q=s.getBoundingClientRect();return Math.round((e.clientX-q.left-G.l)/(G.w-G.l-G.r)*(G.d.length-1))};
+ s.addEventListener('pointermove',e=>G&&tip(at(e)));s.addEventListener('pointerdown',e=>G&&tip(at(e)));s.addEventListener('pointerleave',()=>tip(null));s.addEventListener('blur',()=>tip(null));
+ s.addEventListener('keydown',e=>{if(!G)return;const n=G.d.length-1;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();tip((S.tip??n)+(e.key==='ArrowLeft'?-1:1))}else if(e.key==='Escape')tip(null)})}
+for(const [n,t] of [[13,'3 個月'],[26,'半年'],[52,'1 年'],[156,'3 年']]){const b=E('button','',t);b.setAttribute('aria-pressed',n===S.rng);b.onclick=()=>{S.rng=n;for(const c of $('rng').children)c.setAttribute('aria-pressed',c===b);if(S.W){rank();draw()}};$('rng').append(b)}
+
+const nth=(r,f)=>r[f]==null?null:1+S.W.rows.filter(x=>x[f]!=null&&x[f]>r[f]).length;
+function table(){const A=S.W.rows,R=[...A].sort((a,b)=>b.s-a.s),d=r=>nth(r,'sp3')-nth(r,'sp'),mv=A.filter(r=>r.sp3!=null&&r.k!=='TW').sort((a,b)=>d(b)-d(a)),tb=$('tb').tBodies[0],n=x=>x==null?'－':x,ch=r=>r.n+'（'+nth(r,'sp3')+' → '+nth(r,'sp')+'）',tw=A.find(r=>r.k==='TW');tb.replaceChildren();
+ $('wh').textContent=R.length+' 國強弱排名：台灣第 '+nth(tw,'s');
+ $('top').replaceChildren(E('li','','合計前 5 名：'+R.slice(0,5).map(r=>r.n).join('、')),E('li','','台灣的漲勢，3 個月前第 '+nth(tw,'sp3')+' 名，現在第 '+nth(tw,'sp')+' 名'),E('li','','3 個月來漲勢名次進步最多：'+mv.slice(0,3).map(ch).join('、')),E('li','','退步最多：'+mv.slice(-3).reverse().map(ch).join('、')));
+ const show=S.all?R:R.filter((r,i)=>i<8||r.k==='TW');
+ for(const r of show){const t=E('tr',r.k==='TW'?'me':'');t.append(E('td','name',r.n));for(const x of [nth(r,'s'),n(nth(r,'sp')),n(nth(r,'sp3')),n(nth(r,'sr')),n(nth(r,'se')),pc(r.r[1],1),pc(r.r[2],1),pc(r.r[3],1),pc(r.ma,1)])t.append(E('td','',x));tb.append(t)}
+ $('more').textContent=S.all?'只看前 8 名和台灣':'看全部 '+R.length+' 國'}
+$('more').onclick=()=>{S.all=!S.all;if(S.W)table()};
+
+const J={1:['看好','up'],0:['中性','fl'],'-1':['看淡','dn']};
+function news(){const N=S.N,by=Object.fromEntries(S.W.rows.map(r=>[r.k,r]));$('sum').replaceChildren(...N.sum.map(x=>E('li','',x)));$('nd').textContent='新聞整理到 '+md(N.date)+'。每一條都附來源。';
+ const box=$('ctry');box.replaceChildren();
+ for(const k of [...P8].sort((a,b)=>(by[a].r8||9)-(by[b].r8||9))){const c=N.c[k];if(!c)continue;const D=E('details'),s=E('summary'),j=J[c.s]||J[0];s.append(E('b','',NM[k]),E('span','pill '+j[1],j[0]),E('span','v',c.v));D.append(s);
+  const f=E('div','facts');const r=by[k],g=E('div');g.append(E('span','','名次'),E('span','',S.W.rows.length+' 國裡：漲勢第 '+nth(r,'sp')+(r.sr==null?'':'、利率第 '+nth(r,'sr'))+(r.se==null?'':'、景氣第 '+nth(r,'se'))+(r.sr!=null?'':r.se==null?'。利率和景氣沒有國際統一資料，看下面':'。國際利率資料太舊，先不排，看下面')));f.append(g);
+  for(const x of c.f){const e=E('div'),t=E('span');if(/^https:\/\//.test(x.u||'')){const a=E('a','',x.t);a.href=x.u;a.target='_blank';a.rel='noopener noreferrer';t.append(a)}else t.append(x.t);t.append(E('small','',(x.d?md(x.d)+' ':'')+(x.q||'')));e.append(E('span','',x.k),t);f.append(e)}
+  D.append(f);box.append(D)}}
+
+function score(){const d=S.W.week.d,p=S.W.week.p,tb=$('sc').tBodies[0],H=S.N.hist||[];tb.replaceChildren();let A=[],B=[],C=[];
+ const av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,ge=(h,L)=>{let i=-1;d.forEach((x,j)=>{if(x<=h.d)i=j});const e=i+4;if(i<0||e>=d.length)return null;const q=k=>(p[k][e]/p[k][i]-1)*100,m=av(P8.map(q));return L.length?av(L.map(q))-m:null};
+ for(const h of [...H].reverse()){const u=P8.filter(k=>h.s[k]>0),v=P8.filter(k=>h.s[k]<0),a=ge(h,u),b=ge(h,v),c=ge(h,h.mom||[]);if(a!=null)A.push(a);if(b!=null)B.push(b);if(c!=null)C.push(c);
+  const t=E('tr'),w=x=>x==null?'未滿 4 週':pc(x,1);t.append(E('td','name',md(h.at)));for(const x of [names(u)||'－',names(v)||'－',names(h.mom||[]),w(a),w(b),w(c)])t.append(E('td','',x));tb.append(t)}
+ $('scn').textContent=A.length+B.length===0?'第一次判斷是 '+(H[0]?md(H[0].at):'－')+'，滿 4 週才開始算成績。滿 13 次以前，先不要相信它。':'到現在 '+Math.max(A.length,B.length)+' 次：看好的 4 週後比平均 '+pc(av(A)??0,1)+'，看淡的 '+pc(av(B)??0,1)+'，只看漲勢前 3 的 '+pc(av(C)??0,1)+'。'+(Math.max(A.length,B.length)<13?'不到 13 次，還看不出準不準。':'')}
+
+function bars(id,R,lo,hi,dp=0){const z=-lo/(hi-lo)*100,B=(v,c)=>{const e=E('div','bar'),i=E('i',(c||'')+(v<0?' neg':'')),s=E('span','',pc(v,dp)),W=Math.abs(v)/(hi-lo)*100;e.style.setProperty('--z',z+'%');i.style.width=W+'%';if(v<0){i.style.left=z-W+'%';s.style.right=100-z+W+'%';s.style.paddingRight='6px'}else{i.style.left=z+'%';s.style.left=z+W+'%';s.style.paddingLeft='6px'}e.append(i,s);return e};
+ $(id).replaceChildren(...R.map(([n,a,b])=>{const r=E('div'),q=E('div');q.append(B(a));if(b!=null)q.append(B(b,'b'));r.append(E('span','',n),q);return r}))}
+bars('e1',[['日本 2006～12',-2,2],['香港 2018～24',-17,1],['中國 2009～14',-15,6],['中國 2015～19',-9,2],['中國 2021～24',-9,1],['韓國 2011～16',-7,2],['韓國 2021～24',-8,10],['台灣 2011～16',-3,4]],-22,15);
+bars('e2',[['2002',-43,-9],['2008',-61,-11],['2011',-25,1],['2015',-24,-7],['2018',-12,-6],['2020',-28,-9],['2022',-28,1],['2024/11～',-17,1],['2026/10～',-27,-5]],-74,12);
+bars('e3',[['景氣好轉',2.5],['漲勢強',1.3],['利率有利',1.1],['股價便宜',0.8],['政治風險下降',-0.4],['以上五項合計',2.3],['新聞語氣好',-1.0]],-2.2,3.6,1);
+
+function all(){if(!S.W)return;if(!S.sel){const t=S.W.rows.filter(r=>r.r8&&r.k!=='TW').sort((a,b)=>a.r8-b.r8)[0];S.sel=t.k}top();buy();rank();draw();table();if(S.N){news();score()}
+ const v=S.W.live;if(v)$('live').textContent=md(v.start)+' 起照著記錄（沒有真的下單）：備案 '+pc((v.eq-1)*100,1)+'，台股 '+pc((v.tw-1)*100,1)+'。'}
+const c=$('cap');c.value=S.cap;c.addEventListener('input',()=>{const v=parseFloat(c.value.replace(/[,，\s]/g,''));if(v>0&&v<1e6){S.cap=v;try{localStorage.setItem('wb_cap',v)}catch(e){}if(S.W){top();buy()}}});
+const ro=new ResizeObserver(()=>{draw();if(S.W)buy()});ro.observe($('ln'));
+let at=0;
+async function load(){const no=m=>{if(!S.W)$('say').textContent=m};const t=setTimeout(()=>no('讀不到資料，重新整理看看'),10000);
+ try{const db=await(window.claude?.use?.('db')??null);if(!db){clearTimeout(t);no('讀不到資料：請用 Claude 登入後打開');return}
+  const [w,n]=await Promise.all([db.doc('live/world').get(),db.doc('live/news').get()]);clearTimeout(t);if(w.exists)S.W=w.data();else no('還沒有資料');if(n.exists)S.N=n.data();at=Date.now();all()}catch(e){clearTimeout(t);no('讀不到資料，重新整理看看')}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-at>6e5)load()});
+load();
+}
+</script>
+</body>
+</html>
