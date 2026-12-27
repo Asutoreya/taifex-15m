@@ -273,6 +273,8 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
         return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
     if gap10.both_off(data_dir, sig, capital):
         return done("paused", gap10.BOTH_WHY)
+    if signals.planb(data_dir, capital):
+        return done("paused", "台股轉弱備案進行中，規則的新單都先不做")
     if signals.paused(data_dir, capital):
         return done("paused", "規則帳戶掉超過 35%，現在是暫停")
     while wait and clock() < at(t, 8):

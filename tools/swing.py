@@ -559,9 +559,9 @@ def read_signals(data_dir):
 
 
 def pause_line(data_dir, out, capital=PUB_CAP):
-    """規則帳戶（照你的倍數算）掉超過 35%（signals.py 推過「先暫停」、還沒解除）時，進場的推播第一行先提醒。"""
+    """備案進行中（world.py），或規則帳戶（照你的倍數算）掉超過 35%（signals.py 推過「先暫停」、還沒解除）時，進場的推播第一行先提醒。"""
     import signals
-    return signals.PAUSED if out["status"] == "enter" and signals.paused(data_dir, capital) else None
+    return signals.warn_line(data_dir, capital) if out["status"] == "enter" else None
 
 
 def no_data(out, now):
@@ -577,7 +577,8 @@ def no_data(out, now):
 def flat_line(sig, capital=PUB_CAP, data_dir=""):
     """空手那天的推播多一行：今晚、明天有沒有當沖單和夜盤單要看（gap10.py、night.py）。沒有資料、已經停用就不寫。"""
     import gap10
-    if gap10.both_off(data_dir, sig, capital):
+    import signals
+    if gap10.both_off(data_dir, sig, capital) or signals.planb(data_dir, capital):
         return None
     n, g, atr = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}, (sig.get("tx") or {}).get("atr")
     a = []

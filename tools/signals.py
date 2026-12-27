@@ -1177,6 +1177,19 @@ def paused(data_dir, capital):
         return False
 
 
+def planb(data_dir, capital):
+    """「台股轉弱備案」（tools/world.py）是不是進行中：規則的新單先不要做。swing.py、gap10.py、night.py 用。"""
+    try:
+        return bool(json.load(open(os.path.join(data_dir, "world_state.json"), encoding="utf-8"))["trig"]["small" if swing.is_small(capital) else "std"]["on"])
+    except Exception:  # noqa
+        return False
+
+
+def warn_line(data_dir, capital):
+    """進場推播第一行的提醒：備案進行中、或規則帳戶暫停中；都沒有就 None。"""
+    return PLANB if planb(data_dir, capital) else PAUSED if paused(data_dir, capital) else None
+
+
 SRF_UNIT = 1000        # 小型 0050 期貨（期交所代號 SRF）一口＝0050 的 1,000 股
 
 
@@ -1206,18 +1219,20 @@ def acct_msg(out, lv, capital=0):
     if lv == 2:
         ps, L, H = out.get("postShort"), out["systems"]["txLong"], out["systems"]["txShort"]
         nxt = any((x.get("pending") or {}).get("action") == "enter" for x in (L, H)) or bool(ps and ps["status"] == "pending")
-        return f"台指｜規則帳戶掉 {-ACCT_STOP * 100:.0f}%，先暫停", "\n".join(
+        return f"台指｜規則帳戶掉 {-ACCT_STOP * 100:.0f}%，照備案換過去", "\n".join(      # 一次掉過兩條線，或備案程式沒跑成
             [top + f"超過 {-ACCT_STOP * 100:.0f}% 的暫停線",
-             "新的進場先不要做" + ("，下一個開盤要進場的那筆也是" if nxt else "") + "。手上還有單的話，停損照掛、該出場就出場",
-             f"先檢查外資訊號還有沒有效：{hp}。檢查完再決定要不要繼續"])
-    return f"台指｜規則帳戶掉 {-(ACCT_CHECK_S if sm else ACCT_CHECK) * 100:.0f}%，要檢查", "\n".join(
+             "照「台股轉弱備案」換過去：平倉和要買什麼，看下一則推播",
+             "沒收到下一則的話，新的進場先不要做" + ("，下一個開盤要進場的那筆也是" if nxt else ""),
+             f"外資訊號還有效的把握：{hp}"])
+    return f"台指｜規則帳戶掉 {-(ACCT_CHECK_S if sm else ACCT_CHECK) * 100:.0f}%，照備案換過去", "\n".join(
         [top + f"回測最多掉 {-HIST['txLong']['acctDDS' if sm else 'acctDD']:.1f}%",
-         "進出場照常做，但先檢查：最近幾筆有沒有照規則、資料有沒有晚",
-         f"外資訊號還有效的把握：{hp}",
-         f"掉到 {-ACCT_STOP * 100:.0f}% 會再通知，那時就先暫停"])
+         "照「台股轉弱備案」換過去：平倉和要買什麼，看下一則推播",
+         "換之前先看一眼：是不是資料晚到、或最近幾筆沒照規則做",
+         f"外資訊號還有效的把握：{hp}"])
 
 
 PAUSED = "⚠ 規則帳戶（照你的倍數算）掉超過 35%，現在是暫停：檢查完再決定要不要做這筆"
+PLANB = "⚠ 備案進行中：規則的新單先不要做，這則只是紀錄"
 
 
 def roll_msg(out):
@@ -1255,7 +1270,7 @@ def notify(out, data_dir):
                 continue
             was = st.get(key, 0)
             lv = acct_level(acct_of(out, cap)["dd"], was, chk)
-            if lv > was and key == acct_key(capital):
+            if lv > was and key == acct_key(capital) and not planb(data_dir, capital):      # 已經換成備案：只記級數，不用再推
                 msg = acct_msg(out, lv, capital)
                 ok, r = swing.send(msg[0], msg[1], 5 if lv == 2 else 4)
                 out.setdefault("push", {})["acct"] = r
@@ -1263,7 +1278,8 @@ def notify(out, data_dir):
                     continue
             if lv or key in st:
                 st[key] = lv
-    pz = st.get(acct_key(capital)) == 2                    # 暫停中：進場的推播多一行提醒（swing.py、gap10.py、night.py 用 paused()）
+    pb = planb(data_dir, capital)                          # 備案進行中、暫停中：進場的推播多一行提醒（swing.py、gap10.py、night.py 用 planb()、paused()）
+    wl = PLANB + "\n" if pb else PAUSED + "\n" if st.get(acct_key(capital)) == 2 else ""
     for key in ("soxLong", "txShort"):
         s = out["systems"][key]
         msg = None
@@ -1272,7 +1288,7 @@ def notify(out, data_dir):
             when = us_when(s["pending"]["signalDate"] if "散戶" not in s["pending"]["why"] else release(s["pending"]["signalDate"])) if key == "soxLong" else WHEN[key]
             msg = (f"{NAMES[key]}｜{when}{act}", s["pending"]["why"] + (f"\n停損看費半：成交時指數 − 2×ATR（約 {2 * out['sox']['atr']:,.0f} 點）" if key == "soxLong" and act == "進場" else ""))
             if key == "txShort" and act == "進場":
-                msg = (msg[0], (PAUSED + "\n" if pz else "") + f"賣：{qty(out, capital, 'retail')}（資金以 {capital / 10000:,.0f} 萬算" + (f"，行情差已用 {CUT_K:g} 倍" if is_cut(out) else "") + "）\n"
+                msg = (msg[0], wl + f"賣：{qty(out, capital, 'retail')}（資金以 {capital / 10000:,.0f} 萬算" + (f"，行情差已用 {CUT_K:g} 倍" if is_cut(out) else "") + "）\n"
                        + f"停損：成交價 + {round(swing.INIT_K * out['tx']['atr']):,} 點，日盤觸價單\n理由：" + msg[1])
         elif s["lastClosed"]:
             c = s["lastClosed"]; msg = (f"{NAMES[key]}｜已出場（{c['why']}）", f"{c['entryDate']} → {c['exitDate']}：{c['pct']:+.1f}%，{c['R']:+.2f}R")
@@ -1343,7 +1359,7 @@ def notify(out, data_dir):
             note = f"，行情差已用 {CUT_K:g} 倍" if is_cut(out) else f"，低於 {swing.SMALL_CAP / 10000:.0f} 萬已用 {swing.SMALL_K:g} 倍" if swing.is_small(capital) else ""
             q = qty(out, capital, "post")
             msg = ("台指｜明天 08:45 開盤放空（抱 1～2 天）",
-                   (PAUSED + "\n" if pz else "") +
+                   wl +
                    f"{'賣' if q.startswith('微台') else '買'}：{q}（資金以 {swing.share(capital) / 10000:,.0f} 萬算{note}）\n"
                    f"停損：成交價 + {ps['stopDist']:,} 點，日盤觸價單（隔天開盤還在停損上就開盤回補）\n"
                    f"夜盤另外掛緊急停損：成交價 + {ps['nightDist']:,} 點（停損再多 0.5 ATR），夜盤漲到就回補\n第 1 天收盤後看外資：單日回補超過門檻（現在約 {(out.get('foreignDay') or {}).get('next') or 0:,} 口）就隔天 08:45 回補，沒有就抱滿 2 天；要回補的前一晚會推播\n理由：外資轉空，多單出場的同一個開盤反手")
@@ -1384,12 +1400,14 @@ def notify(out, data_dir):
         else:
             title = f"美國帳戶 EWT｜{us_tonight(out['tx']['date'])}{act} EWT"
             msg = sl["why"] + ("" if sl["action"] == "sell" else f"\n買到帳戶的 {sl['weight'] * 100:.0f}%；波動越大買越少")
+        if pb and key == "tw" and sl["action"] != "sell":
+            msg = PLANB + "\n" + msg
         ok, r = swing.send(title, msg, 3)
         out.setdefault("push", {})["etf_" + key] = r
         if ok:
             st["etf_" + key] = k
     for title, msg, k, v in spread.messages(out, sys.modules[__name__], capital, st):      # 帳戶 100 萬以上：看 4 天、6 天的兩份、避險三腳
-        ok, r = swing.send(title, msg, 4)
+        ok, r = swing.send(title, (PLANB + "\n" if pb else "") + msg, 4)
         if ok:
             st[k] = v
     json.dump(st, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

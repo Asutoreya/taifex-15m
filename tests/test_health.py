@@ -155,5 +155,9 @@ y = {**j, "light": "yellow", "conf": .58, "y1": {**j["y1"], "par": -12.0}}
 assert H.notify(y, []) is None and not sent
 H.notify(y, ["light", "par", "behind"])
 assert len(sent) == 3 and "黃燈" in sent[0][0] and "少賺 12%" in sent[1][0] and "資料沒到齊" in sent[2][0] and all("不改規則" in q[1] for q in sent), sent
+# 紅燈＝照備案換過去；已經換了就不要再叫人看下一則推播
+sent.clear(); r, tb = {**j, "light": "red", "conf": .35}, tempfile.mkdtemp(); H.notify(r, ["light"], tb)
+json.dump({"trig": {"std": {"on": True}, "small": {"on": True}}}, open(os.path.join(tb, "world_state.json"), "w")); H.notify(r, ["light", "par"], tb); shutil.rmtree(tb)
+assert "紅燈" in sent[0][0] and "看下一則推播" in sent[0][1] and "已經在做了" in sent[1][1] and "看下一則" not in sent[1][1] and "不改規則" in sent[2][1] and "已經在做了" not in sent[2][1], sent
 swing.send = old
 print("test_health 全部通過")

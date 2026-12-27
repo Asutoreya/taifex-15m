@@ -550,16 +550,16 @@ os.environ["SWING_CAPITAL"] = "1000000"                                         
 assert pusha(-.24, ta) == [] and pusha(-.26, ta, wait=True) == []
 okk[0] = False; assert len(pusha(-.26, ta)) == 1
 okk[0] = True; m = pusha(-.26, ta)
-assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 25%，要檢查" and "掉了 26.0%，回測最多掉 21.2%" in m[0][1] and "現在 52%，黃燈（4/1）" in m[0][1] and "照常做" in m[0][1] and m[0][2] == 4, m
+assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 25%，照備案換過去" and "掉了 26.0%，回測最多掉 21.2%" in m[0][1] and "現在 52%，黃燈（4/1）" in m[0][1] and "看下一則推播" in m[0][1] and m[0][2] == 4, m
 assert pusha(-.24, ta) == [] and pusha(-.255, ta) == []
 m = pusha(-.352, ta)
-assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 35%，先暫停" and "新的進場先不要做。" in m[0][1] and "停損照掛" in m[0][1] and m[0][2] == 5, m
+assert len(m) == 1 and m[0][0] == "台指｜規則帳戶掉 35%，照備案換過去" and "看下一則推播" in m[0][1] and "新的進場先不要做" in m[0][1] and "停損照掛" not in m[0][1] and m[0][2] == 5, m
 assert pusha(-.33, ta) == [] and pusha(-.36, ta) == []
 assert pusha(-.19, ta) == [] and len(pusha(-.27, ta)) == 1                                  # 解除後再掉下去會再推
 m = pusha(-.40, tempfile.mkdtemp(), pend={"action": "enter", "why": "x", "signalDate": "2027-04-02"}, health=False)
-assert len(m) == 1 and "那筆也是" in m[0][1] and "規則健康檢查" in m[0][1], m                  # 一次掉過兩條線只推暫停；沒有健康檢查資料也不會出錯
+assert len(m) == 1 and "那筆也是" in m[0][1] and "規則健康檢查" in m[0][1], m                  # 一次掉過兩條線只推 35% 那則；沒有健康檢查資料也不會出錯
 m = pusha(-.40, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000}, short={"action": "enter", "why": "美國散戶 z", "signalDate": "2027-04-02"})
-assert len(m) == 3 and m[0][0].endswith("先暫停") and all(x[1].startswith(S.PAUSED) for x in m[1:]), m   # 暫停中：進場的推播第一行提醒
+assert len(m) == 3 and "掉 35%" in m[0][0] and all(x[1].startswith(S.PAUSED) for x in m[1:]), m   # 暫停中：進場的推播第一行提醒
 m = pusha(-.1, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000})
 assert len(m) == 1 and S.PAUSED not in m[0][1], m
 # 帳戶低於 100 萬看 1.5 倍那一份、100 萬以上看標準倍數；兩份的級數都記，暫停也各看各的（2026/12/25）
@@ -567,13 +567,23 @@ os.environ["SWING_CAPITAL"] = "450000"
 td_ = tempfile.mkdtemp()
 assert pusha(-.18, td_, small=-.29) == []                    # 1.5 倍那一份的檢查線是 −30%
 m = pusha(-.2, td_, small=-.31)
-assert len(m) == 1 and "掉 30%，要檢查" in m[0][0] and "用你的 1.5 倍" in m[0][1] and "掉了 31.0%" in m[0][1] and f"回測最多掉 {-S.HIST['txLong']['acctDDS']:.1f}%" in m[0][1], m
+assert len(m) == 1 and "掉 30%，照備案換過去" in m[0][0] and "用你的 1.5 倍" in m[0][1] and "掉了 31.0%" in m[0][1] and f"回測最多掉 {-S.HIST['txLong']['acctDDS']:.1f}%" in m[0][1], m
 m = pusha(-.27, td_, small=-.36)
-assert len(m) == 1 and "先暫停" in m[0][0] and json.load(open(os.path.join(td_, "signals_state.json")))["acctS"] == 2 and json.load(open(os.path.join(td_, "signals_state.json")))["acct"] == 1, m
+assert len(m) == 1 and "掉 35%" in m[0][0] and json.load(open(os.path.join(td_, "signals_state.json")))["acctS"] == 2 and json.load(open(os.path.join(td_, "signals_state.json")))["acct"] == 1, m
 assert S.paused(td_, 450000) and not S.paused(td_, 1000000) and not S.paused(tempfile.mkdtemp(), 450000)
+# 「台股轉弱備案」進行中（world_state.json）：各看各的；進場推播第一行提醒，0050 的買進也提醒，賣出、回補照舊；沒有這個檔＝照舊
+tb = tempfile.mkdtemp(); json.dump({"trig": {"std": {"on": False}, "small": {"on": True}}}, open(os.path.join(tb, "world_state.json"), "w"))
+assert S.planb(tb, 450000) and not S.planb(tb, 1000000) and not S.planb(tempfile.mkdtemp(), 450000) and S.warn_line(tb, 450000) == S.PLANB and S.warn_line(td_, 450000) == S.PAUSED and S.warn_line(tb, 1000000) is None
+m = pusha(-.1, tb, ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000}, short={"action": "enter", "why": "美國散戶 z", "signalDate": "2027-04-02"}, small=-.1)
+assert len(m) == 2 and all(x[1].startswith(S.PLANB) for x in m), m
+assert pusha(-.1, tb, small=-.31) == [] and pusha(-.1, tb, small=-.36) == [] and json.load(open(os.path.join(tb, "signals_state.json")))["acctS"] == 2      # 已經換成備案：再往下掉只記級數，不推「換過去」「先暫停」
+def push_etf(act, tmp_):
+    sent.clear(); S.notify({"systems": {"soxLong": {"pending": None, "lastClosed": None}, "txShort": {"pending": None, "lastClosed": None}, "txLong": {"pending": None}}, "postShort": None, "tx": {"date": "2027-04-02", "close": 40000.0, "atr": 1200.0}, "sox": {"atr": 1.0}, "etf": {"close": 90.0},
+                            "sleeves": {"tw": {"action": act, "date": "2027-04-02", "held": .2, "weight": .5, "why": "x"}}}, tmp_); return list(sent)
+assert push_etf("buy", tb)[0][1].startswith(S.PLANB) and not push_etf("sell", tb)[0][1].startswith(S.PLANB) and S.PLANB not in push_etf("buy", tempfile.mkdtemp())[0][1]
 os.environ["SWING_CAPITAL"] = "1200000"
 m = pusha(-.27, tempfile.mkdtemp(), small=-.36)
-assert len(m) == 1 and "要檢查" in m[0][0] and "1.5 倍" not in m[0][1], m
+assert len(m) == 1 and "掉 25%，照備案換過去" in m[0][0] and "1.5 倍" not in m[0][1], m
 os.environ.pop("SWING_CAPITAL")
 tk = S.track("txLong", None, [], b0, 1, {"dd": -.26, "small": {"dd": -.36}})
 assert tk["level"] == "check" and tk["small"]["level"] == "stop" and "small" not in tk["acct"] and tk["small"]["checkPct"] == -30 and tk["small"]["stopPct"] == tk["stopPct"] == -35, tk

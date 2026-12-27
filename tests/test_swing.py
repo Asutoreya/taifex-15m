@@ -192,6 +192,9 @@ for v, stt, want in ((2, "enter", True), (1, "enter", False), (2, "hold", False)
 os.environ["SWING_SMALL"] = "1"
 json.dump({"acct": 1, "acctS": 2}, open(os.path.join(td, "signals_state.json"), "w"))
 assert SW.pause_line(td, {"status": "enter"}, 450000) and not SW.pause_line(td, {"status": "enter"}, 2000000)
+# 「台股轉弱備案」進行中：進場也先提醒，空手那行（當沖單、夜盤單）不寫
+tb = tempfile.mkdtemp(); json.dump({"trig": {"std": {"on": True}, "small": {"on": False}}}, open(os.path.join(tb, "world_state.json"), "w"))
+assert "備案進行中" in SW.pause_line(tb, {"status": "enter"}, 2000000) and SW.pause_line(tb, {"status": "enter"}, 450000) is None and SW.pause_line(tb, {"status": "hold"}, 2000000) is None
 os.environ["SWING_SMALL"] = "0"
 # 空手那天：今晚、明天有單要看就多一行
 sg = {"night": {"next": {"kind": "", "at": "23:00"}, "stats": {}}, "gap10": {"next": {"date": "2026-12-29", "busy": ""}, "stats": {}}}
@@ -199,6 +202,7 @@ assert SW.flat_line(sg) == "空手時還有：今晚 23:00 看夜盤單、明天
 assert SW.flat_line({**sg, "night": {"next": {"kind": "cal", "at": "23:00"}}}) == "空手時還有：明天 10:00 看跳空單。有訊號才推播"
 lo_ = {"next": {"date": "2026-12-29", "busy": "", "at": "23:00"}, "stats": {}, "live": [[f"2027-01-{i:02d}", 1400.0, -.8, -.55] for i in range(4, 9)]}
 assert SW.flat_line({**sg, "tx": {"atr": 1400.0}, "gap10": lo_}) and SW.flat_line({**sg, "tx": {"atr": 1400.0}, "gap10": lo_, "night": {**lo_, "next": sg["night"]["next"]}}) is None   # 兩招合計停用：不再提
+os.environ["SWING_SMALL"] = "1"; assert SW.flat_line(sg, 2000000, tb) is None and SW.flat_line(sg, 450000, tb); os.environ["SWING_SMALL"] = "0"
 assert SW.flat_line({}) is None and SW.flat_line({"gap10": {"next": {"date": "x", "busy": ""}, "stats": {"stop": True}}, "night": None}) is None
 # ---------- 小帳戶加大（2026/12/25 起）：低於 100 萬 ×1.5、總槓桿最多 3.75 倍 ----------
 os.environ["SWING_SMALL"] = "1"

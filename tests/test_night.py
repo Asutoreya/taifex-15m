@@ -107,12 +107,14 @@ real_send = swing.send
 swing.send = lambda t, m, p=3: (sent.append((t, m, p)) or (True, "HTTP 200"))
 
 
-def setup(sig=None, state=None):
+def setup(sig=None, state=None, world=None):
     for f in os.listdir(tmp):
         os.remove(os.path.join(tmp, f))
     json.dump(sig or S(), open(os.path.join(tmp, "signals.json"), "w"))
     if state:
         json.dump(state, open(os.path.join(tmp, "signals_state.json"), "w"))
+    if world:
+        json.dump({"trig": world}, open(os.path.join(tmp, "world_state.json"), "w"))
 
 
 Q = quote("2026-12-28", {"15:01": 38300, "22:30": 38000, "22:50": 38100, "23:00": 38250, "23:01": 38252}, "23:01")
@@ -160,6 +162,7 @@ check("和早盤跳空單合計賠超過帳戶 15% → 不推", r["status"] == "
 check("只有夜盤單賠、合計還不到 15% → 照推", go(sig=S(night=L15))["status"] == "signal" and len(sent) == 1)
 check("以前碰過合計停用線 → 不推", go(state={"flat2": night.gap10.both_key()})["status"] == "paused" and not sent)
 check("自己的規則帳戶（1.5 倍）暫停中 → 不推；只有標準那份暫停不影響", go(state={"acctS": 2})["status"] == "paused" and not sent and go(state={"acct": 2})["status"] == "signal")
+check("台股轉弱備案進行中 → 不推", go(world={"std": {"on": False}, "small": {"on": True}})["status"] == "paused" and not sent)
 check("動得不夠多 → 不推", go(q=quote("2026-12-28", {"15:01": 38300, "22:30": 38000, "23:00": 38170, "23:01": 38170}, "23:01"))["status"] == "none" and not sent)
 check("放空也會推", go(q=quote("2026-12-28", {"15:01": 38300, "22:30": 38000, "23:00": 37700, "23:01": 37700}, "23:01"))["dir"] == -1 and "放空微台" in sent[0][0] and "停損 38,300" in sent[0][1])
 r = go(t="2026-12-28T23:11:00")

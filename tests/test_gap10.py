@@ -62,12 +62,14 @@ check("散戶空單今天出場 → 空手", gap10.busy_today(S(H={"pos": {"x": 
 
 # 5. 盤中流程：假的行情
 tmp = tempfile.mkdtemp()
-def setup(day="2026-12-28", sig=None, state=None, night=38162, night_t="2026-12-25 04:45", contract="202701"):
+def setup(day="2026-12-28", sig=None, state=None, night=38162, night_t="2026-12-25 04:45", contract="202701", world=None):
     for f in os.listdir(tmp):
         os.remove(os.path.join(tmp, f))
     json.dump(sig or S(), open(os.path.join(tmp, "signals.json"), "w"))
     if state:
         json.dump(state, open(os.path.join(tmp, "signals_state.json"), "w"))
+    if world:
+        json.dump({"trig": world}, open(os.path.join(tmp, "world_state.json"), "w"))
     with open(os.path.join(tmp, "tx_15m.csv"), "w", newline="") as f:
         w = csv.writer(f); w.writerow(["time", "open", "high", "low", "close", "volume", "contract", "session"])
         w.writerow(["2026-12-24 13:30", 38000, 38000, 38000, 38000, 1, contract, "day"])
@@ -147,6 +149,8 @@ check("規則帳戶 −35% 暫停中 → 不推", go(state={"acct": 2})["status"
 os.environ["SWING_SMALL"] = "1"
 check("小帳戶看 1.5 倍那一份：標準那份暫停、自己這份沒有 → 照推", go(state={"acct": 2, "acctS": 1})["status"] == "signal" and len(sent) == 1)
 check("小帳戶看 1.5 倍那一份：自己這份暫停 → 不推", go(state={"acct": 1, "acctS": 2})["status"] == "paused" and not sent)
+check("台股轉弱備案進行中 → 不推", go(world={"std": {"on": False}, "small": {"on": True}})["status"] == "paused" and not sent)
+check("備案只有標準倍數那份進行中 → 小帳戶照推", go(world={"std": {"on": True}, "small": {"on": False}})["status"] == "signal" and len(sent) == 1)
 check("跳空不夠大", go(q=quote("2026-12-28", {"08:46": 38300, "10:00": 38400}))["why"] == "跳空不夠大" and not sent)
 check("被拉回", go(q=quote("2026-12-28", {"08:46": 38600, "10:00": 38590}))["why"] == "10 點已經被拉回開盤價" and not sent)
 check("10:20 以後不追", go("2026-12-28T10:21:00")["status"] == "late" and not sent)

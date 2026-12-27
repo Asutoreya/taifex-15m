@@ -434,7 +434,8 @@ def words(j, base):
     t.append(f"近 {y['n']} 個交易日規則 {y['rule']:+.0f}%＝環境 {y['env']:+.0f}%＋訊號 {y['sig']:+.0f}%＋參數 {y['par']:+.0f}%"
              f"（2018 年 8 月起平均每年 {h['rule']:.0f}＝{h['env']:.0f}＋{h['sig']:.0f}＋{h['par']:.0f}）。真訊號贏過 {y['beat']:.0f}% 的假訊號。")
     if j["light"] != "green":
-        t.append("先查資料有沒有錯、成交有沒有照規則、下面哪個零件在拖累；燈號只是提醒，不會改口數。")
+        t.append("先查資料有沒有錯、成交有沒有照規則；都沒錯就照「台股轉弱備案」換過去。" if j["light"] == "red" else
+                 "先查資料有沒有錯、成交有沒有照規則、下面哪個零件在拖累；黃燈只是提醒，不會改口數。")
     if y["sig"] < 0 <= y["rule"]:
         t.append("規則有賺，但靠的是大盤，不是外資訊號：不要因為賺錢就加碼。")
     if y["rule"] < 0 <= y["sig"]:
@@ -556,12 +557,14 @@ def build(data_dir, offline=False, now=None, nshift=SHIFTS):
     return out, len(todo), ev
 
 
-def notify(j, ev):
+def notify(j, ev, data_dir=None):
     """每種狀況各推一次。"""
+    on = bool(data_dir) and S.planb(data_dir, swing.capital_now())                # 已經換成備案（帳戶先碰到檢查線）
     msg = {"light": (f"規則健康檢查｜變成{LIGHT[j['light']]}（把握 {j['conf'] * 100:.0f}%）", {"green": 3, "yellow": 4, "red": 5}[j["light"]]),
            "par": (f"規則健康檢查｜現行參數近一年比鄰近參數少賺 {-j['y1']['par']:.0f}%", 4),
            "behind": (f"規則健康檢查｜紀錄停在 {j['date']}，資料沒到齊", 4)}
-    return [swing.send(msg[k][0], "\n".join(j["text"]) + "\n只提醒，不改規則、口數和部位。", msg[k][1]) for k in ev] or None
+    tail = lambda k: ("\n備案已經在做了，不用再動。" if on else "\n平倉和要買什麼，看下一則推播。") if k == "light" and j["light"] == "red" else "\n只提醒，不改規則、口數和部位。"      # 紅燈＝換成備案（world.py，接在這支後面跑）
+    return [swing.send(msg[k][0], "\n".join(j["text"]) + tail(k), msg[k][1]) for k in ev] or None
 
 
 def fail(data_dir, e, now=None):
@@ -594,7 +597,7 @@ if __name__ == "__main__":
         except Exception:  # noqa
             pass
         sys.exit(1)
-    j["push"] = notify(j, ev)
+    j["push"] = notify(j, ev, data_dir)
     json.dump(j, open(os.path.join(dd_, "health.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     try:
         S.put_health(dd_)      # 頁面的「規則健康檢查」卡片讀 signals.json 的 health
