@@ -512,7 +512,6 @@ def push8(on, dd, tmp_, wait=False, pend=None, ps=None):
     return list(sent)
 t8 = tempfile.mkdtemp()
 os.environ["SWING_CAPITAL"] = "1000000"
-S.swing.THIRDS = 1                                            # 先測不分三份
 assert push8(False, -.01, t8) == [] and push8(False, -.12, t8) == []
 assert push8(True, -.152, t8, wait=True) == []
 okk[0] = False; assert len(push8(True, -.152, t8)) == 1
@@ -526,7 +525,6 @@ m = push8(True, -.16, tempfile.mkdtemp(), pend={"action": "enter", "why": "x", "
 assert "明天 08:45 做多那筆：微台 2 口" in m[0][1] and "本來 微台 3 口" in m[0][1], m       # 半倉：2.5×0.5＝1.25 倍 → 3 口；0.8 倍 1.0 倍 → 2 口＋正2
 m = push8(True, -.16, tempfile.mkdtemp(), ps={"status": "pending", "entryDate": None, "stopDist": 2400, "nightDist": 3000})
 assert len(m) == 2 and "放空那筆：微台 6 口（本來 微台 7 口）" in m[0][1] and "賣：微台 6 口（資金以 100 萬算，行情差已用 0.8 倍）" in m[1][1], m
-S.swing.THIRDS = 3
 os.environ["SWING_CAPITAL"] = "450000"                        # 小帳戶：1.5 倍先關掉，也只用 0.8 倍
 m = push8(True, -.16, tempfile.mkdtemp())
 assert "小帳戶的 1.5 倍也先關掉" in m[0][1] and "全倉是 微台 2 口" in m[0][1] and "本來 微台 4 口" in m[0][1], m      # 0.8：2.0 倍＝2.3 口；1.5：3.75 倍＝4.3 口

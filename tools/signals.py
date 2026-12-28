@@ -54,7 +54,7 @@ import usmkt  # noqa: E402  美股濾網
 import mktdays  # noqa: E402  台股／美股休市日
 import gap10  # noqa: E402  空手日的早盤跳空單
 import night  # noqa: E402  空手晚上的美股開盤順勢單
-import spread  # noqa: E402  帳戶 100 萬以上的分散
+import spread  # noqa: E402  帳戶 100 萬以上的分散（swing.SPLIT＝False，已停用）
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import foreign  # noqa: E402
 import opt_foreign  # noqa: E402
@@ -788,8 +788,8 @@ def build(data_dir, offline=False):
     acct["small"] = {k: a2[k] for k in ("eq", "peak", "dd", "maxDD")}
     out["ruleAccount"] = acct
     out["lev8"] = v8
-    try:                               # 帳戶 100 萬以上才用：外資 z 分三份（4、5、6 天）、避險三腳
-        out["spread"] = spread.section(data_dir, sys.modules[__name__], tx, sox, frows, orows, ZU, filt, D1, es, cut, offline, log)
+    try:                               # 外資 z 分三份、避險三腳：2026/12/28 起停用（swing.SPLIT）；None＝頁面不分份、不顯示那張卡
+        out["spread"] = spread.section(data_dir, sys.modules[__name__], tx, sox, frows, orows, ZU, filt, D1, es, cut, offline, log) if swing.SPLIT else None
     except Exception as e:  # noqa
         out["spread"] = None
         log["spread"] = "ERR " + repr(e)[:150]
@@ -1112,7 +1112,7 @@ def is_cut(out):
 
 def qty(out, capital, kind="long", cut=None):
     """下一筆的口數文字：kind＝long（照 usFilter 的倍數）／full（全倉）／post（外資轉空後放空）／retail（美國散戶放空）。
-    cut＝行情差（不給就看現在的狀態）。100 萬以上多單、放空只算看 5 天的那一份（swing.share）。"""
+    cut＝行情差（不給就看現在的狀態）。資金一律用整個帳戶（swing.share；SPLIT 開著時才分三份）。"""
     tx, cut = out["tx"], is_cut(out) if cut is None else cut
     c, a = tx["close"], tx["atr"]
     if kind == "retail":
@@ -1388,7 +1388,7 @@ def notify(out, data_dir):
         out.setdefault("push", {})["etf_" + key] = r
         if ok:
             st["etf_" + key] = k
-    for title, msg, k, v in spread.messages(out, sys.modules[__name__], capital, st):      # 帳戶 100 萬以上：看 4 天、6 天的兩份、避險三腳
+    for title, msg, k, v in spread.messages(out, sys.modules[__name__], capital, st):      # 分三份、避險三腳：停用中（out["spread"] 是 None）就沒有東西
         ok, r = swing.send(title, msg, 4)
         if ok:
             st[k] = v
