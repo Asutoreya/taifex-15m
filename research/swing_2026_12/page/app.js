@@ -260,10 +260,24 @@ function nightHtml(){const g=NT();if(!g)return'';const n=g.next,x=nightDay(),q=g
 <ul class="rules" style="margin-top:4px"><li><div class="c">${E} 比 ${n.open} <b>高或低超過 ${f0(n.thr)} 點</b></div><div class="a">${q.q?`順著那個方向，馬上做微台 ${f0(q.q)} 口`:'帳戶太小，先不做'}</div>${q.q?`<div class="w">${plusM(E,g.k?.late||10)} 以後不要追</div>`:''}</li>
 ${q.q?`<li><div class="c">成交後，賠到 <b>${f0(sl)} 點</b></div><div class="a">停損</div><div class="w">馬上掛停損單，有效到早上 05:00。沒有停利</div></li>
 <li><div class="c">明天 <b>08:45</b> 開盤</div><div class="a">全部平倉，不留到日盤</div><div class="w">睡前先掛好預約單，08:33 會推播提醒</div></li>`:''}</ul>`)}
-  if(!off)h.splice(/box y/.test(h[1]||'')?2:1,0,dayQ(n));
+  if(!off)h.splice(/box y/.test(h[1]||'')?2:1,0,NCUT,dayQ(n));else h.splice(1,0,NCUT);
   h.push(...dayTail(g,q.small,'ntHist',L=>`沒做。${L.move!=null?`30 分鐘動了 ${sg(L.move,0)} 點，`:''}${L.busy?esc(L.why):`不到 ${f0(L.thr)} 點`}`));
   h.push(`<details class="in2" id="ntWhy"><summary>以前的成績和風險</summary><div class="bd sm"><p><b>想法</b>：規則空手多半是台股在季線下、波動大的時候。這種時候美股開盤半小時走出方向，常常會順著走完整晚。</p><p><b>回測</b>：2017/5～2026/12 規則完全空手的晚上有 101 筆，一年約 10 筆，60% 賺錢。平均一筆賺 0.14 ATR，照現在的波動約 ${f0(.14*n.atr)} 點。最多連賠 4 筆，累計最多從高點掉 2.4 ATR。用 0.5 ATR 停損是 57% 賺錢、平均 0.12。</p><p><b>防止剛好矇到</b>：時間、門檻、停損換成鄰近的 420 組都賺錢；亂猜方向只有不到 1% 的機率這麼好；標普、那斯達克、羅素在同樣的環境也賺，但每筆只有 0.04～0.08。所以以後抓 0.05～0.08 比較實際。</p><p><b>對帳戶</b>：一年約多 2～3%，規則帳戶的最大回檔沒有變深。</p><p><b>風險</b>：晚 15 分鐘才下，就少賺三成。2019～2021、2024 年是小賠。夜裡突然大跳空，會賠超過停損。</p><p>實戰累計從高點掉 ${Math.abs(+st.line||5)} ATR 就停用。和當沖單合計從高點賠掉帳戶 15%，兩招都停用（回測最多 7～11%）。週五和連假前一晚不做。</p></div></details>`);
   return h.join('')}
+/* 夜盤單試算：0.75 ATR 每天跟著 signals.json 換；填美股開盤時的台指 → 30 分鐘後到哪裡才進場、停損多少。算法同 tools/night.py 的 judge()、entry_msg()。輸入框不在會重畫的區塊裡，打字才不會被清掉；填的價格只存這台裝置，換一晚就清空 */
+const NCUT='<!--calc-->',nc={d:'',a:'',b:''};try{Object.assign(nc,JSON.parse(localStorage.getItem('swingNt')||'{}'))}catch(e){}
+function ntCalc(){const g=NT();if(!g)return;const n=g.next,x=nightDay(),k=g.k||{},a=+n.atr,d=x.ph==='old'?x.nx:x.d,o=usOpen(d),E=plusM(o,30),q=gapQ(CAPS.TW,a),ks=q.small?k.slS||.5:k.sl||.75,sl=ks*a,th=(k.move||.15)*a,A=$('ncP0'),B=$('ncP1');
+  if(nc.d!==d)Object.assign(nc,{d,a:'',b:''});if(document.activeElement!==A)A.value=nc.a;if(document.activeElement!==B)B.value=nc.b;
+  $('ncL0').textContent=`${o} 的台指`;$('ncL1').textContent=`${E} 的台指`;
+  $('ncAtr').innerHTML=`<b>0.75 ATR ＝ <span class="num">${f0((k.sl||.75)*a)}</span> 點</b><br><span class="sm">${q.small?`你的帳戶${q.q?`停損要縮到 ${ks} ATR ＝ <b class="num">${f0(sl)}</b> 點，下面用這個算`:`連 ${ks} ATR（${f0(sl)} 點）都不夠 1 口，下面只是試算`}`:'這就是停損的距離'}。進場門檻 0.15 ATR ＝ ${f0(th)} 點</span><br><span class="sm mut">ATR ${f0(a)} 點，${md(S.tx.date)} 收盤算的。${x.ph==='old'?`${md(d)} 收盤後約 17:13 會換新，晚上填價格前先看一下日期`:'每天收盤後約 17:13 更新'}</span>`;
+  const p0=num(nc.a),p1=num(nc.b),far=p=>Math.abs(p/S.tx.close-1)>.3,out=h=>$('ncOut').innerHTML=h,no=x.ph!=='old'&&(dayOff(g)||n.kind)?'<p class="sm" style="margin-top:8px"><b>這一晚規則不做</b>，下面只是試算。</p>':'';
+  if(!(p0>=1000))return out(`<p class="sm mut" style="margin-top:8px">填 ${o} 美股一開盤時的台指（微台近月），就會算出 ${E} 到哪裡才進場、停損在哪裡。</p>`);
+  if(far(p0)||p1>=1000&&far(p1))return out('<p class="sm neg" style="margin-top:8px">價格和最近的台指差太多，請再確認一次。</p>');
+  const up=Math.floor(p0+th)+1,dn=Math.ceil(p0-th)-1,z=(c,t,w)=>`<div class="${c}"><b>${t}</b><span>${w}</span></div>`;
+  let h=`${no}<div class="gz" role="group" aria-label="${E} 的台指在哪一區">${z('d',`${f0(dn)} 以下`,`放空<br>停損 ${f0(dn+sl)}`)}${z('','中間','不做')}${z('u',`${f0(up)} 以上`,`做多<br>停損 ${f0(up-sl)}`)}</div><p class="sm mut">停損是剛到門檻就成交的價位。真正的停損用成交價算：做多減 ${f0(sl)} 點，放空加 ${f0(sl)} 點。${plusM(E,k.late||10)} 以後不要追。</p>`;
+  if(p1>=1000){const m=p1-p0,s=Math.abs(m)>th?Math.sign(m):0;h+=`<p style="margin-top:10px">${s?`<b class="${s>0?'pos':'neg'}">${s>0?'做多':'放空'}</b>：動了 ${sg(m,0)} 點，超過門檻。在 ${f0(p1)} 成交，停損掛 <b class="num">${f0(p1-s*sl)}</b>`:`<b>不做</b>：只動了 ${m?sg(m,0):0} 點，沒有超過 ${f0(th)} 點`}</p>`}
+  out(h)}
+for(const [i,k] of [['ncP0','a'],['ncP1','b']])$(i).addEventListener('input',e=>{nc[k]=e.target.value;try{localStorage.setItem('swingNt',JSON.stringify(nc))}catch(e){}ntCalc()});
 const plusM=(t,k)=>{const m=(hm(t)+k)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
 
 /* ---------- 帳戶 100 萬以上：外資 z 分三份（看 4、6 天的另外兩份）、避險三腳（signals.json 的 spread，算法同 tools/spread.py） ---------- */
@@ -489,7 +503,7 @@ function render(){let v=verdict();const s=stale(),u=usAct(),ev=evAct();
   $('dates').innerHTML=`<ul class="dl">${dt.rows.map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join('')}</ul>`;$('datesX').textContent=dt.bad.length?`${dt.bad.length} 項還沒更新`:'都是最新的';
   put('plan',planHtml());put('mkBox',mkHtml());put('evBox',evHtml());$('secHp').hidden=!S.health?.y1&&!S.lev8;put('hpBox',hpHtml());autoSync(dt);
   const late=!s&&(v.steps||[]).length&&nextWd(S.tx.date)===today()&&now().getHours()>=9;$('stale').hidden=!s&&!late;if(late)$('stale').textContent='這是今天早上開盤的單。還沒做的話現在補做也可以，做完記得更新部位。';if(s)$('stale').textContent=`資料停在 ${md(S.tx.date)}，還沒有 ${md(s)} 的。休市的話不用管，不然請先更新資料再下單。`;
-  put('pos',posHtml());put('sig',sigHtml());$('secGap').hidden=!GP();put('gapBox',gapHtml());$('secNight').hidden=!NT();put('nightBox',nightHtml());$('secSp').hidden=parts()<2;put('spBox',spHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
+  put('pos',posHtml());put('sig',sigHtml());$('secGap').hidden=!GP();put('gapBox',gapHtml());$('secNight').hidden=!NT();{const [a,b='']=nightHtml().split(NCUT);put('nightTop',a);put('nightBox',b);ntCalc()}$('secSp').hidden=parts()<2;put('spBox',spHtml());$('edit').textContent=MY?'修改部位':'填寫部位';$('edit').hidden=editing;
   $('usToday').hidden=!(CAPS.US>0);$('usX').textContent=CAPS.US>0?`淨值 ${wan(CAPS.US)} 萬`:'沒有使用';if(CAPS.US>0)$('usBox').innerHTML=usHtml();
   fairShow();states();sizeShow();$('trk').innerHTML=['txLong','txShort'].concat(CAPS.US>0?['soxLong']:[]).map(trkHtml).join('');catSync(v);jumpShow();spy();badges(dt)}
 function modes(v){const d=$('mDir').value;$('mMode').innerHTML=MODES[d].map(([k,t])=>`<option value="${k}">${t}</option>`).join('');$('mMode').value=MODES[d].some(x=>x[0]===v)?v:d==='1'?(S.usFilter?.boost?'boost':S.usFilter?.half?'half':'full'):'post2';$('lEtf').textContent=d==='1'?'正2 買進金額（元，沒有就留空）':'反1 買進金額（元，沒有就留空）'}

@@ -385,7 +385,7 @@ const PROMPT=()=>`你現在扮演「小季」，一隻住在台股季線上的�
 小季的設定：女生，最愛小魚乾，討厭花椰菜和拉尾巴，鄰居有 200 日線爺爺、5 日線弟弟、神經質的 VIX 小姐。住在季線的窗台上，衣服自己縫，會跳舞、洗臉、伸懶腰、打貓拳。
 現在台北時間 ${today()} ${pad(now().getHours())}:${pad(now().getMinutes())}（星期${wk(today())}）。
 <頁面資料>
-${[$('hero').querySelector('[aria-live]').textContent,$('vMeta').textContent,'【每種情況買多少】'+$('plan').textContent,'【規則現在的部位】'+$('mkBox').textContent,'【突發消息】'+$('evBox').textContent,'【當沖單】'+($('gapBox').querySelector('.gp')?.textContent||''),'【夜盤單】'+($('nightBox').querySelector('.gp')?.textContent||''),'【倍數和暫停線】'+['l8','l8s'].map(i=>$(i)?.textContent||'').join(' '),'【使用者的部位】'+$('pos').textContent,'【訊號】'+$('sig').textContent,...['s-flat','s-long','s-post','s-short'].map(i=>'【規則】'+$(i).textContent)].join('\n').replace(/[ \t]+/g,' ').slice(0,10000)}
+${[$('hero').querySelector('[aria-live]').textContent,$('vMeta').textContent,'【每種情況買多少】'+$('plan').textContent,'【規則現在的部位】'+$('mkBox').textContent,'【突發消息】'+$('evBox').textContent,'【當沖單】'+($('gapBox').querySelector('.gp')?.textContent||''),'【夜盤單】'+($('nightTop').querySelector('.gp')?.textContent||''),'【倍數和暫停線】'+['l8','l8s'].map(i=>$(i)?.textContent||'').join(' '),'【使用者的部位】'+$('pos').textContent,'【訊號】'+$('sig').textContent,...['s-flat','s-long','s-post','s-short'].map(i=>'【規則】'+$(i).textContent)].join('\n').replace(/[ \t]+/g,' ').slice(0,10000)}
 </頁面資料>`;
 async function askAi(t){CT.view='chat';CT.ctl?.abort();const ctl=CT.ctl=new AbortController(),b=[['再聊別的',()=>chat()],OUT];CT.turns.push({role:'user',content:t.slice(0,200)});CT.turns=CT.turns.slice(-9);if(CT.turns[0].role!=='user')CT.turns.shift();
   say(pick('wait',['think|嗯……我想一下。','think|等我一下喵。','think|這題要用腦袋……']),[['不用想了',()=>{ctl.abort();CT.turns.pop();chat()},'off']],{input:true,hold:true});

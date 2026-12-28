@@ -30,7 +30,9 @@
 <section class="card" id="secMk" aria-labelledby="hMk"><h2 id="hMk">規則現在的部位和進出場時間</h2><div class="two" id="mkBox"></div></section>
 <div class="cols"><div class="col">
 <section class="card" id="secGap" hidden aria-labelledby="hGap"><h2 id="hGap">空手時的當沖單</h2><div id="gapBox"></div></section>
-<section class="card" id="secNight" hidden aria-labelledby="hNight"><h2 id="hNight">空手時的夜盤單</h2><div id="nightBox"></div></section>
+<section class="card" id="secNight" hidden aria-labelledby="hNight"><h2 id="hNight">空手時的夜盤單</h2><div id="nightTop"></div>
+<div class="box nc" id="ntCalc"><div id="ncAtr"></div><div class="grid"><label><span id="ncL0">美股開盤時的台指</span><input id="ncP0" type="text" inputmode="decimal" autocomplete="off" placeholder="填了就算"></label><label><span id="ncL1">30 分鐘後的台指</span><input id="ncP1" type="text" inputmode="decimal" autocomplete="off" placeholder="到時再填"></label></div><div id="ncOut" aria-live="polite"></div></div>
+<div id="nightBox"></div></section>
 <section class="card" id="secSp" hidden aria-labelledby="hSp"><h2 id="hSp">另外兩份和避險三腳</h2><div id="spBox"></div></section>
 <section class="card" id="secEv" aria-labelledby="hEv"><h2 id="hEv">突發消息：要不要減倍數</h2><div id="evBox"></div></section>
 <section class="card" id="secJp" aria-labelledby="hJp"><h2 id="hJp">拉拉看：台指一次跳多少會怎樣</h2><p class="sm mut" id="jpWho" style="margin-top:4px"></p>
@@ -172,6 +174,7 @@
 <h2 class="gh" style="margin-top:26px">更新紀錄</h2>
 <div class="group" id="secLog">
 <details><summary>2026/12/28 改了什麼</summary><div class="bd"><ul>
+<li><b>夜盤單卡片多了試算。</b>上面每天顯示 0.75 ATR 是幾點。填美股開盤時的台指，就算出 30 分鐘後到哪裡才進場、停損在哪裡。規則沒有變。</li>
 <li><b>帳戶到 100 萬以後，不分三份，也不做避險三腳。</b>重新研究後，分三份的保護大多只是部位變小，避險腳扣掉成本幾乎沒賺。滿 100 萬只有倍數回到標準，其他照舊，也不會再有這兩種推播。理由寫在「帳戶到 100 萬以後」。</li>
 <li><b>當沖單和夜盤單的卡片，隨時看得到要買幾口。</b>以前只有等著看訊號的那段時間才顯示。口數、停損點數、會賠多少，照你填的台灣帳戶淨值和最新的 ATR 算：淨值一改就重算，ATR 每天收盤後換。算法和推播一樣，規則沒有變。</li>
 <li><b>當沖單的「幾點以上做多、幾點以下放空」那個條，過了早上 10:05 也留著。</b>以前檢查完就收起來。</li>
