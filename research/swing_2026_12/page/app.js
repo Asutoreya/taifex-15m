@@ -28,7 +28,7 @@ let SMOFF=false;const inSmall=()=>!!S.small&&CAPS.TW>0&&CAPS.TW<S.small.cap,smal
    行情差＝規則帳戶（標準倍數）從最高點回檔 15% 以上，回到 5% 以內恢復（signals.json 的 lev8；2026/12/25 起是正式規則）。cutAt：那天開盤進場的單是不是（同 signals.py cut_at） */
 const K8=()=>S.lev8?.k||.8,on8=()=>!!S.lev8?.on,cutAt=d=>(S.lev8?.spans||[]).some(([a,b])=>a<d&&(!b||d<=b));
 const TK=()=>on8()?K8():small()?S.small.k:1,mxOf=k=>k>1&&S.small?S.small.max:+((S.maxLev||3)*Math.min(1,k)).toFixed(2);
-const parts=()=>S.spread&&CAPS.TW>=S.spread.cap?3:1,CPT=()=>CAPS.TW/parts();   // 100 萬以上分三份（看 4、5、6 天）：頁面算的是看 5 天的那一份
+const parts=()=>1,CPT=()=>CAPS.TW/parts();   // 2026/12/28 起不分三份、不做避險三腳，不論資金多少（同 tools/swing.py 的 SPLIT＝False）；要恢復才改回 S.spread&&CAPS.TW>=S.spread.cap?3:1
 const MAXLEV=()=>mxOf(TK()),szL=(L,k,mx=MAXLEV())=>Math.min(L*k,mx),NIGHTK=()=>S.postNightK??.5;   // 多單總槓桿上限 3 倍；空單夜盤緊急停損＝停損＋0.5 ATR（2026/12/20 起）
 
 /* ---------- 個人設定（只存在自己的帳號底下） ---------- */
