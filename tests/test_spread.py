@@ -7,6 +7,14 @@ import signals as S  # noqa: E402
 import spread as P  # noqa: E402
 import swing, usmkt  # noqa: E402
 os.environ.pop("SWING_CAPITAL", None); os.environ.pop("SWING_SMALL", None)
+# 0. 停用中（2026/12/28 起）：沒有 spread、100 萬以上什麼都不推；下面打開 SPLIT 只是確認留著的程式還能用
+assert swing.SPLIT is False
+tmp0 = tempfile.mkdtemp(); os.system(f"cp -r {ROOT}/data/. {tmp0}/")
+o0 = S.build(tmp0, offline=True)
+assert o0["spread"] is None and P.messages(o0, S, 5000000, {}) == []
+same = S.qty(o0, 3000000, "long")
+swing.SPLIT = True; assert S.qty(o0, 3000000, "long") != same
+print("test_spread 0 OK", same)
 near = lambda a, b, e=1e-9: abs(a - b) < e
 
 # 1. 看 5 天的算法和規則現在用的一模一樣（外資期貨、選擇權）；4、6 天只有天數不同

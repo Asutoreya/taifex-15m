@@ -49,7 +49,8 @@ MULT = 10  # 微台每點 10 元
 # 散戶放空、0050、空手日跳空單、美國帳戶、規則帳戶的成績都不變。環境變數 SWING_SMALL=0 可以關掉。
 SMALL_CAP, SMALL_K, SMALL_MAX, SMALL_FROM = 1000000, 1.5, 3.75, "2026-12-25"
 CUT_K = 0.8                # 行情差（signals.py 的 lev8 成立）時進場的單：倍數 ×0.8，不再用小帳戶的 1.5 倍（2026/12/25 起是正式規則）
-THIRDS = 3                 # 帳戶 100 萬以上：外資 z 看 4／5／6 天各一份，各自進出（2026/12/25 起；tools/spread.py）。這支推的是看 5 天的那一份
+SPLIT = False              # 帳戶 100 萬以上分三份、避險三腳（tools/spread.py）：2026/12/28 使用者決定都不做，不論資金多少（research/div_2026_12/）。True＝恢復
+THIRDS = 3                 # SPLIT 開著時：外資 z 看 4／5／6 天各一份，各自進出，這支推的是看 5 天的那一份
 PUB_CAP = 400000           # data/swing.json 和 Actions 紀錄是公開的：一律用 40 萬當例子，真的資金只用在推播
 LEV, RISK = 2.5, 0.15      # 槓桿上限、停損一次最多虧資金的比例
 MAX_LEV = 3.0              # 多單總槓桿上限：VIX 加大、補倉、補口數都不超過（2026/12/20 起；research/swing_2026_12/gemini/r2_caps.py：
@@ -159,8 +160,8 @@ def entry_tier(d, small=False, cut=None):
 
 
 def share(capital):
-    """看 5 天那一份用的資金：100 萬以上分成三份，各自進出（tools/spread.py）。"""
-    return capital / THIRDS if capital >= SMALL_CAP else capital
+    """台指規則用的資金：整個帳戶。SPLIT 開著時，100 萬以上分成三份，這是看 5 天的那一份（tools/spread.py）。"""
+    return capital / THIRDS if SPLIT and capital >= SMALL_CAP else capital
 
 
 def long_lev(price, atr, capital, size=1.0, lev=LEV, risk=RISK, cut=False):

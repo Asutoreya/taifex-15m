@@ -182,8 +182,9 @@ for cap, on, w in ((900000, False, "目標 2.50 倍"), (900000, True, "目標 2.
     o = SW.summary(dict(st, _events=[]), bq[:25], {"date": bq[24]["d"], "z": 2.0}, cap, 2.5, 0.15, cut=on)
     assert o["status"] == "enter" and w in o["message"] and ("行情差：規則帳戶離最高點超過 15%，口數已經只用 0.8 倍" in o["message"]) == on, o["message"]
 assert SW.tier_note(400000) == "" and "行情差" in SW.tier_note(400000, True) and "1.5 倍" not in SW.tier_note(400000, True)
-# 100 萬以上分三份：這支推的是看 5 天的那一份；倍數看整個帳戶，不會因為一份不到 100 萬就變成小帳戶
-assert SW.share(999999) == 999999 and SW.share(1500000) == 500000
+# 不分三份（2026/12/28 起）：不論資金多少都用整個帳戶；SPLIT 打開才分
+assert not SW.SPLIT and all(SW.share(c) == c for c in (999999, 1000000, 1500000, 50000000))
+SW.SPLIT = True; assert SW.share(999999) == 999999 and SW.share(1500000) == 500000; SW.SPLIT = False
 # 暫停中（signals_state.json）：進場的推播先提醒，其他狀態不寫；標準倍數看 acct、小帳戶看 acctS
 td = tempfile.mkdtemp()
 for v, stt, want in ((2, "enter", True), (1, "enter", False), (2, "hold", False), (2, "exit", False), (None, "enter", False)):
@@ -227,7 +228,7 @@ def go(cap, d, z=None):
     return run(tmp2, bars, z2, d[0])
 z2.update({b_[0]: 0.1 for b_ in base}); run(tmp2, bars, z2, base[-1][0])
 o = go(2000000, (day(31), (10310, 10410, 10210, 10315)), 1.8)
-assert o["capital"] == 400000 and "67 萬" not in o["message"] and "看 5 天的那一份，用 67 萬算" in sent[0][1] and "目標 2.50 倍" in sent[0][1] and "低於 100 萬" not in sent[0][1], sent
+assert o["capital"] == 400000 and "200 萬" not in o["message"] and "微台 48 口" in sent[0][1] and "資金以 200 萬算" in sent[0][1] and "那一份" not in sent[0][1] and "目標 2.50 倍" in sent[0][1] and "低於 100 萬" not in sent[0][1], sent
 assert "帳戶低於 100 萬：倍數已經用 1.5 倍，總槓桿最多 3.75 倍" in o["message"] and "目標 3.75 倍" in o["message"], o["message"]
 os.environ["SWING_CAPITAL"] = "460000"
 o = go(460000, (day(32), (10400, 10900, 10380, 10850)), 1.0)      # +4.3%：小帳戶已低於 9 成（要補），標準的還沒
