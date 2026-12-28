@@ -219,15 +219,17 @@ const gapOn=()=>{const g=GP();return!!g&&!dayOff(g)&&!g.next.busy};
 const gapTip=()=>{const x=gapDay();return x&&gapOn()&&x.ph==='pre'?`${x.say}早上 10 點看一次早盤跳空，有訊號會推播。`:''};
 function gapHtml(){const g=GP();if(!g)return'';const n=g.next,x=gapDay(),q=gapQ(CAPS.TW,+n.atr),st=dayStat(g),off=dayOff(g),up=n.up,E=gpEnd(),h=[],own=calc();
   const pill=(a,b)=>`<span class="pill ${a}">${b}</span>`,top=(t,w,p)=>h.push(`<div class="sig gp"><div class="t"><span><b>${t}</b><span class="dt">${w}</span></span>${p}</div></div>`);
+  // 分界的條：等著看的時候和當天 10 點檢查過以後都留著（2026/12/28 起，以前過了 10:05 就收起來）
+  const z=(c,t,a)=>`<div class="${c}"><b>${t}</b><span>${a}</span></div>`,bar=p=>`<div class="gz" role="group" aria-label="08:45 開盤價在哪一區">${z('d',up?`${f0(n.dn)} 以下`:`低 ${f0(n.thr)} 點以上`,'可能放空')}${z('',up?'中間':'差不到這麼多','不做')}${z('u',up?`${f0(up)} 以上`:`高 ${f0(n.thr)} 點以上`,'可能做多')}</div>
+<p class="sm mut">${p}先看 08:45 開盤價落在哪一區。${up?`中間那區是夜盤 05:00 收盤 <b class="nw">${f0(n.ref)}</b> 上下各 ${f0(n.thr)} 點。`:'跟早上 05:00 的夜盤收盤比，約 06:13 會換成實際點數。'}</p>`;
   if(off)top('先停用，不要做',`${off}，要重新檢查過才會再用`,pill('bad','停用'));
   else if(x.ph==='old')top('等新資料',`上一次算的是 ${md(n.date)}`,pill('','等資料'));
   else if(n.busy)top(`${x.say}不做這張單`,`${esc(gapBusy())}。沒有台指部位的日子才做`,pill('','不用看'));
-  else if(x.ph==='post')top('今天 10 點檢查過了','有訊號才會推播，沒收到就是不用做。結果約 17:13 更新',pill('ok','檢查過'));
+  else if(x.ph==='post'){top('今天 10 點檢查過了','有訊號才會推播，沒收到就是不用做。結果約 17:13 更新',pill('ok','檢查過'));
+    h.push(bar('<b>今天的分界：</b>')+'<p class="sm mut">落在左右兩區，而且 10:00 還沒被拉回開盤價，才會做。</p>')}
   else{top(`${x.say}早上 10 點看一次`,'規則沒有台指部位，抱著 0050 也算',pill('ok','要看'));
     if(own&&!own.hit)h.push('<div class="box y" style="margin-top:0"><b>你自己有台指部位，先不要做。</b><br><span class="sm">這張單會疊上去，等於加碼。</span></div>');
-    const z=(c,t,a)=>`<div class="${c}"><b>${t}</b><span>${a}</span></div>`;
-    h.push(`<div class="gz" role="group" aria-label="08:45 開盤價在哪一區">${z('d',up?`${f0(n.dn)} 以下`:`低 ${f0(n.thr)} 點以上`,'可能放空')}${z('',up?'中間':'差不到這麼多','不做')}${z('u',up?`${f0(up)} 以上`:`高 ${f0(n.thr)} 點以上`,'可能做多')}</div>
-<p class="sm mut">先看 08:45 開盤價落在哪一區。${up?`中間那區是夜盤 05:00 收盤 ${f0(n.ref)} 上下各 ${f0(n.thr)} 點。`:'跟早上 05:00 的夜盤收盤比，約 06:13 會換成實際點數。'}</p>
+    h.push(`${bar('')}
 <ul class="rules" style="margin-top:4px"><li><div class="c">開盤在左右兩區，而且 <b>10:00 還沒被拉回開盤價</b></div><div class="a">${q.q?`往上跳就做多、往下跳就放空，微台 ${f0(q.q)} 口`:'帳戶太小，先不做'}</div>${q.q?'<div class="w">成交後，停損和停利一起掛</div>':''}</li>
 <li><div class="c">開盤在中間，或 10:00 已經被拉回開盤價</div><div class="a">不做</div></li><li><div class="c">${E} 停損、停利都沒碰到</div><div class="a">全部平倉，不留到夜盤</div>${n.settle?'<div class="w">這天是結算日，13:30 收盤，所以提早</div>':''}</li></ul>`)}
   if(!off)h.splice(/box y/.test(h[1]||'')?2:1,0,dayQ(n));
