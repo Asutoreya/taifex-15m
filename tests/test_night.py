@@ -80,7 +80,7 @@ def put(R):
 put(rows("2026-12-28", "2026-12-29", B, 38700) + rows("2026-12-29", None, B, 0))
 x = night.section(tmp, tx[:2], free, S(d="2026-12-29"))
 check("下一晚：23:00 判斷、門檻 180、停損 900／600 點", x["next"] == {"date": "2026-12-29", "kind": "", "why": "", "open": "22:30", "at": "23:00", "atr": 1200.0, "thr": 180, "sl": 900, "slS": 600})
-check("合計停用線用的清單：只有已經平倉的單", x["live"] == [["2026-12-28", 1200.0, x["trades"][0]["r"], x["trades"][0].get("rS", x["trades"][0]["r"])]])
+check("合計停用線用的清單：只有已經平倉的單", x["live"] == [["2026-12-28", 1200.0, x["trades"][0]["r"], x["trades"][0].get("rS", x["trades"][0]["r"]), .02]] and x["k"]["risk"] == .03 and (x["k"]["vol"], x["k"]["riskHi"], x["k"]["riskLo"]) == (.015, .03, .015))
 check("成績只算有結果的單", x["stats"]["n"] == 1 and len(x["trades"]) == 1 and x["last"]["d"] == "2026-12-29" and x["last"]["exit"] is None and x["push"] is None)
 x = night.section(tmp, tx[:2], free, S(d="2026-12-29", L=P("enter")))
 check("明早規則要進場 → 今晚那筆改成不做", x["last"]["dir"] == 0 and x["last"]["why"] == "規則明天 08:45 進場做多" and "entry" not in x["last"] and x["next"]["kind"] == "busy")
@@ -141,6 +141,17 @@ check("半夜碰過停損 → 提醒寫已碰到停損", "已碰到停損" in se
 g = json.load(open(os.path.join(tmp, "night.json"))); g.pop("morning"); json.dump(g, open(os.path.join(tmp, "night.json"), "w")); sent.clear(); os.remove(os.path.join(tmp, "tx_15m.csv"))
 night.run_morning(tmp, now=D("2026-12-29T08:47:10"))
 check("沒有夜盤資料也會提醒；過了 08:45 寫現在平倉", len(sent) == 1 and "現在平倉" in sent[0][0] and "05:00 收" not in sent[0][1])
+
+
+# 口數看波動（12/29 起）：3% → 40 萬放寬到 0.75 ATR；早上的提醒用進場時記下來的比例
+setup(sig=S(d="2026-12-29")); sent.clear(); c = Clk("2026-12-29T23:00:20")
+r = night.run_entry(tmp, now=c, fetch=lambda: quote("2026-12-29", {"15:01": 38300, "22:30": 38000, "23:00": 38250, "23:01": 38252}, "23:01"), sleep=c.sleep)
+check("12/29、ATR 是指數的 3.1% → 停損一次最多賠 3%、0.75 ATR", r["risk"] == .03 and "停損 37,350（0.75 ATR，900 點，1 口約賠 9,000 元）" in sent[0][1] and "停損一次最多賠 3%：波動大" in sent[0][1])
+put(rows("2026-12-29", None, {**B, "02:15": (38200, 38200, 37600, 37700)}, 0)); sent.clear(); night.run_morning(tmp, now=D("2026-12-30T08:33:10"))
+check("半夜跌 650 點沒碰到 0.75 ATR → 提醒 08:45 平倉", "08:45 開盤平倉" in sent[0][0])
+g = json.load(open(os.path.join(tmp, "night.json"))); g.pop("morning"); json.dump({**g, "risk": .02}, open(os.path.join(tmp, "night.json"), "w")); sent.clear(); night.run_morning(tmp, now=D("2026-12-30T08:33:10"))
+check("進場時是 2%（0.5 ATR）→ 照當時的停損算", "已碰到停損" in sent[0][0])
+os.remove(os.path.join(tmp, "tx_15m.csv"))
 
 
 # 7. 各種不做的情況

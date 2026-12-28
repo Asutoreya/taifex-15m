@@ -40,15 +40,20 @@ check("門檻價位：開盤 38451 以上、37873 以下", (L["up"], L["dn"], L[
 check("門檻價位和判斷一致", gap10.judge(38162, L["up"], L["up"] + 1, 1443.5)[0] == 1 and gap10.judge(38162, L["up"] - 1, L["up"] + 1, 1443.5)[0] == 0
       and gap10.judge(38162, L["dn"], L["dn"] - 1, 1443.5)[0] == -1 and gap10.judge(38162, L["dn"] + 1, L["dn"] - 1, 1443.5)[0] == 0)
 
-# 3. 口數：停損一次最多賠 2%
-check("60 萬、ATR 1443.5：1 口、0.75 ATR", gap10.size(600000, 1443.5) == (1, .75))
-check("40 萬：0.75 不夠 → 停損縮到 0.5 ATR、1 口", gap10.size(400000, 1443.5) == (1, .5))
-check("20 萬：做不了", gap10.size(200000, 1443.5) == (0, .5))
-check("300 萬：5 口", gap10.size(3000000, 1443.5) == (5, .75))
-check("剛好整除不會少 1 口", gap10.size(150000, 400) == (1, .75))
+# 3. 口數：停損一次最多賠 2%（2026/12/28 以前）、3%（波動 ≥1.5%）、1.5%（波動 <1.5%）
+check("60 萬、ATR 1443.5：1 口、0.75 ATR", gap10.size(600000, 1443.5, .02) == (1, .75))
+check("40 萬：0.75 不夠 → 停損縮到 0.5 ATR、1 口", gap10.size(400000, 1443.5, .02) == (1, .5))
+check("20 萬：做不了", gap10.size(200000, 1443.5, .02) == (0, .5))
+check("300 萬：5 口", gap10.size(3000000, 1443.5, .02) == (5, .75))
+check("剛好整除不會少 1 口", gap10.size(150000, 400, .02) == (1, .75))
+R_ = gap10.risk_of
+check("口數看波動：剛好 1.5% 算大、差一點算小、沒有資料用小的", R_(570, 38000) == .03 and R_(569.9, 38000) == .015 and R_(None, 38000) == R_(570, None) == R_(None, None) == .015)
+check("2026/12/29 起才用新的", R_(1443.5, 38000, "2026-12-28") == .02 and R_(1443.5, 38000, "2026-12-29") == .03 and R_(400, 38000, "2026-12-28") == .02)
+check("40 萬、ATR 1443.5（3.8%）→ 1 口、停損放寬到 0.75 ATR", gap10.size(400000, 1443.5, .03) == (1, .75))
+check("40 萬、ATR 500（1.3%）→ 1 口；以前 2 口", gap10.size(400000, 500, .015) == (1, .75) and gap10.size(400000, 500, .02) == (2, .75))
 
 # 4. 規則有沒有部位
-S = lambda **k: {"systems": {"txLong": k.get("L", {}), "txShort": k.get("H", {})}, "postShort": k.get("P"), "tx": {"date": "2026-12-24", "atr": 1443.5}}
+S = lambda **k: {"systems": {"txLong": k.get("L", {}), "txShort": k.get("H", {})}, "postShort": k.get("P"), "tx": {"date": "2026-12-24", "close": 38000.0, "atr": 1443.5}}
 P = lambda a: {"pending": {"action": a}}
 check("空手", gap10.busy_today(S()) == "")
 check("今天要進場做多", "進場做多" in gap10.busy_today(S(L=P("enter"))))
@@ -135,7 +140,10 @@ check("休市日不做", go("2026-12-25T10:00:20") is None and not sent)
 check("規則資料不是前一個交易日 → 不推", go(sig={**S(), "tx": {"date": "2026-12-23", "atr": 1443.5}})["status"] == "nodata" and not sent)
 check("規則有部位 → 不做", go(sig=S(L={"pos": {"x": 1}}))["status"] == "busy" and not sent)
 check("停用線到了 → 不推", go(sig={**S(), "gap10": {"stats": {"stop": True}}})["status"] == "paused" and not sent)
-check("停用線看自己的版本：40 萬做 0.5 ATR，只有 0.75 那個停用 → 照推", go(sig={**S(), "gap10": {"stats": {"stop": True}, "statsS": {"stop": False}}})["status"] == "signal" and len(sent) == 1)
+os.environ["SWING_CAPITAL"] = "350000"
+check("停用線看自己的版本：35 萬做 0.5 ATR，只有 0.75 那個停用 → 照推", go("2026-12-29T10:00:20", quote("2026-12-29", {"08:46": 38600, "10:00": 38720, "10:01": 38730}), night_t="2026-12-29 04:45",
+      sig={**S(), "tx": {"date": "2026-12-28", "close": 38000.0, "atr": 1443.5}, "gap10": {"stats": {"stop": True}, "statsS": {"stop": False}}})["status"] == "signal" and "0.5 ATR" in sent[0][1])
+os.environ.pop("SWING_CAPITAL")
 check("一張成交要取消另一張", "一張成交，另一張馬上取消" in sent[0][1])
 bad2 = {**S(), "gap10": {"stats": {}, "live": [[f"2027-01-{i:02d}", 1400.0, -.78, -.53] for i in range(4, 9)]}, "night": {"stats": {}, "live": [[f"2027-01-{i:02d}", 1400.0, -.78, -.53] for i in range(4, 9)]}}
 r = go(sig=bad2)
@@ -162,7 +170,7 @@ check("自己看：同一天只推一次", r["warned"] and len(sent) == 1)
 sent.clear(); gap10.run_exit(tmp, now=D("2026-12-28T13:22:30"), fetch=boom); check("自己看的那天：13:22 不是結算日，還不推", not sent)
 gap10.run_exit(tmp, now=D("2026-12-28T13:37:20"), fetch=boom); gap10.run_exit(tmp, now=D("2026-12-28T13:40:20"), fetch=boom)
 check("自己看的那天也提醒平倉，只推一次", len(sent) == 1 and "13:44 前平倉" in sent[0][0] and "沒做就不用管" in sent[0][1])
-SD0 = {**S(), "tx": {"date": "2027-01-19", "atr": 1443.5}}
+SD0 = {**S(), "tx": {"date": "2027-01-19", "close": 38000.0, "atr": 1443.5}}
 go("2027-01-20T10:03:20", q=boom, sig=SD0, night_t="2027-01-20 04:45")
 check("自己看：結算日寫 13:29、看今天到期的那個月", "13:29 前平倉" in sent[0][1] and "今天到期的那個月" in sent[0][1])
 sent.clear(); gap10.run_exit(tmp, now=D("2027-01-20T13:22:30"), fetch=boom); check("自己看：結算日 13:22 就提醒", len(sent) == 1 and "13:29 前平倉" in sent[0][0])
@@ -181,7 +189,17 @@ go(); check("資金不夠 1 口 → 說明今天不做", "資金不夠" in sent[
 r = gap10.run_exit(tmp, now=D("2026-12-28T13:37:20"), fetch=lambda: Q2); check("資金不夠的那天不提醒平倉", len(sent) == 1)
 os.environ["SWING_CAPITAL"] = "3000000"
 go(); check("300 萬 → 5 口", "做多微台 5 口" in sent[0][0]); os.environ.pop("SWING_CAPITAL")
-SD = {**S(), "tx": {"date": "2027-01-19", "atr": 1443.5}}
+# 口數看波動：12/29 起進場的單；平倉提醒用進場時記下來的比例
+def go2(atr, close, risk_is, txt):
+    setup(sig={**S(), "tx": {"date": "2026-12-28", "close": close, "atr": atr}}, night_t="2026-12-29 04:45"); sent.clear(); c = Clk("2026-12-29T10:00:20")
+    r = gap10.run_entry(tmp, now=c, fetch=lambda: quote("2026-12-29", {"08:46": 38600, "10:00": 38720, "10:01": 38730}), sleep=c.sleep)
+    check(f"12/29、ATR {atr:g}：{txt}", r["status"] == "signal" and r["risk"] == risk_is and txt in sent[0][1])
+go2(1443.5, 38000.0, .03, "停損 37,637（0.75 ATR，1,083 點，1 口約賠 10,826 元）"); check("寫停損一次最多賠 3% 和原因", "停損一次最多賠 3%：波動大" in sent[0][1])
+g_ = json.load(open(os.path.join(tmp, "gap10.json"))); Q5 = quote("2026-12-29", {"08:46": 38600, "10:00": 38720, "11:00": 37900, "11:01": 38800, "13:37": 38800}, "13:37")
+sent.clear(); gap10.run_exit(tmp, now=D("2026-12-29T13:37:20"), fetch=lambda: Q5); check("跌 820 點沒碰到 0.75 ATR 停損", "前平倉" in sent[0][0])
+json.dump({**g_, "risk": .02}, open(os.path.join(tmp, "gap10.json"), "w")); sent.clear(); gap10.run_exit(tmp, now=D("2026-12-29T13:37:20"), fetch=lambda: Q5); check("進場時是 2%（0.5 ATR）→ 照當時的停損算，已碰到", "已碰到停損" in sent[0][0])
+go2(500, 38000.0, .015, "停損 38,345（0.75 ATR，375 點，1 口約賠 3,750 元）"); check("寫停損一次最多賠 1.5% 和原因", "停損一次最多賠 1.5%：波動小" in sent[0][1])
+SD = {**S(), "tx": {"date": "2027-01-19", "close": 38000.0, "atr": 1443.5}}
 setup(sig=SD, night_t="2027-01-20 04:45"); sent.clear(); Q4 = quote("2027-01-20", {"08:46": 38600, "10:00": 38720, "10:01": 38730}); c = Clk("2027-01-20T10:00:20")
 r = gap10.run_entry(tmp, now=c, fetch=lambda: Q4, sleep=c.sleep)
 check("結算日寫 13:29", r["settle"] and "13:29 前平倉（今天結算）" in sent[0][1])
@@ -215,8 +233,8 @@ check("停用線：從高點回落 5 ATR", s["n"] == 5 and s["cum"] == -5 and s[
 back = T + [{"d": "2027-01-11", "r": 3.0, "rS": -9}, {"d": "2027-01-12", "r": 1.5, "rS": 9}]
 check("停用以後漲回來也不會自己恢復", gap10.stats(back)["dd"] == -.5 and gap10.stats(back)["stop"] and gap10.stats(back)["maxDD"] == -5)
 sec = {"stats": {"stop": False, "v": 1}, "statsS": {"stop": True, "v": 2}}
-check("看自己在做的版本：40 萬＝0.5 ATR、300 萬＝0.75 ATR；沒有 0.5 的就用 0.75", gap10.mine(sec, 400000, 1443.5)["v"] == 2 and gap10.mine(sec, 3000000, 1443.5)["v"] == 1
-      and gap10.mine({"stats": {"v": 1}}, 400000, 1443.5)["v"] == 1 and gap10.mine(None, 400000, None) == {})
+check("看自己在做的版本：30 萬（或低波動的 40 萬）＝0.5 ATR、40 萬和 300 萬＝0.75 ATR；沒有 0.5 的就用 0.75", gap10.mine(sec, 300000, 1443.5, 38000)["v"] == 2 and gap10.mine(sec, 400000, 1443.5, 38000)["v"] == 1 and gap10.mine(sec, 400000, 1443.5, 99000)["v"] == 2 and gap10.mine(sec, 3000000, 1443.5, 38000)["v"] == 1
+      and gap10.mine({"stats": {"v": 1}}, 300000, 1443.5, 38000)["v"] == 1 and gap10.mine(None, 400000, None, None) == {})
 check("0.5 ATR 版本另外算", gap10.stats(back, key="rS")["cum"] == -5 and gap10.stats(back, key="rS")["maxDD"] == -14)
 # 9. 兩招合計停用線（帳戶的 15%）
 F = lambda g=(), n=(), atr=1000.0: {"tx": {"atr": atr}, "gap10": {"live": [list(x) for x in g]}, "night": {"live": [list(x) for x in n]}}
@@ -235,9 +253,14 @@ b = gap10.both(F(loss(4, -1.0) + [("2027-02-20", 1000.0, 9.0, 9.0)], loss(3, -1.
 check("停用以後漲回來還是停用", b["stop"] and b["dd"] == 0)
 b = gap10.both(F(loss(2, .1), loss(12, -.5)), 1000000)
 check("夜盤單自己掉 5 ATR 先停用 → 之後那幾筆沒做，不算進合計", b["n"] == 12 and abs(b["cum"] - (2 * .1 - 10 * .5) * 1000 * 10 * 2 / 1000000) < 1e-9)
+b = gap10.both(F([("2027-01-04", 1000.0, -.8, -.6, .03)], [("2027-01-04", 400.0, -.8, -.6, .015)]), 400000)
+check("合計：每筆用進場時的比例（3% 做 1 口、1.5% 做 2 口）", b["n"] == 2 and abs(b["cum"] + .8 * (1000 * 10 + 400 * 10 * 2) / 400000) < 1e-4)
+b = gap10.both(F([("2027-01-04", 1443.5, -.8, -.6, .03)]), 400000)
+check("40 萬、ATR 1443.5 用 3% → 0.75 ATR 那個版本", abs(b["cum"] + .8 * 14435 / 400000) < 1e-4)
 check("沒有資料也不會當掉", gap10.both({}, 400000) == {"n": 0, "cum": 0.0, "dd": 0.0, "maxDD": 0.0, "stop": False} and gap10.both({"tx": {}, "gap10": None, "night": None}, 400000)["n"] == 0)
 check("記號用程式裡的 START，不看 signals.json", gap10.both_key() == "2026-12-28|2026-12-28" and gap10.both_off(tmp, {"gap10": None, "night": None}, 400000) is False)
-check("實戰清單只放 START 以後的單", gap10.live_rows([{"d": "2026-12-20", "atr": 1000.04, "r": 1, "rS": 2}, {"d": "2026-12-28", "atr": 1000.04, "r": -.1, "rS": -.2}]) == [["2026-12-28", 1000.0, -.1, -.2]])
+check("實戰清單只放 START 以後的單", gap10.live_rows([{"d": "2026-12-20", "atr": 1000.04, "r": 1, "rS": 2}, {"d": "2026-12-28", "atr": 1000.04, "r": -.1, "rS": -.2}]) == [["2026-12-28", 1000.0, -.1, -.2, .02]]
+      and gap10.live_rows([{"d": "2027-01-04", "atr": 1000.04, "r": -.1, "rS": -.2, "risk": .015}]) == [["2027-01-04", 1000.0, -.1, -.2, .015]])
 check("夜盤還沒收完 → 門檻先不算", gap10.day_ref(bars("2026-12-24", base) + bars("2026-12-24", [("23:45", 1, 1, 1, 1)], ses="night"), "2026-12-24") is None)
 check("夜盤收完 → 有 05:00 收盤", gap10.day_ref(bars("2026-12-24", base) + night("2026-12-25", 38162), "2026-12-24") == 38162)
 check("auto：看時間決定模式", gap10.auto(D("2026-12-28T09:57")) == "entry" and gap10.auto(D("2026-12-28T13:37")) == "exit" and gap10.auto(D("2026-12-28T12:00")) == "")

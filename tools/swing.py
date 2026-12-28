@@ -580,11 +580,11 @@ def flat_line(sig, capital=PUB_CAP, data_dir=""):
     import gap10
     if gap10.both_off(data_dir, sig, capital):
         return None
-    n, g, atr = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}, (sig.get("tx") or {}).get("atr")
+    n, g, atr = (sig.get("night") or {}).get("next") or {}, (sig.get("gap10") or {}).get("next") or {}, [(sig.get("tx") or {}).get(k) for k in ("atr", "close")]
     a = []
-    if n and not n.get("kind") and not gap10.mine(sig["night"], capital, atr).get("stop"):
+    if n and not n.get("kind") and not gap10.mine(sig["night"], capital, *atr).get("stop"):
         a.append(f"今晚 {n['at']} 看夜盤單")
-    if g and not g.get("busy") and not gap10.mine(sig["gap10"], capital, atr).get("stop"):
+    if g and not g.get("busy") and not gap10.mine(sig["gap10"], capital, *atr).get("stop"):
         a.append("明天 10:00 看跳空單")
     return "空手時還有：" + "、".join(a) + "。有訊號才推播" if a else None
 

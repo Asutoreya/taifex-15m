@@ -1294,7 +1294,7 @@ def notify(out, data_dir):
     # 跳空單、夜盤單碰到停用線：推一次，之後 gap10.py、night.py 不再推進場。0.75 和 0.5 ATR 兩個版本各記各的，只推自己帳戶在做的那個
     for key, name in (("gap10", "空手日跳空單"), ("night", "空手時的夜盤單")):
         sec = out.get(key) or {}
-        own = gap10.mine(sec, capital, out["tx"].get("atr"))
+        own = gap10.mine(sec, capital, out["tx"].get("atr"), out["tx"].get("close"))
         for sfx in ("", "S"):
             x, k = sec.get("stats" + sfx) or {}, key + sfx
             if not x.get("stop"):

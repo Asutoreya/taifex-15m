@@ -644,9 +644,9 @@ assert m[0][0] == "台指｜明天結算：新進場的單做 2 月" and m[0][1]
 assert S.roll_msg({"tx": {"date": "2026-12-15"}, "systems": {"txLong": pos_, "txShort": {}}})[1] == "台指｜明天結算：08:45 換到 1 月"                                     # 12 月 → 1 月
 bad_, ok_ = {"stop": True, "n": 9, "cum": -5.2, "dd": -1.0, "maxDD": -5.2, "line": -5.0}, {"stop": False}
 ts_ = tempfile.mkdtemp(); stf = lambda: json.load(open(os.path.join(ts_, "signals_state.json")))
-m = pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": ok_}); assert m == [] and stf()["gap10"] == "stop" and "gap10S" not in stf(), m       # 40 萬、ATR 1200 做 0.5 ATR 那個：0.75 的停了不吵
-m = pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": dict(bad_)}); assert len(m) == 1 and "空手日跳空單先停用" in m[0][0] and "最多從高點回落 5.2 ATR" in m[0][1] and "檢查過才會恢復" in m[0][1] and stf()["gap10S"] == "stop", m
-assert pushr(ts_, d="2027-01-05", cap="400000", gap10={"stats": bad_, "statsS": dict(bad_)}) == []
+m = pushr(ts_, d="2027-01-05", cap="200000", gap10={"stats": bad_, "statsS": ok_}); assert m == [] and stf()["gap10"] == "stop" and "gap10S" not in stf(), m       # 20 萬、ATR 1200 做 0.5 ATR 那個：0.75 的停了不吵
+m = pushr(ts_, d="2027-01-05", cap="200000", gap10={"stats": bad_, "statsS": dict(bad_)}); assert len(m) == 1 and "空手日跳空單先停用" in m[0][0] and "最多從高點回落 5.2 ATR" in m[0][1] and "檢查過才會恢復" in m[0][1] and stf()["gap10S"] == "stop", m
+assert pushr(ts_, d="2027-01-05", cap="200000", gap10={"stats": bad_, "statsS": dict(bad_)}) == []
 okk[0] = False; m = pushr(ts_, d="2027-01-05", cap="3000000", night={"stats": dict(bad_), "statsS": ok_}); assert len(m) == 1 and "夜盤單先停用" in m[0][0] and "night" not in stf()       # 推失敗：下次再推
 okk[0] = True; assert len(pushr(ts_, d="2027-01-05", cap="3000000", night={"stats": dict(bad_), "statsS": ok_})) == 1 and stf()["night"] == "stop"
 # 兩招合計從高點賠掉帳戶 15%：推一次，狀態檔只記停用、不寫賠幾 %；推失敗下次再推；資金變大也不會自己恢復；改了 START 才拿掉記號

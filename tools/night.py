@@ -3,7 +3,8 @@
 規則（研究：research 分支 research/swing_2026_12/flat_night/）：
 1. 規則「完全空手」的晚上才做：手上沒有台指部位、明天開盤也不會有，而且明天不抱 0050；明天就是交易日、今晚美股有開（所以週五和連假前一晚不做）。
 2. 美股開盤（台北夏令 21:30、冬令 22:30）那一分鐘的台指開盤價，和開盤 30 分鐘後的價格差超過 0.15 × ATR20 → 順著那個方向進場。
-3. 停損 0.75 ATR；1 口微台停損一次會賠超過本金 2% 就把停損縮到 0.5 ATR，還是不夠就不做。沒有停利。
+3. 停損 0.75 ATR、沒有停利。口數同早盤跳空單（gap10.risk_of()、size()，2026/12/29 起看波動）：今天收盤的 ATR20 ÷ 收盤價 ≥ 1.5% → 停損一次最多賠本金 3%，
+   否則 1.5%；1 口都不夠就把停損縮到 0.5 ATR，還是不夠就不做。
 4. 隔天 08:45 開盤平倉，不留到日盤。
 5. 停用線：累計損益從高點回落 5 ATR（STOP_DD）→ 停止推播、重新檢查。另外和早盤跳空單合計從高點賠掉帳戶 15% → 兩招都停（gap10.both()，2026/12/25 起）。
 
@@ -33,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TPE = timezone(timedelta(hours=8))
 START = "2026-12-28"                 # 實戰成績從這一晚起算（日期＝晚上那天）
 MOVE_K, WAIT_M = 0.15, 30            # 美股開盤後 30 分鐘內離開盤價超過 0.15 ATR
-SL_K, SL_SMALL, RISK, STOP_DD = gap10.SL_K, gap10.SL_SMALL, gap10.RISK, gap10.STOP_DD
+SL_K, SL_SMALL, STOP_DD = gap10.SL_K, gap10.SL_SMALL, gap10.STOP_DD
 LATE_M = 10                          # 晚超過 10 分鐘就不追（回測晚 5 分鐘內成績差不多，晚 15 分鐘少三成）
 f0 = gap10.f0
 
@@ -136,7 +137,7 @@ def walk(K, d, e, sl):
 def history(rows, tx, free):
     """每一晚照規則做一次（舊到新）。tx：日K（有 atr）；free(晚上那天, 下一個交易日)＝規則那晚是不是完全空手。
     r／exit／how＝停損 0.75 ATR；rS／exitS／howS＝資金小、停損 0.5 ATR 的版本。隔天 08:45 還沒開盤的那一晚 exit＝None。"""
-    atr = {b["d"]: b.get("atr") for b in tx}
+    atr, pc = {b["d"]: b.get("atr") for b in tx}, {b["d"]: b.get("c") for b in tx}
     out = []
     for e, v in sorted(nights(rows).items()):
         a = atr.get(e)
@@ -151,7 +152,7 @@ def history(rows, tx, free):
         nd = x[0] if x else mktdays.next_day(e)           # 隔天臨時休市（颱風）：抱到下一個開盤才平倉
         p0, p1 = m[i0][1], m[i1][4]
         dr, why = judge(p0, p1, a)
-        row = {"d": e, "p0": p0, "p1": p1, "move": round(p1 - p0), "thr": round(MOVE_K * a), "atr": round(a, 1), "dir": dr, "why": why}
+        row = {"d": e, "p0": p0, "p1": p1, "move": round(p1 - p0), "thr": round(MOVE_K * a), "atr": round(a, 1), "risk": gap10.risk_of(round(a, 1), pc.get(e), e), "dir": dr, "why": why}
         if not free(e, nd):
             row.update(dir=0, why="規則有部位", busy=True)
         elif dr:
@@ -187,7 +188,7 @@ def section(data_dir, tx, free, out):
     chk = gap10.read_json(os.path.join(data_dir, "night.json"), {}) or {}
     keep = lambda h: {k: h[k] for k in ("d", "dir", "move", "thr", "p0", "p1", "entry", "exit", "how", "pts", "r") + (("exitS", "howS", "ptsS", "rS") if h.get("exitS") != h.get("exit") else ()) if k in h}
     r = lambda k: int(round(k * a))
-    return {"start": START, "k": {"move": MOVE_K, "sl": SL_K, "slS": SL_SMALL, "risk": RISK, "mult": swing.MULT, "late": LATE_M},
+    return {"start": START, "k": {"move": MOVE_K, "sl": SL_K, "slS": SL_SMALL, "risk": gap10.risk_of(a, out["tx"].get("close"), d), "vol": gap10.VOL_K, "riskHi": gap10.RISK_HI, "riskLo": gap10.RISK_LO, "mult": swing.MULT, "late": LATE_M},
             "next": {"date": d, "kind": kind, "why": why, "open": o, "at": t, "atr": a, "thr": r(MOVE_K), "sl": r(SL_K), "slS": r(SL_SMALL)},
             "last": last and {**keep(last), "why": last["why"]}, "trades": [keep(x) for x in T[-5:]], "stats": gap10.stats(T, START), "statsS": gap10.stats(T, START, "rS"), "live": gap10.live_rows(T, START),
             "push": {k: chk[k] for k in ("date", "status", "why", "at", "dir", "entry", "morning") if k in chk} or None}
@@ -218,12 +219,12 @@ def parse(d, sym, contract_of=None):
 def entry_msg(c, capital):
     """進場推播（標題, 內文）；資金不夠 1 口時也推，講清楚今晚不做。"""
     d, a = c["dir"], c["atr"]
-    q, k = gap10.size(capital, a)
+    q, k = gap10.size(capital, a, c["risk"])
     act = "做多" if d > 0 else "放空"
     a1 = f"{c['open']} 美股開盤時台指 {f0(c['p0'])}，{c['t']} 是 {f0(c['p1'])}（{c['p1'] - c['p0']:+,.0f} 點，門檻 {f0(MOVE_K * a)}）→ 順著{act}"
     if not q:
         return f"台指｜夜盤單有訊號（{act}），但資金不夠", "\n".join(
-            [a1, f"1 口微台就算停損縮到 {SL_SMALL:g} ATR 也要賠約 {f0(SL_SMALL * a * swing.MULT)} 元，超過本金 {RISK * 100:.0f}%：今晚不做",
+            [a1, f"1 口微台就算停損縮到 {SL_SMALL:g} ATR 也要賠約 {f0(SL_SMALL * a * swing.MULT)} 元，超過本金 {c['risk'] * 100:g}%：今晚不做",
              f"（資金以 {capital / 10000:,.0f} 萬算）"])
     e, sl = c["entry"], k * a
     return f"台指｜空手時的夜盤單：現在{act}微台 {q} 口", "\n".join(
@@ -231,7 +232,7 @@ def entry_msg(c, capital):
          f"停損 {f0(e - d * sl)}（{k:g} ATR，{f0(sl)} 點，{q} 口約賠 {f0(sl * swing.MULT * q)} 元），現在就掛，有效到明早 05:00",
          "明天 08:45 開盤平倉，不留到日盤：睡前先掛好預約單，08:35 左右會再提醒",
          "夜裡停損先成交的話，08:45 那張預約單一定要取消，不然開盤會變成反方向的新部位",
-         f"（資金以 {capital / 10000:,.0f} 萬算，停損一次最多賠 {RISK * 100:.0f}%）"])
+         f"（資金以 {capital / 10000:,.0f} 萬算，{gap10.risk_text(c)}）"])
 
 
 def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep=time.sleep):
@@ -267,9 +268,10 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
     kind, why = blocked(sig)
     if kind:
         return done(kind, why)
+    c["risk"] = gap10.risk_of(tx.get("atr"), tx.get("close"), day)      # 記下來：平倉提醒用同一個口數
     import signals
     capital = 400000 if dry else swing.capital_now()      # 試跑會把內容印在公開的 Actions 紀錄：用預設金額，不用真的資金
-    if gap10.mine(sig.get("night"), capital, tx.get("atr")).get("stop"):
+    if gap10.mine(sig.get("night"), capital, tx.get("atr"), tx.get("close")).get("stop"):
         return done("paused", f"累計損益從高點回落超過 {STOP_DD:g} ATR，已停用")
     if gap10.both_off(data_dir, sig, capital):
         return done("paused", gap10.BOTH_WHY)
@@ -318,7 +320,7 @@ def run_entry(data_dir, now=None, fetch=fetch_night, wait=True, dry=False, sleep
 def blind(done, clock, c, a, t, err, dry):
     """空手的晚上抓不到行情：第二次（33 分那輪）還是不行就推一則，請使用者自己看。一晚只推一次；資金不夠 1 口就不推。"""
     if t + timedelta(minutes=2) <= clock() < t + timedelta(minutes=LATE_M) and not dry and not c.get("warned"):
-        q, k = gap10.size(swing.capital_now(), a)
+        q, k = gap10.size(swing.capital_now(), a, c["risk"])
         if q:
             c["warned"] = swing.send("台指｜今晚的夜盤單要自己看", "\n".join(
                 [f"行情抓不到，沒辦法自動判斷。{c['t']} 的台指離 {c['open']} 那一刻超過 {f0(MOVE_K * a)} 點，才順著那個方向做；{plus(c['t'], LATE_M)} 以後不要追",
@@ -345,7 +347,7 @@ def run_morning(data_dir, now=None, dry=False):
     if not dry and not (5, 0) <= (t.hour, t.minute) < (9, 30):
         print("不是平倉提醒的時間"); return None
     d, a, e = c["dir"], c["atr"], c["entry"]
-    q, k = gap10.size(400000 if dry else swing.capital_now(), a)
+    q, k = gap10.size(400000 if dry else swing.capital_now(), a, c.get("risk", gap10.RISK_OLD))
     if q:
         K = [x for x in last_night(data_dir, c["date"]) if x[0] >= mins(c["t"])]
         px, at = walk(K, d, e, k * a)
