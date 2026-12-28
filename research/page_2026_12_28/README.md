@@ -4,5 +4,4 @@
 口數、停損、停利、會賠多少，用頁面填的台灣帳戶淨值和最後一個收盤的 ATR 算，同 `tools/gap10.py` 的 `size()`；不管當天做不做都顯示，停用時不顯示。
 
 - 線上頁面 2026/12/28 已經直接改好。
-- 原始檔在分支 `research/swing-compounding-2026-12` 的 `research/swing_2026_12/page/`，那邊還沒套。下次重建頁面或 App 版以前先套：
-  `git apply research/page_2026_12_28/page.patch`
+- 原始檔在分支 `research/swing-compounding-2026-12` 的 `research/swing_2026_12/page/`，使用者同意後 2026/12/28 已經套好、推上去（commit 915b6b4），Android App 也有了。`page.patch` 只留作紀錄，不要再套。
