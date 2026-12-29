@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29T08:45:47Z",
+ "updated": "2026-12-29T09:00:54Z",
  "date": "2026-12-29",
  "live": "2026-12-24",
  "conf": 0.94,
@@ -463,8 +463,8 @@
   ]
  ],
  "log": {
-  "tmf": "ok",
-  "usd": "ok"
+  "tmf": "ERR <HTTPError 402: 'Payment Required'>",
+  "usd": "ERR <HTTPError 402: 'Payment Required'>"
  },
  "avg": {
   "rule": 78.4,
@@ -480,6 +480,6 @@
   "會讓訊號變弱的環境：現在一項都沒有。"
  ],
  "behind": 0,
- "secs": 2.9,
+ "secs": 1.2,
  "push": null
 }
