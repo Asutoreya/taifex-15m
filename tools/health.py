@@ -47,7 +47,7 @@ LIGHT = {"green": "綠燈", "yellow": "黃燈", "red": "紅燈"}
 # 零件：拿掉它、其他照舊，差多少（key, 名稱）
 PARTS = [("futIn", "外資期貨訊號進場"), ("optIn", "外資選擇權訊號進場"), ("futOut", "外資轉空出場（含反手放空）"), ("post", "轉空後放空"),
          ("cut1", "外資大量回補只放空 1 天"), ("postK", "放空口數 ×1.25"), ("spx", "標普急跌不進場"), ("half", "弱勢減半（費半、200 日線）"),
-         ("vix", "VIX 加大"), ("adds", "補倉、補口數"), ("etf", "空手抱 0050"), ("etfVol", "0050 看波動買")]
+         ("vix", "VIX 加大"), ("adds", "補倉、補口數"), ("boost", "連買加大"), ("etf", "空手抱 0050"), ("etfVol", "0050 看波動買")]
 # 訊號以前比較弱的環境（2015～2026 回算，health_base.json 的 weak）
 WEAK_NET, WEAK_ATR, WEAK_VIX, WEAK_GAP = 20000, 0.011, 16.0, 0.03
 USD_HI, USD_LO = 60, 30                                           # 美元趨勢（觀察中）：台銀即期中間價創 60 日新高＝向上，創 30 日新低＝結束
@@ -93,7 +93,7 @@ def shifted(z, cal, n0, s):
 
 # ---------- 帳戶淨值（理想部位、不含成本；算法同 signals.rule_equity，多了每天的值和「拿掉零件」的開關） ----------
 def equity(tx, R_, es, start, post=True, post_k=None, adds=True, etf="vol"):
-    """{日期: 淨值}，start 起。post＝外資轉空後放空、post_k＝放空倍數、adds＝補倉補口數、etf＝"vol" 看波動買／"full" 買滿／None 不抱。"""
+    """{日期: 淨值}，start 起。post＝外資轉空後放空、post_k＝放空倍數、adds＝補倉補口數（連買加大不算在內）、etf＝"vol" 看波動買／"full" 買滿／None 不抱。"""
     post_k = S.POST_K if post_k is None else post_k
     txL, runs = R_["txL"], (R_["runs"] if post else [])
     longs = {t["entryDate"]: t for t in txL[1] + ([txL[0]] if txL[0] else [])}
@@ -124,9 +124,9 @@ def equity(tx, R_, es, start, post=True, post_k=None, adds=True, etf="vol"):
         if not L and d in longs:
             L = longs[d]
             u = eq * swing.size_lev(swing.lev_cap(o, p["atr"]), L.get("size", 1.0)) / o
-        if L and adds:
+        if L:
             for a in L.get("adds", []):
-                if a["date"] == d:
+                if a["date"] == d and (adds or a.get("kind") == "boost"):
                     u = max(u, eq * a["to"] / a["px"])
         if not H and d in shorts and p["atr"]:
             H = shorts[d]
@@ -161,6 +161,15 @@ def run(tx, ZT, ZO, filt, D1, start):
         return S.run_rules(tx, [], ZT, ZO, {}, filt, D1)
     finally:
         S.LIVE_START = live0
+
+
+def no_boost(f):
+    """拿掉連買加大（2026/12/30 起的規則）再跑一次 f()。"""
+    keep, swing.BOOST_SUM = swing.BOOST_SUM, float("inf")
+    try:
+        return f()
+    finally:
+        swing.BOOST_SUM = keep
 
 
 # ---------- 每天的三塊 ----------
@@ -295,6 +304,7 @@ def parts(tx, es, flt, frows, orows, start, end=None):
         "half": lambda: equity(tx, run(tx, zt, zo, flt["half"], D1, start), es, start),
         "vix": lambda: equity(tx, run(tx, zt, zo, flt["vix"], D1, start), es, start),
         "adds": lambda: equity(tx, base_R, es, start, adds=False),
+        "boost": lambda: equity(tx, no_boost(lambda: run(tx, zt, zo, f, D1, start)), es, start),
         "etf": lambda: equity(tx, base_R, es, start, etf=None),
         "etfVol": lambda: equity(tx, base_R, es, start, etf="full"),
     }
@@ -463,6 +473,9 @@ def build(data_dir, offline=False, now=None, nshift=SHIFTS):
     tmf, usd = update_tmf(data_dir, offline, log), usd_trend(update_usd(data_dir, offline, log))
     lp, pp = os.path.join(data_dir, "health.csv"), os.path.join(data_dir, "health_parts.csv")
     rows, prow = load_log(lp), load_log(pp)
+    for q in prow:
+        for k, _ in PARTS:
+            q[k] = q.get(k) or 0          # 以前的紀錄沒有這個零件（新加的）→ 當成 0
     have = {r["date"] for r in rows}
     last = tx[-1]["d"]
     D = [b["d"] for b in tx]

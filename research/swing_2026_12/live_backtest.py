@@ -23,13 +23,14 @@ def filt(d):
     return _f[d]
 NOF=lambda d:{'skip':False,'half':False,'size':1.,'text':''}
 DAY1=foreign.day_changes(foreign.load(R+'data/foreign.csv'))   # 外資單日變化：放空第 1 天大量回補 → 只放空 1 天（2026/12/23 起；D1=None＝以前一律 2 天）
-def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU,D1=DAY1,cut8=True,small=False):
-    """cut8＝行情差（規則帳戶離高點 15%）的單只用 0.8 倍（2026/12/25 起是正式規則；False＝以前）；small＝帳戶低於 100 萬那一份（1.5 倍、最多 3.75 倍；當作一開始就有）。"""
+def rules(start='2018-08-09',f=filt,end=END,ZT=ZT,ZO=ZO,ZU=ZU,D1=DAY1,cut8=True,small=False,boost=True):
+    """cut8＝行情差（規則帳戶離高點 15%）的單只用 0.8 倍（2026/12/25 起是正式規則；False＝以前）；small＝帳戶低於 100 萬那一份（1.5 倍、最多 3.75 倍；當作一開始就有）；boost＝連買加大（2026/12/30 起；False＝以前）。"""
+    keepb,swing.BOOST_SUM=swing.BOOST_SUM,swing.BOOST_SUM if boost else 1e9
     S.LIVE_START=S.RULE_START=start; tx=[b for b in TX if b['d']<=end]; sx=[b for b in SX if b['d']<=end]
     Q=S.run_rules(tx,sx,ZT,ZO,ZU,f,D1); es=[e for e in ES if e['d']<=end]; v8,L=S.settle8(tx,Q,es) if cut8 else (None,Q['txL'])
     if small:
-        keep,swing.SMALL_FROM=swing.SMALL_FROM,'2000-01-01'; L=S.simulate(tx,Q['evL'],+1,start=start,sizes=Q['sizes'],topup=True,add=True,small=True,cut=lambda d:S.cut_at(v8,d)); swing.SMALL_FROM=keep
-    Q.update(txL=L,v8=v8,small=small); return Q,tx,sx
+        keep,swing.SMALL_FROM=swing.SMALL_FROM,'2000-01-01'; L=S.simulate(tx,Q['evL'],+1,start=start,sizes=Q['sizes'],topup=True,add=True,small=True,cut=lambda d:S.cut_at(v8,d),boost=Q['boost']); swing.SMALL_FROM=keep
+    swing.BOOST_SUM=keepb; Q.update(txL=L,v8=v8,small=small); return Q,tx,sx
 def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=False,add=True,top=True,start='2018-08-09',cost=2.,min_etf=1e4,swv=None,hard=True,post_k=1.25):
     """台灣帳戶：逐日算帳。回傳 (淨值/本金, 每日持有敘述)。"""
     ix={b['d']:i for i,b in enumerate(tx)}; s=bisect.bisect_left([b['d'] for b in tx],start)
@@ -68,12 +69,17 @@ def account(R_,tx,cap=4e5,mult=10.,etf2=True,volw=True,sw=1.,short=True,retail=F
         elif w and e: hw=w; pc=e[0] or e[3]; eq-=eq*w*.001
         # 進場
         if d in ent:
-            cur=ent[d]; q,e2=buy(cur['lev'],o); eq-=q*cost*mult+e2*.0005
+            cur=ent[d]; q,e2=buy(next((a['to'] for a in cur.get('adds',[]) if a['kind']=='boost' and a['date']==d),cur['lev']),o); eq-=q*cost*mult+e2*.0005
         elif cur:
             for a in cur.get('adds',[]):
                 if a['date']==d and ((a['kind']=='add' and add) or (a['kind']=='topup' and top)):
                     full=cur['lev']/cur['size']; tg=full*(1. if cur.get('top') and cur['top']['date']<=d and top else cur['size'])
-                    n2,m2=buy(tg,o); eq-=abs(n2-q)*cost*mult+abs(m2-e2)*(.0005 if m2>e2 else .0015); q,e2=n2,m2
+                    n2,m2=buy(tg,o)
+                    if any(x['kind']=='boost' for x in cur['adds']) and n2*o*mult+2*m2<=q*mult*o+2*e2: continue      # 加大過：只加不減
+                    eq-=abs(n2-q)*cost*mult+abs(m2-e2)*(.0005 if m2>e2 else .0015); q,e2=n2,m2
+                elif a['date']==d and a['kind']=='boost':      # 連買加大：照推播寫的目標槓桿買，只加不減
+                    n2,m2=buy(a['to'],o)
+                    if n2*o*mult+2*m2>q*mult*o+2*e2: eq-=abs(n2-q)*cost*mult+abs(m2-e2)*(.0005 if m2>e2 else .0015); q,e2=n2,m2
         for tab,kind in ((shs,'post'),(rs,'retail')):
             if d in tab and not sh:
                 sh=tab[d]; at=p['atr']

@@ -8,7 +8,7 @@ q(){const p=S.tx.close,a=S.tx.atr,C=CPT(),L=levT(p,a),o={tk:TK(),mx:MAXLEV(),lon
 cut(d){return cutAt(d)}}
 """
 open('/tmp/cmp.html','w',encoding='utf-8').write(h[:i]+hook+h[i:])
-base=json.load(open(HERE+'/../../../data/signals.json')); R=random.Random(7); N=int(sys.argv[1]) if len(sys.argv)>1 else 3000; cases=[]
+base=json.load(open(os.environ.get('SIG') or HERE+'/../../../data/signals.json')); R=random.Random(7); N=int(sys.argv[1]) if len(sys.argv)>1 else 3000; cases=[]
 def third(look,c,a):
     act=R.choice([None,'enter','exit','topup','add']); L=dict(entryDate='2026-12-01',entry=round(c*.95),stop=round(c*.9),size=1.,eff=2.,target=R.choice([1.25,2.0,2.5]),eq=round(R.uniform(.9,1.5),4)) if act in('exit','topup','add') else None
     ps=R.choice([None,{'status':'pending','stopDist':round(2*a)},{'status':'cover'},{'status':'hold','entry':c,'stop':round(c*1.1)}]); e=R.choice([dict(action='cash',held=0.,weight=0.),dict(action='buy',held=0.,weight=round(R.uniform(.05,1),2)),dict(action='sell',held=.3,weight=0.),dict(action='hold',held=.3,weight=.3)])
@@ -16,11 +16,11 @@ def third(look,c,a):
 for n in range(N):
     s=json.loads(json.dumps(base)); c=round(R.uniform(12000,60000)); a=round(c*R.uniform(.006,.05),1); s['tx'].update(close=float(c),atr=a); on=R.random()<.4; s['lev8'].update(on=on)
     s['usFilter']=dict(s['usFilter'],size=R.choice([.5,1.,1.5,0.]) ); s['etf'].update(close=round(R.uniform(30,250),2)); cap=R.choice([R.randint(20000,150000),R.randint(150000,999999),999999,1000000,1000001,R.randint(1000000,9000000)]); off=R.random()<.15
-    s['spread']['thirds']=[third(4,c,a),third(6,c,a)]; [g.update(on=R.random()<.6) for g in s['spread']['trend']['legs']]; cases.append((s,cap,off))
+    s['spread']=s['spread'] or {'thirds':[],'trend':{'legs':[]}}; s['spread'].update(thirds=[third(4,c,a),third(6,c,a)]); [g.update(on=R.random()<.6) for g in s['spread']['trend']['legs']]; cases.append((s,cap,off))
 def py(s,cap,off):
     os.environ['SWING_SMALL']='0' if off else '1'; c,a,cut,C=s['tx']['close'],s['tx']['atr'],S.is_cut(s),swing.share(cap); tk,mx=swing.tier(cap,cut); L=swing.lev_cap(c,a,2.5*tk,.15*tk)
     o=dict(tk=tk,mx=mx,long=[[(q:=swing.split(C,c,swing.long_lev(c,a,cap,k,cut=cut)))['micro'],q['etf2']] for k in(1,.5,1.5)]); pl=swing.post_lev(c,a,cap,S.POST_K,cut)
-    o['post']=[swing.split(C,c,pl)['micro'],round(C*min(pl,1)/1e4)]; o['retail']=S.retail_lots(cap,c,a,cut); o['srf']=[S.srf_lots(C,w,s['etf']['close']) for w in(.05,.1,.27,.5,1)]; q,k=gap10.size(cap,a); o['gap']=[q,k if q else None]
+    o['post']=[swing.split(C,c,pl)['micro'],round(C*min(pl,1)/1e4)]; o['retail']=S.retail_lots(cap,c,a,cut); o['srf']=[S.srf_lots(C,w,s['etf']['close']) for w in(.05,.1,.27,.5,1)]; q,k=gap10.size(cap,a,gap10.risk_of(a,c,'2027-01-04')); o['gap']=[q,k if q else None]
     o['third']=[re.sub(r'\s','',spread.third_text(t,s,S,cap)) for t in s['spread']['thirds']]; o['tr']=[spread.lots(g,cap) for g in s['spread']['trend']['legs']]; return o
 async def main():
     bad={}
