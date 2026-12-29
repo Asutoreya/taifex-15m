@@ -306,4 +306,50 @@ assert mm({"pos": None, "pending": None}, sg(None, None)) == "" and mm({"pos": N
 assert "推播是「空手、明天沒有動作」，頁面是「空手、明天進場」" in mm({"pos": None, "pending": None}, sg(None, "enter"))
 assert "頁面是「空手" in mm({"pos": {"entryDate": "2026-12-20"}, "pending": None}, sg(None, None)) and mm({"pos": {"entryDate": "2026-12-20"}, "pending": {"action": "exit"}}, sg({"entryDate": "2026-12-20"}, "exit")) == ""
 SW.send = keep
+# ---------- 連買加大（2026/12/30 起）：外資期貨 z 5 天加總 ≥ 7.5 → 隔天開盤實際槓桿 ×1.5，一筆一次，上限不變 ----------
+bf = SW.add_atr([dict(b, o=10000, h=10030, l=9970, c=10000) for b in bq])      # 價格不動：不會補倉、補口數、碰停損
+Z5 = lambda *v: {bq[24 + i]["d"]: x for i, x in enumerate(v)}      # bq[24]＝進場訊號日，bq[25] 開盤進場
+ds_ = [b["d"] for b in bq]
+assert SW.z_sum(Z5(2, 1.5, 1.504, 1.5, 1), ds_[:29]) == 7.5 and SW.z_sum(Z5(2, 1.5, 1.5, 1.5), ds_[:29]) is None and SW.z_sum(Z5(2, 1.5, 1.5, 1.5, 1), ds_[:30]) is None
+half = lambda d: {"skip": False, "half": True, "size": 0.5, "text": "費半弱"}
+def walk(zm, n, filt=None, tier_of=None, bars=bf, a=24):
+    st = {"lastBar": bars[a - 1]["d"], "pos": None, "pending": None, "trades": []}; ev = SW.step(st, bars[:n], zm, filt=filt, tier_of=tier_of); return st, ev
+near_ = lambda a, b, e=.02: abs(a - b) < e
+hot = Z5(2, 1.5, 1.5, 1.5, 1, 0, 0, 0, 0, 0)                       # 第 5 天（bq[28]）收盤加總剛好 7.5
+st, _ = walk(hot, 28, half); assert st["pending"] is None and "boost" not in st["pos"], st
+st, ev = walk(hot, 29, half); p = st["pos"]; e0_ = SW.eff_lev(p)
+assert st["pending"]["action"] == "boost" and st["pending"]["boost"] == 7.5 and st["pending"]["signalDate"] == bq[28]["d"], st["pending"]
+o = SW.summary(dict(st, _events=ev), bf[:29], {"date": bq[28]["d"], "z": 1.0, "history": [{"date": d, "z": z} for d, z in hot.items() if d <= bq[28]["d"]]}, 400000, 2.5, 0.15)
+assert o["status"] == "boost" and "加大（外資連買）" in o["title"] and "只加這一次" in o["message"] and "停損不變" in o["message"] and "+7.50（≥+7.5）" in o["message"] and "加完碰到停損約虧資金" in o["message"] and o["zSum"] == 7.5, o["message"]
+assert near_(o["sizing"]["to"]["target"], e0_ * 1.5) and o["sizing"]["to"]["lev"] > o["sizing"]["from"]["lev"], o["sizing"]
+stop_ = p["stop"]; SW.step(st, bf[:30], hot, filt=half); p = st["pos"]
+assert p["boost"]["date"] == bq[29]["d"] and p["adds"][-1]["kind"] == "boost" and near_(p["adds"][-1]["to"], p["adds"][-1]["from"] * 1.5) and st["pending"] != {"action": "boost"} and p["stop"] >= stop_, p
+st, _ = walk({**hot, **{bq[29 + i]["d"]: 2.0 for i in range(12)}}, 45, half); assert sum(a["kind"] == "boost" for a in st["pos"]["adds"]) == 1, st["pos"]["adds"]      # 加總一直很高也只加一次
+# 上限：全倉 2.5 → 最多 3 倍；小帳戶已經約 3.75 倍 → 用掉、不推；行情差 2 倍 → 最多 2.4 倍
+st, _ = walk(hot, 30); assert near_(st["pos"]["adds"][-1]["to"], 3.0, .011), st["pos"]["adds"]
+st, _ = walk(hot, 30, tier_of=lambda d: (1.5, 3.75)); x = [a for a in st["pos"].get("adds", []) if a["kind"] == "boost"]; assert st["pos"]["boost"] and all(a["to"] <= 3.75 for a in x), st["pos"]
+st, _ = walk(hot, 30, tier_of=lambda d: (0.8, 2.4)); assert near_(st["pos"]["adds"][-1]["to"], 2.4, .011), st["pos"]["adds"]
+q = dict(entry=100.0, atr0=1.0, size=1.0); SW.open_lev(q, 3.75, .225, mx=3.75); assert SW.boost_full(q, 100.0, "x") and q["boost"] == {"date": "x", "full": True} and not SW.want_boost(q, 9)
+q = dict(entry=100.0, atr0=1.0, size=1.0); SW.open_lev(q); assert not SW.boost_full(q, 100.0, "x"); SW.boost(q, 80.0, "x"); assert q["boost"] == {"date": "x", "full": True} and "adds" not in q, q     # 開盤大跌，實際槓桿已超過上限：不動
+# 訊號日加總就夠高 → 一進場就用 1.5 倍（口數寫好、進場後不再加）
+pre = {bq[20 + i]["d"]: z for i, z in enumerate((1.4, 1.4, 1.4, 1.4, 2.0))}
+st, ev = walk(pre, 25, half); assert st["pending"]["action"] == "enter" and st["pending"]["boost"] == 7.6, st
+o = SW.summary(dict(st, _events=ev), bf[:25], {"date": bq[24]["d"], "z": 2.0, "history": []}, 400000, 2.5, 0.15)
+assert o["status"] == "enter" and near_(o["sizing"]["target"], 1.875) and "連買加大" in o["title"] and "口數已經 ×1.5" in o["message"], o["message"]
+SW.step(st, bf[:26], pre, filt=half); assert near_(st["pos"]["adds"][0]["to"], 1.875) and st["pos"]["boost"]["date"] == st["pos"]["entryDate"] == bq[25]["d"], st["pos"]
+# 明天要出場就不加；補倉和加大同一天：先補到全倉再 ×1.5（最多 3 倍）
+st, _ = walk({**hot, bq[28]["d"]: -1.6, bq[27]["d"]: 4.2}, 29, half); assert st["pending"]["action"] == "exit" and "boost" not in st["pending"], st
+zb = {bb[24]["d"]: 2.0, bb[25]["d"]: 0.0, bb[26]["d"]: 2.5, bb[27]["d"]: 1.0, bb[28]["d"]: 0.0, bb[29]["d"]: 4.0}
+st, ev = walk(zb, 30, half, bars=bb); assert st["pending"]["action"] == "topup" and st["pending"]["boost"] == 7.5, st["pending"]
+o = SW.summary(dict(st, _events=ev), bb[:30], {"date": bb[29]["d"], "z": 4.0}, 400000, 2.5, 0.15); assert o["status"] == "topup" and "再加到" in o["message"], o["message"]
+SW.step(st, bb[:31], zb, filt=half); k_ = [(a["kind"], a["to"]) for a in st["pos"]["adds"]]; assert [x[0] for x in k_] == ["topup", "boost"] and near_(k_[1][1], min(3.0, k_[0][1] * 1.5)), k_
+# 還沒用過：持有中的推播要寫條件；和 signals.simulate 每天一樣
+st, ev = walk(Z5(2, 1, 1), 27, half); o = SW.summary(dict(st, _events=ev), bf[:27], {"date": bq[26]["d"], "z": 1.0, "history": [{"date": bq[24 + i]["d"], "z": 1.0} for i in range(3)]}, 400000, 2.5, 0.15)
+assert o["status"] == "hold" and "隔天開盤加大到 1.5 倍（只加一次）" in o["message"], o["message"]
+for zm, sz in ((hot, .5), (hot, 1.0), (pre, .5), ({}, 1.0)):
+    zm = {**zm, bq[24]["d"]: 2.0}; bs_ = {d: s for i, d in enumerate(ds_) for s in [SW.z_sum(zm, ds_[max(0, i - 4):i + 1])] if s is not None}
+    for bars_, n in [(bf, n) for n in range(26, 60, 3)] + [(bq, n) for n in range(26, 60, 3)]:
+        st, _ = walk(zm, n, (half if sz < 1 else None), bars=bars_); p3, _, pd3 = SG.simulate(bars_[:n], {25: [("enter", "z", bq[24]["d"])]}, +1, start=bq[1]["d"], sizes={bq[24]["d"]: sz}, topup=True, add=True, boost=bs_)
+        assert near_(SW.eff_lev(p3), SW.eff_lev(st["pos"]), 1e-6) and p3.get("boost") == st["pos"].get("boost") and bool((st["pending"] or {}).get("boost")) == any(x[0] == "boost" for x in pd3), (n, p3, st)
+assert "加到 1.5 倍" in mm({"pos": None, "pending": {"action": "enter", "boost": 7.6}}, sg(None, "enter"))
 print("test_swing OK")

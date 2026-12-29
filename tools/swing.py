@@ -21,6 +21,9 @@
   → 下一個日盤開盤把目標槓桿改成全倉，照現在淨值補到目標。只補一次。
 - 補槓桿（2026/12/17 起，want_add()）：收盤賺錢、而且實際槓桿（持有契約值 ÷ 現在淨值）低於目標的 9 成、明天不出場
   → 下一個日盤開盤補回目標槓桿。只加不減，停損不變。實際槓桿用「不取整數」的理想部位算，所以哪天要補和資金大小無關。
+- 連買加大（2026/12/30 起，want_boost()／boost()）：抱著多單（或明天要進場）時，外資期貨 z 最近 5 個交易日（含今天）加總 ≥ +7.5
+  → 下一個日盤開盤把實際槓桿 ×1.5，總槓桿上限不變（3 倍；小帳戶 3.75、行情差時進場的 2.4），已經在上限就不動。一筆單只加一次、停損不變。
+  和補倉、補口數同一天就先補再加。研究：research/z_sum_2026_12/（2018/8～2026/12 加過 16 次；40 萬 111.5%→116.6%，回檔不變）。
 - 美股濾網（tools/usmkt.py，2026/12 加入）：訊號日看台股日期之前最後一個美股收盤。
   標普 500 二十天跌超過 5% → 這次訊號不進場；否則台指收盤在 200 日線下 → 最多半倉、不加大（2026/12/19 起）；否則 VIX ≥ 25 且台指收盤在季線上 → 不減半、目標槓桿 ×1.5（2026/12/19 起；總槓桿最多 3 倍）；
   否則費半距 200 日線不到 +10% → 口數減半。資料缺就不套用。
@@ -56,6 +59,8 @@ LEV, RISK = 2.5, 0.15      # 槓桿上限、停損一次最多虧資金的比例
 MAX_LEV = 3.0              # 多單總槓桿上限：VIX 加大、補倉、補口數都不超過（2026/12/20 起；research/swing_2026_12/gemini/r2_caps.py：
                            # 40 萬 103.7%→97.2%、回檔 −26.0%→−21.2%，−12.7% 跳空的損失約 −55%→−42%）
 ADD_BAND = 0.10            # 實際槓桿比目標低一成以上 → 補
+BOOST_N, BOOST_SUM, BOOST_K = 5, 7.5, 1.5      # 連買加大：外資期貨 z 最近 5 個交易日加總 ≥ 7.5 → 隔天開盤實際槓桿 ×1.5（一筆一次，上限不變）
+BOOST_MIN = 1.02           # 離總槓桿上限不到 2% 就當成已經到頂：這次機會用掉，不用動
 MARGIN = 0.10              # 買正2 前先留的期貨保證金（約契約值 10%；2026/12 原始保證金 35,050 元約 9%）
 MIN_ETF = 10000            # 正2 零頭不到 1 萬元就不買
 
@@ -244,8 +249,46 @@ def retarget(pos, px, date, kind):
     pos.setdefault("adds", []).append({"date": date, "px": px, "kind": kind, "from": round(a, 2), "to": round(eff_lev(pos, px), 2)})
 
 
+# ---------- 連買加大 ----------
+def z_sum(zmap, days):
+    """days（交易日，最後一個＝今天）最近 BOOST_N 天的外資期貨 z 加總；每天先取兩位小數（json 和 csv 算出來才會一樣），缺一天就是 None。"""
+    v = [zmap.get(d) for d in days[-BOOST_N:]]
+    return None if len(v) < BOOST_N or None in v else round(sum(round(x, 2) for x in v), 2)
+
+
+def boost_lev(pos, px=None):
+    """加大以後的實際槓桿：現在 ×BOOST_K，最多到這筆單的總槓桿上限。"""
+    a = eff_lev(pos, px)
+    return max(a, min(a * BOOST_K, pos.get("mx") or MAX_LEV))
+
+
+def want_boost(pos, zs):
+    """這筆單還沒用過、而且 z 加總夠高。已經在上限的由 boost_full() 記成用掉。"""
+    return "n" in pos and "boost" not in pos and zs is not None and zs >= BOOST_SUM
+
+
+def boost_full(pos, px, date):
+    """z 加總夠高、但槓桿已經在上限（差不到 2%）→ 記成用掉，回傳 True。"""
+    if boost_lev(pos, px) >= eff_lev(pos, px) * BOOST_MIN:
+        return False
+    pos["boost"] = {"date": date, "full": True}
+    return True
+
+
+def boost(pos, px, date):
+    """在 px 加大（只加不減、一筆一次），記在 pos["boost"] 和 pos["adds"]。"""
+    mark(pos, px)
+    a, to = eff_lev(pos, px), boost_lev(pos, px)
+    if to <= a * 1.005:                    # 開盤跳空往下，實際槓桿已經到上限：不用動
+        pos["boost"] = {"date": date, "full": True}
+        return
+    pos["n"] = pos["eq"] * to / px
+    pos["boost"] = {"date": date, "px": px, "from": round(a, 2), "to": round(to, 2)}
+    pos.setdefault("adds", []).append({"date": date, "px": px, "kind": "boost", "from": round(a, 2), "to": round(to, 2)})
+
+
 def weighted_R(pos, px):
-    """這筆單對帳戶的損益，用「全倉停損一次」當 1R（半倉、補倉、補槓桿都算進去）。"""
+    """這筆單對帳戶的損益，用「全倉停損一次」當 1R（半倉、補倉、補槓桿、連買加大都算進去）。"""
     unit = pos["lev"] * INIT_K * pos["atr0"] / pos["entry"]
     return (pos["eq"] + pos["n"] * (px - pos["mk"]) - 1) / unit if unit else 0.0
 
@@ -283,6 +326,8 @@ def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None, 
             open_lev(pos, lev * k, risk * k, mx=None if tier_of and k == 1 else m)
             if k < 1:
                 pos["cut"] = True      # 行情差時進場：補倉、補口數也只到 0.8 倍
+            if pend.get("boost"):
+                boost(pos, e, b["d"])  # 訊號日 z 加總已經夠高：一進場就用 1.5 倍
             state["pos"] = pos
             ev.append({"type": "entered", "date": b["d"], "price": e, "stop": pos["stop"]})
             state["pending"] = None
@@ -293,11 +338,19 @@ def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None, 
         elif pend and pend["action"] == "topup" and pos and "top" not in pos:
             pos["top"] = {"date": b["d"], "px": b["o"], "size": round(1.0 - pos.get("size", 1.0), 2)}
             retarget(pos, b["o"], b["d"], "topup")
+            if pend.get("boost"):
+                boost(pos, b["o"], b["d"])
             ev.append({"type": "topped", "date": b["d"], "price": b["o"]})
             state["pending"] = None
         elif pend and pend["action"] == "add" and pos:
             retarget(pos, b["o"], b["d"], "add")
+            if pend.get("boost"):
+                boost(pos, b["o"], b["d"])
             ev.append({"type": "added", "date": b["d"], "price": b["o"]})
+            state["pending"] = None
+        elif pend and pend["action"] == "boost" and pos and "boost" not in pos:
+            boost(pos, b["o"], b["d"])
+            ev.append({"type": "boosted", "date": b["d"], "price": b["o"]})
             state["pending"] = None
         elif pend:
             state["pending"] = None
@@ -343,6 +396,12 @@ def step(state, bars, zmap, ozmap=None, filt=None, lev=LEV, risk=RISK, mx=None, 
                                      "atr": b["atr"], "close": b["c"], "size": f["size"] if f else 1.0,
                                      "filter": f["text"] if f else None}
                 ev.append({"type": "enter_signal", "date": b["d"], "z": z, "oz": oz})
+        # 連買加大：明天不出場、這筆還沒用過、z 加總夠高 → 明天開盤一起做（單獨加、和補倉或補口數一起、或一進場就用）
+        zs, p = z_sum(zmap, [x["d"] for x in bars[max(0, i - BOOST_N + 1):i + 1]]), state.get("pending")
+        if (pos and (p or {}).get("action") != "exit" and want_boost(pos, zs) and not boost_full(pos, b["c"], b["d"])) \
+                or (not pos and p and p["action"] == "enter" and zs is not None and zs >= BOOST_SUM):
+            state["pending"] = {**(p or {"action": "boost", "signalDate": b["d"]}), "boost": zs}
+            ev.append({"type": "boost_signal", "date": b["d"], "sum": zs})
         state["lastBar"] = b["d"]
     return ev
 
@@ -374,8 +433,9 @@ def mismatch(state, sig, date, fdate):
         return ""
     act = lambda x: (x or {}).get("action") or "沒有動作"
     a, b = state.get("pos"), L["pos"]
-    if bool(a) != bool(b) or (a and b and a["entryDate"] != b["entryDate"]) or act(state.get("pending")) != act(L.get("pending")):
-        s = lambda p, q: (f"{p['entryDate']} 進場的多單" if p else "空手") + "、明天" + {"enter": "進場", "exit": "出場", "topup": "補倉", "add": "補口數"}.get(act(q), "沒有動作")
+    bst = lambda x: bool((x or {}).get("boost"))
+    if bool(a) != bool(b) or (a and b and a["entryDate"] != b["entryDate"]) or act(state.get("pending")) != act(L.get("pending")) or bst(state.get("pending")) != bst(L.get("pending")):
+        s = lambda p, q: (f"{p['entryDate']} 進場的多單" if p else "空手") + "、明天" + {"enter": "進場", "exit": "出場", "topup": "補倉", "add": "補口數", "boost": "連買加大"}.get(act(q), "沒有動作") + ("（加到 1.5 倍）" if bst(q) and act(q) != "boost" else "")
         return f"⚠ 兩支程式算的不一樣：推播是「{s(a, state.get('pending'))}」，頁面是「{s(b, L.get('pending'))}」。先看頁面，並回報這則訊息"
     return ""
 
@@ -444,23 +504,28 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None, cut=False, 
            "foreignDate": fdate, "z": z, "foreignText": fj.get("text"), "optZ": oz, "optText": (oj or {}).get("text"),
            "capital": capital, "pos": pos, "pending": pend, "trades": state.get("trades", [])[-10:],
            "usFilter": fnow,
-           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則台指在 200 日線下最多半倉，否則 VIX ≥ 25 且台指在季線上不減半且槓桿 ×1.5（總槓桿最多 3 倍），否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；z ≤ −1.5 隔天開盤出場。資金低於 100 萬：倍數 ×1.5、總槓桿最多 3.75 倍。規則帳戶離最高點超過 15%：下一筆起只用 0.8 倍（1.5 倍也先關掉），回到 5% 以內恢復",
+           "rule": "外資期貨 z ≥ +1.5，或外資選擇權 z ≥ +1.5 且台指在 60 日線上（期貨 z ≤ −1.5 那天不算）→ 隔天開盤做多；標普 500 二十天跌超過 5% 不進場，否則台指在 200 日線下最多半倉，否則 VIX ≥ 25 且台指在季線上不減半且槓桿 ×1.5（總槓桿最多 3 倍），否則費半距 200 日線不到 +10% 減半；微台整數口＋正2 補零頭；初始停損 −2×ATR20，移動停損＝進場後最高 −3×ATR20；半倉單停損過成本且賺 +1R 補滿；賺錢且實際槓桿低於目標 9 成就補口數；外資期貨 z 5 天加總 ≥ +7.5 → 隔天開盤實際槓桿 ×1.5（一筆一次、總槓桿上限不變）；z ≤ −1.5 隔天開盤出場。資金低於 100 萬：倍數 ×1.5、總槓桿最多 3.75 倍。規則帳戶離最高點超過 15%：下一筆起只用 0.8 倍（1.5 倍也先關掉），回到 5% 以內恢復",
            "sizing": {"micro": full["micro"], "etf2": full["etf2"], "levCap": round(cap_lev, 2),
                       "lossPctPerStop": round(full["lev"] * stop_pct * 100, 1),
                       "note": f"微台＝floor(資金×min({lev},停損上限{int(risk * 100)}%換算槓桿)÷契約值)；正2＝剩下的金額÷2"}}
     stale = fdate != b["d"]
     skipped = [e for e in state.get("_events", []) if e["type"] == "skipped" and e["date"] == b["d"]]
     equity = capital * pos.get("eq", 1.0) if pos else capital       # 規則部位照這筆損益推估的淨值
+    zs = z_sum(z_by_date(fj), [x["d"] for x in bars]) if not stale else None
+    out["zSum"] = zs
+    bz = (pend or {}).get("boost")            # 明天開盤要連買加大（z 加總）
+    bwhy = f"外資期貨 z 最近 {BOOST_N} 天加總 {bz:+.2f}（≥+{BOOST_SUM:g}）" if bz else ""
     if pend and pend["action"] == "enter":
         est = round(b["c"] - INIT_K * pend["atr"])
         k = pend.get("size", 1.0)
-        sp = split(capital, b["c"], size_lev(cap_lev, k, mx))
-        out["sizing"].update({"size": k, "microAdj": sp["micro"], "etf2Adj": sp["etf2"], "lev": sp["lev"], "target": sp["target"]})
-        out["status"], out["title"] = "enter", "日線波段｜明天 08:45 開盤做多" + ("（口數減半）" if k < 1 else "（VIX 高，加大）" if k > 1 else "")
+        sp = split(capital, b["c"], size_lev(cap_lev, k * (BOOST_K if bz else 1), mx))
+        out["sizing"].update({"size": k, "boost": bool(bz), "microAdj": sp["micro"], "etf2Adj": sp["etf2"], "lev": sp["lev"], "target": sp["target"]})
+        out["status"], out["title"] = "enter", "日線波段｜明天 08:45 開盤做多" + ("（口數減半）" if k < 1 else "（VIX 高，加大）" if k > 1 else "") + ("（連買加大）" if bz else "")
         lines = [f"買：{lots_text(sp)}（合計 {sp['lev']:.2f} 倍；目標 {sp['target']:.2f} 倍{'，已減半' if k < 1 else f'，VIX ≥ 25 已加大（×{k:g}，總槓桿最多 {mx:g} 倍）' if k > 1 else ''}）",
                  f"停損：成交價 − {round(INIT_K * pend['atr']):,} 點（以今收 {b['c']:,.0f} 估約 {est:,}），觸價單只掛日盤；日盤碰到就微台和正2 一起賣",
                  f"碰到停損一次約虧資金 {sp['lev'] * stop_pct * 100:.0f}%",
                  f"理由：{pend.get('why') or why_enter(pend.get('z'), pend.get('oz'))}",
+                 *([f"連買加大：{bwhy}，口數已經 ×{BOOST_K:g}（總槓桿最多 {mx:g} 倍）；這筆單不會再加第二次"] if bz else []),
                  f"（資金以 {capital / 10000:,.0f} 萬算；正2 09:00 開盤才買得到）"]
         if small:
             lines.insert(1, small)
@@ -472,17 +537,22 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None, cut=False, 
         lines = [f"{e['why']}，本來明天要做多",
                  f"但 {e['filter']}",
                  "標普 500 二十天跌超過 5% 時，外資轉多常常只是搶反彈"]
-    elif pend and pend["action"] in ("topup", "add") and pos:
-        top = pend["action"] == "topup"
-        to = pos["lev"] if top else target_lev(pos)
+    elif pend and pend["action"] in ("topup", "add", "boost") and pos:
+        top, only = pend["action"] == "topup", pend["action"] == "boost"
+        pmx = pos.get("mx") or MAX_LEV
+        to = boost_lev(pos, b["c"]) if only else pos["lev"] if top else target_lev(pos)
+        if bz and not only:                   # 先補再加
+            to = max(to, min(to * BOOST_K, pmx))
         now, sp = split(equity, b["c"], eff_lev(pos, b["c"])), split(equity, b["c"], to)
         out["sizing"].update({"from": now, "to": sp, "equity": round(equity)})
         out["status"] = pend["action"]
-        out["title"] = "日線波段｜明天開盤補倉（半倉→全倉）" if top else "日線波段｜明天開盤補口數（把槓桿補回來）"
-        why = (f"停損 {pos['stop']:,} 已在成本 {pos['entry']:,.0f} 以上，今收 {b['c']:,.0f} 賺 {pend.get('R', 0):+.1f}R" if top else
-               f"賺錢後實際槓桿掉到 {pend['from']:.2f} 倍，低於目標 {pend['to']:.2f} 倍的 9 成")
-        lines = [f"調整到：{lots_text(sp)}（現在約 {lots_text(now)}）；只加不減，手上比這個多就不用動",
-                 f"停損不變：{pos['stop']:,}，加進來的也用同一個停損",
+        out["title"] = "日線波段｜明天開盤補倉（半倉→全倉）" if top else "日線波段｜明天開盤加大（外資連買）" if only else "日線波段｜明天開盤補口數（把槓桿補回來）"
+        why = (f"{bwhy}，實際槓桿 {eff_lev(pos, b['c']):.2f} → {to:.2f} 倍（×{BOOST_K:g}，總槓桿最多 {pmx:g} 倍）；這筆單只加這一次" if only else
+               f"停損 {pos['stop']:,} 已在成本 {pos['entry']:,.0f} 以上，今收 {b['c']:,.0f} 賺 {pend.get('R', 0):+.1f}R" if top else
+               f"賺錢後實際槓桿掉到 {pend['from']:.2f} 倍，低於目標 {pend['to']:.2f} 倍的 9 成") + (f"；另外{bwhy}，再加到 {to:.2f} 倍" if bz and not only else "")
+        same = sp["micro"] <= now["micro"] and sp["etf2"] <= now["etf2"]
+        lines = [f"調整到：{lots_text(sp)}（現在約 {lots_text(now)}）；" + ("算出來口數一樣，不用動" if same else "只加不減，手上比這個多就不用動"),
+                 f"停損不變：{pos['stop']:,}，加進來的也用同一個停損" + (f"；加完碰到停損約虧資金 {sp['lev'] * max(0.0, b['c'] - pos['stop']) / b['c'] * 100:.0f}%" if bz else ""),
                  f"理由：{why}" + ("。這筆是行情差時進場的，只補到 0.8 倍" if pos.get("cut") else ""),
                  f"（淨值以 {equity / 10000:,.1f} 萬估；請用自己帳戶的淨值在頁面重算）"]
     elif pend and pend["action"] == "exit":
@@ -506,6 +576,8 @@ def summary(state, bars, fj, capital, lev, risk, oj=None, filt=None, cut=False, 
             lines.append(f"・停損移到 {pos['entry']:,.0f} 以上，而且收盤 ≥ {pos['entry'] + INIT_K * pos['atr0']:,.0f} → 隔天補到全倉")
         elif ap:
             lines.append(f"・收盤 ≥ {ap:,.0f} → 隔天開盤補口數")
+        if "boost" not in pos and boost_lev(pos, b["c"]) >= eff_lev(pos, b["c"]) * BOOST_MIN:
+            lines.append(f"・外資期貨 z 最近 {BOOST_N} 天加總 ≥ +{BOOST_SUM:g}" + (f"（現在 {zs:+.2f}）" if zs is not None else "") + f" → 隔天開盤加大到 {BOOST_K:g} 倍（只加一次）")
     else:
         out["status"], out["title"] = "flat", "日線波段｜今天沒訊號"
         k = 1.0 if not fnow else fnow["size"]
@@ -639,7 +711,7 @@ def run(data_dir, now=None):
     pub = view(PUB_CAP)                       # 公開檔看不出真的資金
     key = f"{out['date']}|{out['foreignDate']}|{out['status']}"
     if state.get("sentKey") != key and not out["stale"]:
-        prio = 4 if out["status"] in ("enter", "exit", "skip", "topup", "add") or any(e["type"] == "closed" for e in ev) else 3
+        prio = 4 if out["status"] in ("enter", "exit", "skip", "topup", "add", "boost") or any(e["type"] == "closed" for e in ev) else 3
         ok, msg = send(out["title"], out["message"], prio)
         pub["push"] = msg
         if ok:

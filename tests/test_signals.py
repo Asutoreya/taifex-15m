@@ -661,3 +661,22 @@ assert pushr(tb_, d="2027-01-13", cap="900000", gap10=lv_(5), night=None) == [] 
 kS, S.gap10.START = S.gap10.START, "2027-03-01"; assert pushr(tb_, d="2027-03-01", cap="400000", gap10=lv_(0), night=lv_(5)) == [] and "flat2" not in stf(); S.gap10.START = kS
 S.swing.send = keep
 print("test_signals 28 OK")
+
+# 29 連買加大：run_rules 用全部交易日的外資 z 算 5 天加總；進場前就夠高＝一進場 1.5 倍；規則帳戶淨值、頁面欄位都跟著算
+S.LIVE_START = D[0]
+flat_ = [dict(b, o=100.0, h=100.5, l=99.5, c=100.0, atr=1.0, ma=99.0) for b in tx]
+noF = lambda d: {"skip": False, "half": True, "size": 0.5, "text": ""}
+zz_ = {d: 0.0 for d in D}; zz_[D[110]] = 2.0; zz_.update({D[k]: 1.45 for k in (111, 112, 113)}); zz_[D[114]] = 1.4      # 加總 7.75（第 114 根收盤）
+R_ = S.run_rules(flat_[:116], [], zz_, {}, {}, noF); p = R_["txL"][0]
+assert R_["boost"][D[114]] == 7.75 and D[3] not in R_["boost"] and p["boost"]["date"] == D[115] and p["adds"][-1] == {"date": D[115], "px": 100.0, "kind": "boost", "from": 1.25, "to": 1.88}, p
+q = S.run_rules(flat_[:115], [], zz_, {}, {}, noF)["txL"]; assert q[2][-1][0] == "boost" and "加總 +7.75 ≥ +7.5" in q[2][-1][1] and "boost" not in q[0], q
+o_ = {"foreign": {"z": 1.4}, "retail": {"z": 0.0}}; dsc = S.describe("txLong", *q, flat_[:115], 1, o_)
+assert dsc["status"] == "boost" and dsc["pending"]["action"] == "boost" and dsc["pending"]["boost"] and dsc["lev"]["boost"] is None and abs(dsc["lev"]["boostTo"] - 1.875) < 1e-3, dsc
+z6 = dict(zz_, **{D[k]: 1.4 for k in (106, 107, 108, 109)}); q = S.run_rules(flat_[:111], [], z6, {}, {}, noF)["txL"]; dsc = S.describe("txLong", *q, flat_[:111], 1, o_)
+assert not q[0] and dsc["status"] == "enter" and dsc["pending"]["boost"] and "加到 1.5 倍" in dsc["pending"]["why"], dsc
+R6 = S.run_rules(flat_[:112], [], z6, {}, {}, noF); p = R6["txL"][0]; assert p["adds"][0]["date"] == p["entryDate"] == D[111] and p["adds"][0]["to"] == 1.88, p
+up_ = flat_[:111] + [dict(flat_[111], c=101.0, h=101.0)]; q = S.run_rules(up_, [], z6, {}, {}, noF)      # 進場當天漲 1%：規則帳戶賺 1.88%（不是 1.25%）
+assert abs(S.rule_equity(up_, q["txL"], [], (None, [], []), [])["eq"] - 1.0188) < 1e-6, S.rule_equity(up_, q["txL"], [], (None, [], []), [])
+out_ = {"tx": {"close": 40000, "atr": 400}, "usFilter": {"size": 0.5}, "lev8": {}, "systems": {"txLong": {"pending": {"action": "enter", "boost": True}}}}
+assert S.qty(out_, 2000000) == S.swing.lots_text(S.swing.split(2000000, 40000, 1.875)), S.qty(out_, 2000000)
+print("test_signals 29 OK")
