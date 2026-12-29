@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29T20:43:02Z",
+ "updated": "2026-12-29T21:20:30Z",
  "date": "2026-12-29",
  "live": "2026-12-24",
  "conf": 0.94,
@@ -225,17 +225,17 @@
   {
    "name": "標普",
    "ok": true,
-   "text": "2026-12-28"
+   "text": "2026-12-29"
   },
   {
    "name": "費半",
    "ok": true,
-   "text": "2026-12-28"
+   "text": "2026-12-29"
   },
   {
    "name": "VIX",
    "ok": true,
-   "text": "2026-12-28"
+   "text": "2026-12-29"
   },
   {
    "name": "美國散戶（CFTC）",
@@ -475,8 +475,8 @@
   ]
  ],
  "log": {
-  "tmf": "ERR <HTTPError 402: 'Payment Required'>",
-  "usd": "ERR <HTTPError 402: 'Payment Required'>"
+  "tmf": "ok",
+  "usd": "ok"
  },
  "avg": {
   "rule": 81.2,
@@ -492,6 +492,6 @@
   "會讓訊號變弱的環境：現在一項都沒有。"
  ],
  "behind": 0,
- "secs": 0.8,
+ "secs": 0.9,
  "push": null
 }
