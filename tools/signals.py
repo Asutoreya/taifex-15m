@@ -770,7 +770,9 @@ def build(data_dir, offline=False):
         "boost": {"n": swing.BOOST_N, "sum": swing.BOOST_SUM, "k": swing.BOOST_K, "min": swing.BOOST_MIN, "from": BOOST_FROM, "date": t["d"], "now": R_["boost"].get(t["d"]),
                   "hits": [b["d"] for b in tx[-90:] if (R_["boost"].get(b["d"]) or 0) >= swing.BOOST_SUM]},
         "sox": {"date": s["d"], "close": s["c"], "atr": round(s["atr"], 2)},
-        "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]]},
+        "foreign": {"date": zd, "z": round(ZT[zd], 2) if zd else None, "hist": [[d, round(ZT[d], 2)] for d in sorted(ZT)[-10:]],
+                    # 近 90 個交易日 z 到過 ±1.5 的日子：頁面和 mypos.py 用來看使用者自己的單進場後有沒有到過出場線（2026/12/31 起）
+                    "ext": [[d, round(ZT[d], 2)] for d in sorted(ZT) if d >= tx[-90:][0]["d"] and abs(round(ZT[d], 2)) >= 1.5]},
         # 外資單日變化（放空第 1 天收盤後看）：rows＝[日期, 單日變化, 門檻口數, 有沒有超過]；next＝下一個交易日的門檻口數
         "foreignDay": {"rows": [[d, round(D1[d]["chg"]), round(POST_CUT_K * D1[d]["sd"]), int(D1[d]["k"] > POST_CUT_K)] for d in sorted(D1)[-10:]], "next": nsd and round(POST_CUT_K * nsd)},
         "optForeign": {"date": oj.get("date"), "z": oj.get("z"), "net": oj.get("net"), "text": oj.get("text"),
@@ -786,7 +788,7 @@ def build(data_dir, offline=False):
         "usNext": usmkt.risk_filter(spx_rows, sox_rows, usmkt.next_signal_day(t["d"], spx_rows, sox_rows, vix_rows), vix_rows, tw_above(t["d"]), tw_below200(t["d"])),
         "sleeves": {"tw": sleeve(es, longs + [(txS[0], txS[1])], tw_pend, tw_next, tx), "us": sleeve(es, [(soxL[0], soxL[1])], us_pend, us_next, tx)},
         "hol": mktdays.upcoming(t["d"]),
-        "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None] for b in tx[-90:]],
+        "txBars": [[b["d"], b["h"], b["l"], b["c"], round(b["atr"], 1) if b["atr"] else None, b["o"]] for b in tx[-90:]],      # 開盤放最後一欄：z 到出場線的單是開盤出場
         "fair": load_fair(data_dir),
         "health": load_health(data_dir),
     }

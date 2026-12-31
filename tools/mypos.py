@@ -9,12 +9,14 @@
   初始＝進場價 ∓ 2×ATR20（用進場日那根日K的 ATR）；之後每天收盤＝進場後最高（最低）價 ∓ 3×ATR20，只往有利方向移。
   日K與 ATR 取 data/signals.json 的 txBars（日盤）。
 出場：日盤盤中碰到停損；多單外資期貨 z ≤ −1.5（空單 ≥ +1.5）隔天開盤出場。
+進場後 z 只要有一天到過出場線，下一個交易日起就算已經出場（2026/12/31 起；以前只看最新一天的 z，
+  12/21、12/22 推「明天開盤出場」，12/23 z 回到 +0.21 又推「續抱」）。已經出場的單（z 或停損）只推一次，請使用者把 MY_POS 刪掉。
 停損只看日盤（2026/12/19 起，和規則回測一致）：夜盤碰到只提醒，隔天 08:45 開盤還過停損就開盤出。
 空單例外（2026/12/20 起）：夜盤漲到「停損＋0.5×ATR」（夜盤緊急停損）就馬上回補。2017/5 起空單用這條從沒比只看日盤差，
   擋的是 2025/4/10、2026/11/24 那種夜裡 V 型反彈（research/swing_2026_12/gemini/r2_night_emergency.py）；多單夜盤跌的常會收回來，不用。
 
 兩種模式：
-  python tools/mypos.py daily     收盤資料更新後（update.yml）：每個交易日推播一次狀態（續抱／明天出場／已碰停損）。
+  python tools/mypos.py daily     收盤資料更新後（update.yml）：每個交易日推播一次狀態（續抱／明天出場）；照規則已經出場的只推一次。
   python tools/mypos.py intraday  盤中每 3 分鐘（intraday-loop.yml）：碰到停損、離停損不到 0.3 ATR、外資 z 轉向時立刻推播，每件事只推一次。
 狀態（避免重複推播）在 data/mypos_state.json。
 推播：NTFY_TOPIC；NOTIFY_LIVE=1 或 SWING_LIVE=1 才真的發，否則只印出。
@@ -35,6 +37,7 @@ TPE = timezone(timedelta(hours=8))
 EXIT_Z, NEAR_Z = 1.5, 1.0
 NEAR_ATR_DAILY, NEAR_ATR_INTRA = 0.5, 0.3
 NIGHT_EMERG = 0.5   # 空單夜盤緊急停損＝停損 ＋ 0.5×ATR
+SECRET_URL = "https://github.com/Asutoreya/taifex-15m/settings/secrets/actions"
 
 
 def load_pos(data_dir):
@@ -52,21 +55,31 @@ def load_pos(data_dir):
             "qty": max(1, int(m.get("qty", 1))), "px": float(m["px"]), "date": str(m["date"])}
 
 
-def calc(m, bars, z=None):
-    """bars: [[date, high, low, close, atr], ...]（日盤，舊到新）。回傳停損、是否碰到、R、逐日紀錄（rows）等。"""
-    B = [{"d": b[0], "h": b[1], "l": b[2], "c": b[3], "a": b[4]} for b in bars]
+def crossed(m, zs):
+    """進場那天（含）以後，外資 z 第一次到出場線的 (日期, z)；沒有＝None。zs: {日期: z}。"""
+    side = m["dir"]
+    return next(((d, zs[d]) for d in sorted(zs or {}) if d >= m["date"] and zs[d] * side <= -EXIT_Z), None)
+
+
+def calc(m, bars, z=None, zs=None):
+    """bars: [[date, high, low, close, atr, open], ...]（日盤，舊到新）；z＝最新的外資 z，zs＝{日期: z}（找進場後第一次到出場線的日子）。
+    回傳停損、是否碰到、R、逐日紀錄（rows）等；zOut＝z 到出場線、而且隔天的日盤已經過了（照規則已經出場）。"""
+    B = [{"d": b[0], "h": b[1], "l": b[2], "c": b[3], "a": b[4], "o": b[5] if len(b) > 5 else None} for b in bars]
     if not B:
         return None
     side = m["dir"]
     prior = [b for b in B if b["d"] <= m["date"]]
     a0 = (prior[-1] if prior else B[0])["a"]
     stop0 = stop = m["px"] - side * 2 * a0
-    ext, hit = m["px"], None
+    ext, hit, zout, zx1 = m["px"], None, None, crossed(m, zs)
     unit = m["mul"] * m["qty"]
     rows = []
     for b in (b for b in B if b["d"] >= m["date"]):
         first = b["d"] == m["date"]
         prev = stop
+        if zx1 and b["d"] > zx1[0]:            # 開盤就出場，比當天盤中的停損早
+            zout = {"d": b["d"], "px": b["o"], "zd": zx1[0], "z": zx1[1]}
+            break
         if not first and ((b["l"] <= stop) if side > 0 else (b["h"] >= stop)):
             hit = b
             rows.append({"d": b["d"], "h": b["h"], "l": b["l"], "c": b["c"], "atr": b["a"], "ext": ext, "trail": None,
@@ -83,11 +96,11 @@ def calc(m, bars, z=None):
                      "hit": False, "pnl": round((b["c"] - m["px"]) * side * unit)})
     last = B[-1]
     px = last["c"]
-    zx = z is not None and (z <= -EXIT_Z if side > 0 else z >= EXIT_Z)
+    zx = not zout and (bool(zx1) or z is not None and (z <= -EXIT_Z if side > 0 else z >= EXIT_Z))
     zn = z is not None and not zx and (z <= -NEAR_Z if side > 0 else z >= NEAR_Z)
     # 停損要開始移動，進場後最高（最低）價要到哪裡（用最新 ATR 估）
     move_at = round(stop + side * 3 * last["a"])
-    return {"stop": round(stop), "stop0": round(stop0), "hit": hit["d"] if hit else None, "close": px, "date": last["d"],
+    return {"stop": round(stop), "stop0": round(stop0), "hit": hit["d"] if hit else None, "zOut": zout, "close": px, "date": last["d"],
             "atr": last["a"], "a0": a0, "ext": ext, "moveAt": move_at, "rows": rows,
             "dist": round((px - stop) * side), "pnl": round((px - m["px"]) * side * unit),
             "R": round((px - m["px"]) * side / (2 * a0), 2), "z": z, "zExit": zx, "zNear": zn}
@@ -124,13 +137,25 @@ def name(m):
     return f"我的{unit}{'多' if m['dir'] > 0 else '空'}單 {m['qty']} 口（{m['px']:,.0f}）"
 
 
+def _d(d):
+    return f"{int(d[5:7])}/{int(d[8:10])}"
+
+
 def daily_msg(m, c):
     side = m["dir"]
     zs = f"{c['z']:+.2f}" if c["z"] is not None else "—"
     head = f"{c['date']} 收盤 {c['close']:,.0f}，損益 {c['pnl']:+,} 元（{c['R']:+.2f}R）"
-    if c["hit"]:
-        return 5, "已碰到停損", [f"{c['hit']} 盤中已碰到停損 {c['stop']:,}，照規則這筆已經出場。",
-                                "還沒賣的話：下一個開盤（08:45）就出。", head]
+    sell = "賣" if side > 0 else "回補"
+    if c["hit"] or c["zOut"]:
+        o = c["zOut"]
+        d = o["d"] if o else c["hit"]
+        px = o["px"] if o else c["stop"]
+        res = "" if px is None else f"照這個價錢算：損益 {round((px - m['px']) * side * m['mul'] * m['qty']):+,} 元（{(px - m['px']) * side / (2 * c['a0']):+.2f}R）"
+        why = (f"外資期貨 z {_d(o['zd'])} 到 {o['z']:+.2f}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 照規則 {_d(d)} 08:45 開盤"
+               + (f"（{px:,.0f}）" if px is not None else "") + "就出場了。" if o else f"{_d(d)} 日盤碰到停損 {px:,}，照規則這筆已經出場。")
+        return 5, f"規則已在 {_d(d)} 出場", [why, res, f"還沒{sell}的話：下一個開盤（08:45）就{sell}。",
+                                       f"已經{sell}掉了：把 GitHub 的部位設定 MY_POS 刪掉（在頁面按「已經出場，清除」不會刪到它）。\n{SECRET_URL}",
+                                       "這筆只提醒這一次。"]
     if c["zExit"]:
         return 5, "明天開盤出場", [f"外資期貨 z {zs}（{'≤ −1.5' if side > 0 else '≥ +1.5'}）→ 明天 08:45 日盤開盤出場。",
                                   "規則的多單這時會同一個開盤放空 1～2 天（你的單不在規則裡，要不要放空自己決定）。" if side > 0 else "",
@@ -189,7 +214,7 @@ def pos_key(m):
 def intraday_events(m, c, intra):
     """盤中：用 intraday.json 這一段（日盤或夜盤）的高低點和最新價。回傳 [(事件鍵, prio, 標題, 內容)]。"""
     ev = []
-    if not intra or c["hit"]:
+    if not intra or c["hit"] or c.get("zOut"):
         return ev
     sess, last = intra.get("session") or {}, intra.get("last") or {}
     lo, hi, px = sess.get("low"), sess.get("high"), last.get("c")
@@ -235,7 +260,12 @@ def run(mode, data_dir="data", now=None):
     sig = read_json(os.path.join(data_dir, "signals.json"), {}) or {}
     fz = read_json(os.path.join(data_dir, "foreign.json"), {}) or {}
     z = fz.get("z", (sig.get("foreign") or {}).get("z"))
-    c = calc(m, sig.get("txBars") or [], z)
+    # 進場後有沒有到過出場線：foreign.json 只留 20 天，更早的看 signals.json 的 foreign.ext（近 90 天 |z| ≥ 1.5 的日子）
+    zs = {d: v for d, v in (sig.get("foreign") or {}).get("ext") or []}
+    zs.update({h["date"]: h["z"] for h in fz.get("history") or [] if h.get("z") is not None})
+    if fz.get("date") and z is not None:
+        zs[fz["date"]] = z
+    c = calc(m, sig.get("txBars") or [], z, zs)
     if not c:
         print("沒有日K資料，略過")
         return []
@@ -249,7 +279,8 @@ def run(mode, data_dir="data", now=None):
     out = []
     if mode == "daily":
         prio, title, lines = daily_msg(m, c)
-        key = f"daily|{c['date']}"
+        gone = c["hit"] or (c["zOut"] or {}).get("d")
+        key = f"out|{gone}" if gone else f"daily|{c['date']}"      # 照規則已經出場：只推一次，之後不再每天推
         if _h(key) not in sent:
             out.append((key, prio, title, "\n".join(x for x in lines if x)))
     else:

@@ -31,11 +31,31 @@ check("z 中性不出場", not c["zExit"] and not c["zNear"])
 # 2. 碰停損
 c2 = mypos.calc(m, bars + [["2026-12-16", 38000, 32900, 33500, 2000.0]], z=0.5)
 check("碰到停損", c2["hit"] == "2026-12-16" and c2["stop"] == 33000)
-check("碰停損的推播", mypos.daily_msg(m, c2)[1] == "已碰到停損")
+check("碰停損的推播", mypos.daily_msg(m, c2)[1] == "規則已在 12/16 出場" and "碰到停損 33,000" in mypos.daily_msg(m, c2)[2][0])
 # 3. z 出場
 c3 = mypos.calc(m, bars, z=-1.6)
 check("外資 z ≤ −1.5 明天出場", c3["zExit"] and mypos.daily_msg(m, c3)[1] == "明天開盤出場")
 check("z −1.2 接近", mypos.calc(m, bars, z=-1.2)["zNear"] and "注意" in mypos.daily_msg(m, mypos.calc(m, bars, z=-1.2))[1])
+# 3b. z 到過出場線、隔天的日盤已經過了 → 已經出場，之後 z 回升也不會變回續抱（2026/12/31：12/21 到 −2.34，12/23 回到 +0.21 又推「續抱」）
+b6 = [b + [b[3] - 50] for b in bars] + [["2026-12-16", 39500, 38300, 39000, 2000.0, 38500], ["2026-12-17", 40000, 38900, 39900, 2000.0, 39100]]
+zz = {"2026-12-10": -1.9, "2026-12-14": 0.2, "2026-12-15": -1.5, "2026-12-16": -1.7, "2026-12-17": 0.4}
+upto = lambda n, last: mypos.calc(m, b6[:n], zz[last], {d: v for d, v in zz.items() if d <= last})
+c4 = upto(4, "2026-12-15")
+check("到出場線那天收盤 → 明天出場", c4["zExit"] and not c4["zOut"] and mypos.daily_msg(m, c4)[1] == "明天開盤出場")
+for n, d in ((5, "2026-12-16"), (6, "2026-12-17")):
+    cz = upto(n, d)
+    check(f"隔天起＝已經出場（{d}）", cz["zOut"] == {"d": "2026-12-16", "px": 38500, "zd": "2026-12-15", "z": -1.5} and not cz["zExit"]
+          and mypos.daily_msg(m, cz)[1] == "規則已在 12/16 出場")
+tx_ = "\n".join(mypos.daily_msg(m, cz)[2])
+check("寫出場價、損益、要刪 MY_POS", "38,500" in tx_ and "+85,000" in tx_ and "MY_POS" in tx_)
+check("外資資料晚到：前一天到出場線、今天的日盤過了 → 已經出場", mypos.calc(m, b6[:5], -1.5, {"2026-12-15": -1.5})["zOut"]["d"] == "2026-12-16")
+check("進場前的 z 不算", mypos.calc(m, b6[:3], 0.2, {"2026-12-10": -1.9, "2026-12-14": 0.2})["zOut"] is None)
+check("先碰停損就算停損", mypos.calc(m, bars + [["2026-12-16", 38000, 32900, 33500, 2000.0, 37900], b6[5]], .4, {"2026-12-16": -1.6})["hit"] == "2026-12-16")
+low = mypos.calc(m, bars + [["2026-12-16", 38000, 32900, 33500, 2000.0, 37900]], -1.6, {"2026-12-15": -1.6})
+check("同一天開盤出場早於盤中停損", low["hit"] is None and low["zOut"]["px"] == 37900)
+sh = dict(m, dir=-1, px=39500.0, date="2026-12-15")
+check("空單：z ≥ +1.5 隔天起已經出場", mypos.calc(sh, b6, .1, {"2026-12-15": 1.6})["zOut"]["d"] == "2026-12-16")
+check("沒有開盤價（舊格式）也不會壞", "已在 12/16" in mypos.daily_msg(m, mypos.calc(m, [b[:5] for b in b6], .4, zz))[1])
 # 4. 空單方向
 ms = dict(m, dir=-1)
 cs = mypos.calc(ms, bars, z=1.6)
@@ -81,6 +101,17 @@ ev = mypos.run("intraday", d)
 check("盤中外資 z 轉空", len(ev) == 1 and ev[0][2].startswith("外資轉向"))
 json.dump(dict(m, px=31000), open(os.path.join(d, "my_pos.json"), "w"))
 check("換部位重新推 daily", len(mypos.run("daily", d)) == 1)
+# 5b. 照規則已經出場：只推一次，之後的交易日、盤中都不再推；更早的日子從 signals.json 的 foreign.ext 找
+json.dump(m, open(os.path.join(d, "my_pos.json"), "w"))
+def day(n, last, hist, ext=()):
+    json.dump({"txBars": b6[:n], "foreign": {"ext": list(ext)}}, open(os.path.join(d, "signals.json"), "w"))
+    json.dump({"date": last, "z": zz[last], "history": [{"date": k, "z": zz[k]} for k in hist]}, open(os.path.join(d, "foreign.json"), "w"))
+    return [e[2] for e in mypos.run("daily", d)]
+check("推播順序：明天出場 → 已出場一次 → 不再推", [day(4, "2026-12-15", ["2026-12-15"]), day(5, "2026-12-16", ["2026-12-15", "2026-12-16"]), day(6, "2026-12-17", ["2026-12-15", "2026-12-16", "2026-12-17"])]
+      == [["明天開盤出場"], ["規則已在 12/16 出場"], []])
+check("已經出場，盤中不推", mypos.run("intraday", d) == [])
+os.remove(os.path.join(d, "mypos_state.json"))
+check("超過 20 天前的看 foreign.ext", day(6, "2026-12-17", ["2026-12-17"], [["2026-12-15", -1.5]]) == ["規則已在 12/16 出場"])
 # 6. 沒部位／MY_POS 優先
 os.remove(os.path.join(d, "my_pos.json"))
 check("沒部位不推", mypos.run("daily", d) == [])
