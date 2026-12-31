@@ -150,21 +150,23 @@ function mkHtml(){const L=S.systems?.txLong||{},X=S.systems?.soxLong||{},H=S.sys
 /* ---------- 我的部位 ---------- */
 const tkAt=d=>cutAt(d)?K8():S.small&&d>=S.small.from&&small()?S.small.k:1,tkOf=m=>cutAt(m.date)?K8():+m.tk>=1?+m.tk:tkAt(m.date);   // 這筆單進場時用的倍數：行情差時進場一律 0.8；其他存部位時記下來；以前存的單是標準倍數
 function calc(){const m=MY;if(!m)return null;
-  const B=(S.txBars||[]).map(b=>({d:b[0],h:+b[1],l:+b[2],c:+b[3],a:+b[4]||0}));if(!B.length)return null;
+  const B=(S.txBars||[]).map(b=>({d:b[0],h:+b[1],l:+b[2],c:+b[3],a:+b[4]||0,o:+b[5]||0}));if(!B.length)return null;
   const side=m.dir,post=m.mode==='post2',rp=side>0&&m.mode!=='own'&&S.systems?.txLong?.pos,same=!!rp&&rp.entryDate===m.date;
   const prior=B.filter(b=>b.d<=m.date).pop()||B[0],before=B.filter(b=>b.d<m.date).pop()||prior;
   const a0=same?+rp.atr0:post?before.a:prior.a||S.tx.atr,stop0=m.px-side*2*a0,first=same||post;   // 照規則開盤進場的單，當天就算；其他的從隔天開始（和手機推播一樣）
-  let stop=stop0,ext=m.px,hit=null;const rows=[];
+  let stop=stop0,ext=m.px,hit=null,zo=null;const rows=[];
+  const zh=post?null:(S.foreign?.ext||[]).find(([d,z])=>d>=m.date&&(side>0?z<=-1.5:z>=1.5));   // 進場後外資 z 第一次到出場線：隔天開盤就算已經出場，之後 z 回來也一樣（2026/12/31 起，同 tools/mypos.py）
   for(const b of B.filter(b=>b.d>=m.date)){const d0=b.d===m.date,live=!d0||first,prev=stop;
-    if(live&&(side>0?b.l<=stop:b.h>=stop)){hit=b;rows.push({...b,stop,hit:true,moved:0});break}
+    if(zh&&b.d>zh[0]){zo={d:b.d,p:b.o||b.c,zd:zh[0],z:zh[1]};hit=b;rows.push({...b,stop,hit:true,zo:true,p:zo.p,moved:0});break}
+    if(live&&(side>0?b.l<=stop:b.h>=stop)){hit=b;rows.push({...b,stop,hit:true,p:stop,moved:0});break}
     if(live&&!post&&b.a){ext=side>0?Math.max(ext,b.h):Math.min(ext,b.l);const t=ext-side*3*b.a;stop=side>0?Math.max(stop,t):Math.min(stop,t)}
     rows.push({...b,stop,moved:stop-prev,hit:false})}
   const px=S.tx.close,px0=S.tx.date,atr=S.tx.atr,u=m.mul*m.qty,C=CPT(),k=side>0?2:1;
-  const co=m.avg||m.px,val=p=>m.etf*(1+k*side*(p/co-1)),pnlAt=p=>(p-co)*side*u+val(p)-m.etf,px1=hit?stop:px;
-  const expo=p=>u*p+k*val(p),c={m,side,post,a0,stop0,stop,ext,hit,rows,px,atr,u,C,val,pnlAt,pnl:pnlAt(px1),atStop:pnlAt(stop),R:(px1-m.px)*side/(2*a0),dist:(px-stop)*side,eff:C?expo(px)/C:0,days:rows.length};
+  const co=m.avg||m.px,val=p=>m.etf*(1+k*side*(p/co-1)),pnlAt=p=>(p-co)*side*u+val(p)-m.etf,px1=zo?zo.p:hit?stop:px;
+  const expo=p=>u*p+k*val(p),c={m,side,post,a0,stop0,stop,ext,hit,zo,rows,px,atr,u,C,val,pnlAt,pnl:pnlAt(px1),atStop:pnlAt(stop),R:(px1-m.px)*side/(2*a0),dist:(px-stop)*side,eff:C?expo(px)/C:0,days:rows.length};
   c.tk=tkOf(m);c.mx=mxOf(c.tk);c.near=!hit&&c.dist<.5*atr;c.nstop=side<0&&!hit?stop+NIGHTK()*(post?a0:atr):null;   // 外資轉空後放空：緊急停損固定＝進場價＋2.5×進場時 ATR（同 signals.py）
   const z=S.foreign?.z,zu=S.retail?.z;
-  c.zx=z!=null&&(side>0?z<=-1.5:z>=1.5);c.zn=z!=null&&!c.zx&&(side>0?z<=-1:z>=1);c.ux=m.mode==='retail'&&zu!=null&&zu<=-1.5&&S.retail.release>=m.date;
+  c.zx=!zo&&(!!zh||z!=null&&(side>0?z<=-1.5:z>=1.5));c.zn=z!=null&&!c.zx&&(side>0?z<=-1:z>=1);c.ux=m.mode==='retail'&&zu!=null&&zu<=-1.5&&S.retail.release>=m.date;
   c.d1=post?dayOf(m.date):null;c.cut=!!c.d1?.cut&&c.days>=1;c.cover=post&&!hit&&(c.days>=2||c.cut);
   if(side>0&&!hit&&(m.mode==='half'||m.mode==='full'||m.mode==='boost')){const L=c.full=levT(m.px,a0,c.tk);c.target=szL(L,m.mode==='half'?.5:m.mode==='boost'?1.5:1,c.mx);
     if(m.mode==='half'){c.topP=m.px+2*a0;c.topStop=stop>=m.px;c.topClose=px>=c.topP;c.top=c.topStop&&c.topClose&&!c.zx}
@@ -351,6 +353,7 @@ function verdict(){const c=calc(),sy=S.systems||{},L=sy.txLong||{},H=sy.txShort|
     return{st,half,big,none:!s.q&&!s.e}};
   const postStep=(t,n=0)=>{const q=shortQ(C,p,S.tx.atr);return[`${t} 放空${shortTxt()}，抱 1～2 天`,`${n&&q?`跟上面一起下，就是賣出 ${f0(n+q)} 口。`:''}${on8()?`行情差，口數已經只用 ${K8()} 倍。`:''}停損：${stopLine(p,-1)}，日盤觸價單。夜盤另外掛緊急停損：成交價 + ${f0((2+NIGHTK())*S.tx.atr)} 點`]};
   if(c){const sell=[c.m.qty?`${T} ${c.side>0?'賣出':'回補'}全部${UNIT[c.m.mul]} <b>${f0(c.m.qty)} 口</b>`:'',c.m.etf?`${T9} 賣掉全部${c.side>0?'正2':'反1'}`:''].filter(Boolean).map(x=>[x,'']);
+    if(c.zo)return{lv:'out',head:`規則在 ${md(c.zo.d)}| |已經出場了`,sub:`外資期貨 z 在 ${md(c.zo.zd)} 到 ${sg(c.zo.z)}，照規則 ${md(c.zo.d)} 08:45 就全部${c.side>0?'賣出':'回補'}了。還沒${c.side>0?'賣掉':'回補'}的話，下一個開盤就全部${c.side>0?'賣出':'回補'}。`,steps:[['確認部位都出掉了',''],['按「填寫部位」→「已經出場，清除」','頁面就會改成找下一個訊號']]};
     if(c.hit)return{lv:'out',head:'停損碰到了，|全部出場',sub:`${md(c.hit.d)} 已經碰到停損 ${f0(c.stop)}。還沒${c.side>0?'賣掉':'回補'}的話，下一個開盤就全部${c.side>0?'賣出':'回補'}。`,steps:[['確認部位都出掉了',c.side>0?'停損出場不放空':''],['按「填寫部位」→「已經出場，清除」','頁面就會改成找下一個訊號']]};
     if(c.side<0&&ent&&!W.past){const e=enterSteps();return{lv:'go',head:`${T}| |空單回補，|改做多`,sub:esc(pe.why),steps:[...sell,...e.st]}}
     if(c.zx)return c.side>0?{lv:'out',head:`${T}| |全部賣出，|反手放空`,sub:`外資期貨 z ${sg(z)}，已經到 −1.5 的出場線。`,steps:[...sell,postStep(T,c.m.mul===10?c.m.qty:0),['回來這頁更新部位','方向選空單、種類選「外資轉空後放空」，該回補時會提醒你']]}:{lv:'out',head:`${T}| |回補空單`,sub:`外資期貨 z ${sg(z)}，已經到 +1.5。`,steps:sell};
@@ -382,7 +385,8 @@ function boBox(c){if(!c.bo||c.top||c.add||c.hit)return'';const ev=evAct();if(ev&
   const x=c.to(c.want),none=/不用買/.test(x.buy);return `<div class="box g" id="boBox"><b>${whenOf(S.tx.date).day} 08:45 加大 1.5 倍</b><ol class="bo">${none?'<li>口數已經夠了，不用買</li><li>按一次「修改部位」再按「儲存」，頁面就知道這次處理過了</li>':`<li>${x.buy}，加完總共${lots(x.s)}</li><li>停損不變：<b>${f0(c.stop)}</b>，觸價單的口數記得改</li><li>做完按「修改部位」，更新口數和平均成本</li>`}</ol><p class="sm mut">外資期貨 z 最近 ${BO().n} 個交易日加起來 ${sg(BSN())}。實際槓桿 ${c.eff.toFixed(2)} → ${c.want.toFixed(2)} 倍，這筆單只加這一次。口數用台灣帳戶淨值 ${f0(c.C)} 元算，不對就先改上面的數字。</p></div>`}
 function posHtml(){const c=calc();if(!c)return `<p>你還沒有填部位，頁面先當作空手。</p><p class="mut sm" style="margin-top:6px">有微台、正2 的部位就按「填寫部位」，這裡會算出停損、列出每種情況要做什麼，最上面那句話也會跟著你的部位改。</p>`;
   const z=S.foreign?.z,L=c.side>0,R=[],at=c.dist/c.atr,out=L?'賣出':'回補';
-  if(c.hit)R.push(rule('bad',`${md(c.hit.d)} 盤中碰到停損 <b class="num nw">${f0(c.stop)}</b>`,`還沒出場的話，下一個開盤全部${out}`,''));
+  if(c.zo)R.push(rule('bad',`外資期貨 z 在 ${md(c.zo.zd)} 到 ${sg(c.zo.z)}（出場線 ${L?'−1.5':'+1.5'}）`,`${md(c.zo.d)} 08:45 就該全部${out}。還沒${out}的話，下一個開盤全部${out}`,''));
+  else if(c.hit)R.push(rule('bad',`${md(c.hit.d)} 盤中碰到停損 <b class="num nw">${f0(c.stop)}</b>`,`還沒出場的話，下一個開盤全部${out}`,''));
   else{
     R.push(rule(c.near?'near':'far',`日盤盤中${L?'跌到':'漲到'} <b class="num nw">${f0(c.stop)}</b>（停損）`,`馬上全部${out}`,`${c.nstop?`夜盤漲到 ${f0(c.nstop)} 才在夜盤回補（緊急停損）`:'夜盤跌破不用動，隔天 08:45 開盤還在停損外才賣'}。還差 ${f0(c.dist)} 點，約 ${at.toFixed(1)} 天的波動。碰到的話這筆${c.atStop<0?'虧':'賺'} ${f0(Math.abs(c.atStop))} 元`));
     if(c.post){if(c.days<2||c.cut)R.push(rule(c.cut?'bad':c.d1?'no':c.days?'wait':'far',`第 1 天收盤，外資單日回補超過 <b class="num nw">${c.d1?f0(c.d1.line)+' 口':cutLine()}</b>`,'隔天 08:45 全部回補，只放空 1 天',c.d1?`${md(c.m.date)} ${chgTxt(c.d1)}`:c.days?'外資資料還沒到，約 17:13 更新；到了再看一次':'門檻＝外資前 60 天單日變化標準差的一半，會跟著變'));
@@ -396,9 +400,9 @@ function posHtml(){const c=calc();if(!c)return `<p>你還沒有填部位，頁�
     if(c.boTo&&!c.zx){const n=BSN(),w=c.boTo(),x=c.to(c.want),up=`實際 ${c.eff.toFixed(2)} → ${w.toFixed(2)} 倍`;
       R.push(rule(c.bo?'go':c.boDone?'done':!c.boMx&&n!=null&&n>=BO().sum-1.5?'near':'far',`外資期貨 z ${BSW()}`,c.boDone?'不再加，一筆單只加一次':'隔天開盤加大 1.5 倍，停損不變',c.boDone?`${md(c.boDone)} 到過了`:c.boMx?`${n==null?'':`現在 ${sg(n)}。`}槓桿已經在上限 ${c.mx} 倍，到了也不用買`:c.bo?`現在 ${sg(n)}。${c.top||c.add?`補完再加大，總共 ${c.want.toFixed(2)} 倍。${x.buy}`:`${up}。買法在上面`}`:`${n==null?'今天的外資資料還沒到':`現在 ${sg(n)}，還差 ${(BO().sum-n).toFixed(2)}`}。${up}，${est(w,c.px)}`))}
     if(!R.some(x=>/pill (go|bad)/.test(x)))R.push(rule('ok','以上都沒有',c.post?'繼續放空，不用看盤':'繼續抱，不用看盤',c.post?'停損固定不動':`${L?'最高價':'最低價'}${L?'超過':'低於'} ${f0(c.stop+c.side*3*c.atr)}，停損才會再往${L?'上':'下'}移`))}
-  const tb=c.rows.slice().reverse().map(r=>`<tr><td>${md(r.d)}（${wk(r.d)}）</td><td class="n">${f0(r.c)}</td><td class="n">${f0(r.a)}</td><td class="n">${f0(r.stop)}${r.hit?' 碰到':r.moved?`（${r.moved>0?'+':'−'}${f0(Math.abs(r.moved))}）`:''}</td><td class="n ${c.pnlAt(r.hit?r.stop:r.c)<0?'neg':'pos'}">${yuan(c.pnlAt(r.hit?r.stop:r.c)).replace(' 元','')}</td></tr>`).join('');
+  const tb=c.rows.slice().reverse().map(r=>`<tr><td>${md(r.d)}（${wk(r.d)}）</td><td class="n">${f0(r.c)}</td><td class="n">${f0(r.a)}</td><td class="n">${f0(r.stop)}${r.zo?' 開盤出場':r.hit?' 碰到':r.moved?`（${r.moved>0?'+':'−'}${f0(Math.abs(r.moved))}）`:''}</td><td class="n ${c.pnlAt(r.hit?r.p:r.c)<0?'neg':'pos'}">${yuan(c.pnlAt(r.hit?r.p:r.c)).replace(' 元','')}</td></tr>`).join('');
   return `<p class="mut sm">${L?'多單':'空單'}・${posName(c)}・${md(c.m.date)} 進場・${modeName(c.m.mode)}${c.tk>1&&!['own','retail'].includes(c.m.mode)?`・小帳戶倍數（最多 ${c.mx} 倍）`:''}${c.tk<1&&!['own','retail'].includes(c.m.mode)?`・行情差時進場，只用 ${c.tk} 倍（補口數也是）`:''}</p>
-  ${c.days?'':'<p class="sm" style="margin-top:4px">剛進場，損益等收盤後開始算。</p>'}<p style="margin-top:4px"${c.days?'':' hidden'}><span class="big num ${c.pnl<0?'neg':'pos'}">${yuan(c.pnl)}</span></p><p class="mut sm"${c.days?'':' hidden'}>${c.hit?'碰到停損時的結果':`照 ${md(S.tx.date)} 收盤算`}，約淨值的 ${pc(c.pnl/c.C*100)}（${sg(c.R)}R），實際槓桿 ${c.eff.toFixed(2)} 倍</p>
+  ${c.days?'':'<p class="sm" style="margin-top:4px">剛進場，損益等收盤後開始算。</p>'}<p style="margin-top:4px"${c.days?'':' hidden'}><span class="big num ${c.pnl<0?'neg':'pos'}">${yuan(c.pnl)}</span></p><p class="mut sm"${c.days?'':' hidden'}>${c.zo?`照 ${md(c.zo.d)} 開盤價 ${f0(c.zo.p)} 算`:c.hit?'碰到停損時的結果':`照 ${md(S.tx.date)} 收盤算`}，約淨值的 ${pc(c.pnl/c.C*100)}（${sg(c.R)}R），實際槓桿 ${c.eff.toFixed(2)} 倍</p>
   ${boBox(c)}${c.hit?'':ladder(c)}<h3 style="margin-top:14px">什麼情況要做什麼</h3><ul class="rules">${R.join('')}</ul>
   <details class="in2" id="dDay"><summary>停損怎麼算、每天的紀錄</summary><div class="bd sm"><p>一開始的停損＝進場價 ${f0(c.m.px)} ${L?'−':'+'} 2 × ATR ${f0(c.a0)} ＝ ${f0(c.stop0)}。${c.post?'這種空單的停損固定不動。':`之後每天收盤算「進場後${L?'最高':'最低'}價 ${f0(c.ext)} ${L?'−':'+'} 3 × 當天 ATR」，比較${L?'高':'低'}就移過去。`}</p>
   <div class="scroll"><table><tr><th>日期</th><th class="n">收盤</th><th class="n">ATR</th><th class="n">停損</th><th class="n">損益（元）</th></tr>${tb}</table></div></div></details>`}
@@ -494,7 +498,7 @@ const SL=[[15,'star',['今天吃鮭魚！','截圖可以，加碼不行喵。','
 /* ---------- 拉拉看：台指一次跳 x%，帳戶約變動 倍數 × x%（倍數和突發消息那張卡用同一個） ---------- */
 let jpSet=false;const GAPS={dn:[[8,1],[5,5],[3,23]],up:[[8,2],[5,4],[3,17]]};   // 2015 年以來台指日盤開盤跳空次數
 function jpPos(){const P=evPos(),p=S.tx.close,a=S.tx.atr,ps=S.postShort,L=S.systems?.txLong||{},H=S.systems?.txShort||{};
-  if(!P||!(P.lev>0))return{who:calc()?.hit?'你的單已經碰到停損。下面先假設照規則做多':'沒有台指部位。先假設照規則做多',side:1,lev:split(CPT(),p,szL(levT(p,a),FNOW().size||1)).lev,stop:p-2*a};
+  if(!P||!(P.lev>0))return{who:calc()?.hit?'你的單照規則已經出場。下面先假設照規則做多':'沒有台指部位。先假設照規則做多',side:1,lev:split(CPT(),p,szL(levT(p,a),FNOW().size||1)).lev,stop:p-2*a};
   const st=P.mine?P.c.stop:P.plan?0:P.side>0?L.pos?.stop:ps?.status==='hold'?ps.stop:H.pos?.stop;return{who:P.who,side:P.side,lev:P.lev,stop:st||p-P.side*2*a}}
 function jumpShow(){const J=jpPos(),p=S.tx.close,C=CPT(),el=$('jpIn');if(!jpSet)el.value=J.side>0?-3:3;
   const x=+el.value,t=J.lev>0?EVMAX/J.lev:99,r=J.side*J.lev*x,np=p*(1+x/100),bad=x*J.side<0,ax=Math.abs(x),over=bad&&(J.side>0?np<=J.stop:np>=J.stop),big=r<=-EVMAX+.001;
