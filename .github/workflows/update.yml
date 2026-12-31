@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]   # 研究分支推上來不要跑（會用到正式的推播）
-    paths: ["fetch.py", "tools/txalt.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "tools/health.py", "tools/gap10.py", "tools/night.py", "tools/spread.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
+    paths: ["fetch.py", "tools/txalt.py", "analyze.py", "foreign.py", "opt_foreign.py", "tools/swing.py", "tools/signals.py", "tools/usmkt.py", "tools/mypos.py", "tools/fair.py", "tools/health.py", "tools/gap10.py", "tools/night.py", "tools/night_hold.py", "tools/spread.py", "data/fair_inputs.json", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
@@ -52,6 +52,9 @@ jobs:
           SWING_SMALL: ${{ vars.SWING_SMALL || '1' }}
           NOTIFY_CLICK: https://claude.ai/artifact/AfX9RR8YTM6on4ukpdgheq
         run: python tools/signals.py || echo "三套規則狀態失敗"
+      - name: 夜盤單要不要留到收盤：記下比小那少走／多走和後來的結果（只記錄，不推播、不影響規則），失敗不影響K線
+        timeout-minutes: 3
+        run: python tools/night_hold.py || echo "夜盤單留倉記錄失敗"
       - name: 規則健康檢查：外資訊號還有沒有效，每天記一筆（只記錄、有狀況才推播，不改規則），失敗不影響K線
         timeout-minutes: 6
         env:
