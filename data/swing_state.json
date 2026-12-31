@@ -1,5 +1,5 @@
 {
- "lastBar": "2026-12-30",
+ "lastBar": "2026-12-31",
  "pos": null,
  "pending": null,
  "trades": [
@@ -17,22 +17,22 @@
    "wR": 0.11
   }
  ],
- "sentKey": "2026-12-30|2026-12-30|flat",
+ "sentKey": "2026-12-31|2026-12-31|flat",
  "small": {
-  "lastBar": "2026-12-30",
+  "lastBar": "2026-12-31",
   "pos": null,
   "pending": null,
   "base": {
-   "for": "2026-12-30",
-   "lastBar": "2026-12-29",
+   "for": "2026-12-31",
+   "lastBar": "2026-12-30",
    "pos": null,
    "pending": null,
    "trades": null
   }
  },
  "base": {
-  "for": "2026-12-30",
-  "lastBar": "2026-12-29",
+  "for": "2026-12-31",
+  "lastBar": "2026-12-30",
   "pos": null,
   "pending": null,
   "trades": [
